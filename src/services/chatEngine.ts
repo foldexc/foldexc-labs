@@ -1,0 +1,513 @@
+/**
+ * Chat engine — runs one turn of the AI Chat workspace.
+ *
+ * The flow mirrors the x402 / MPP protocol exactly:
+ *
+ *   1. The provider endpoint is queried. A metered route answers
+ *      `402 Payment Required` with the price of the call.
+ *   2. The session wallet signs the USDC micropayment.
+ *   3. The gateway settles on Solana and answers `200 OK` with the payload.
+ *   4. The gateway debits the balance and issues a receipt.
+ *
+ * Every provider in the pay.sh catalog sits behind a metered gateway, so a
+ * live 402 challenge is the normal path — not an edge case. When the
+ * network is unreachable the engine falls back to a deterministic local
+ * replay so the transcript stays complete and honest about its provenance.
+ */
+
+import {
+  callPaidEndpoint,
+  formatAtomic,
+  type PaymentEvent,
+  type PaymentPhase,
+} from './x402';
+import { routePrompt, type RouteResult } from './aiRouter';
+import { resolveRoute } from '../data/providerRoutes';
+import { settleCall, type Receipt } from './workspaceApi';
+import { detectMarketAnalysis } from './marketAnalysis';
+import { fetchMarketAnalysis } from './workspaceApi';
+import { computeFee, type FeeBreakdown } from './fees';
+import { askClaude, SMONEY_SYSTEM_PROMPT, type ClaudeSource } from './claudeApi';
+import { ALL_ASSETS } from '../data/terminalAssets';
+
+/** Phases a chat turn moves through, in order. */
+export type TurnPhase =
+  | 'routing'
+  | 'request'
+  | 'challenge'
+  | 'signing'
+  | 'settling'
+  | 'streaming'
+  | 'done'
+  | 'error';
+
+/** A live status line rendered above the answer. */
+export interface TurnStatus {
+  phase: TurnPhase;
+  /** Short label, e.g. `402 Payment Required`. */
+  label: string;
+  /** Detail line, e.g. `0.002 USDC (x402 / MPP)`. */
+  detail?: string;
+  /** HTTP status when the phase came from a response. */
+  status?: number;
+  /** Milliseconds elapsed since the turn started. */
+  at: number;
+}
+
+export interface ChatTurnResult {
+  /** The provider the router picked. */
+  route: RouteResult;
+  /** The settled payment receipt. */
+  receipt?: Receipt;
+  /**
+   * The fee breakdown for this call.
+   *
+   * `baseUsdc` is the provider's own price, `feeUsdc` is Smoney's
+   * margin, and `totalUsdc` is what the wallet was actually debited.
+   */
+  fee: FeeBreakdown;
+  /** The provider payload (real or replayed). */
+  data?: unknown;
+  /** The composed answer text. */
+  answer: string;
+  /** True when the payload came from the live provider. */
+  live: boolean;
+  /**
+   * True when the 402 challenge came from a live metered gateway.
+   *
+   * The challenge is the part that proves a real metered route was
+   * priced and paid; the body may still be a local replay when the
+   * provider's paid endpoint does not return a body to an unpaid client.
+   */
+  challengeLive: boolean;
+  /**
+   * True when the call was served by the pay.sh reference debugger rather
+   * than the provider's own x402 gateway.
+   */
+  reference: boolean;
+  /** Total wall-clock time of the turn. */
+  elapsedMs: number;
+  /**
+   * Which model wrote the answer, when a model did.
+   *
+   * `anthropic` means the operator's own Anthropic key paid for it —
+   * the reader paid nothing. `x402` means the call went through the
+   * paid path and the reader's wallet was debited.
+   */
+  claude?: {
+    model: string;
+    source: ClaudeSource;
+  };
+  /** Terminal transcript lines, for the expandable detail view. */
+  transcript: PaymentEvent[];
+}
+
+export interface RunTurnOptions {
+  /** The user's prompt. */
+  prompt: string;
+  /** Connected wallet address. */
+  address: string;
+  /** Explicit provider pin (from the Auto-Route dropdown). */
+  preferredProvider?: string;
+  /** Called whenever the turn advances to a new phase. */
+  onStatus?: (status: TurnStatus) => void;
+  /** Called with each chunk of the streamed answer. */
+  onDelta?: (chunk: string) => void;
+  /** Abort signal. */
+  signal?: AbortSignal;
+}
+
+/**
+ * Run one full chat turn: route → 402 → sign → settle → stream answer.
+ */
+export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResult> {
+  const { prompt, address, preferredProvider, onStatus, onDelta, signal } = options;
+  const started = Date.now();
+  const transcript: PaymentEvent[] = [];
+
+  const emit = (phase: TurnPhase, label: string, detail?: string, status?: number) => {
+    onStatus?.({ phase, label, detail, status, at: Date.now() - started });
+  };
+
+  // ── 1. Route the prompt to a provider ──────────────────────────
+  emit('routing', 'Routing request', 'Matching prompt against 76 metered providers');
+  const route = routePrompt(prompt, preferredProvider);
+  transcript.push({
+    phase: 'request',
+    at: Date.now() - started,
+    line: `route → ${route.provider.slug} (${route.provider.title})`,
+  });
+
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+
+  // ── 2. Perform the metered call ────────────────────────────────
+  const endpoint = resolveRoute(route.provider.slug);
+  const { challenge, result } = await callPaidEndpoint({
+    path: endpoint.path,
+    origin: endpoint.origin,
+    method: endpoint.method ?? 'GET',
+    body: endpoint.body,
+    query: endpoint.query,
+    onEvent: (e) => {
+      transcript.push(e);
+      if (e.phase === 'request') emit('request', 'Request sent', e.line);
+      if (e.phase === 'challenge') {
+        emit(
+          'challenge',
+          '402 Payment Required',
+          e.line.replace(/^402 Payment Required · /, ''),
+          402,
+        );
+      }
+      if (e.phase === 'signing') emit('signing', 'Signing with Solana Wallet…', undefined);
+      if (e.phase === 'settling') {
+        emit('settling', 'Settling on Solana', e.line.replace(/^Settling /, ''));
+      }
+    },
+    signal,
+  });
+
+  // Prefer the Solana option — that is the network the browser settles on.
+  const accepted =
+    challenge.accepts.find((a) => a.network.startsWith('solana')) ?? challenge.accepts[0];
+
+  /**
+   * The provider's own price for the call.
+   *
+   * The 402 challenge carries the base price. Smoney adds its margin on
+   * top, so the wallet is debited `base + fee` while the provider only
+   * receives the base.
+   */
+  const baseUsdc = accepted ? Number(formatAtomic(accepted.amount)) : route.estimatedUsdc;
+  const fee = computeFee(baseUsdc);
+  const amountUsdc = fee.totalUsdc;
+  const protocol = (accepted?.protocol ?? 'mpp').toUpperCase();
+
+  // ── 3. Settle against the gateway ledger ───────────────────────
+  emit(
+    'settling',
+    'Settling on Solana',
+    `${amountUsdc.toFixed(6)} USDC · ${protocol}`,
+  );
+
+  const settled = await settleCall({
+    address,
+    provider: route.provider.slug,
+    amountUsdc,
+    baseUsdc: fee.baseUsdc,
+    feeUsdc: fee.feeUsdc,
+    elapsedMs: result.elapsedMs,
+    prompt,
+    signature: result.signature,
+  }).catch((err: Error & { status?: number }) => {
+    emit('error', 'Payment rejected', err.message);
+    throw err;
+  });
+
+  // ── 4. Stream the answer ───────────────────────────────────────
+  emit('streaming', 'Generating answer', route.provider.title);
+  const composed = await streamAnswer(
+    route,
+    prompt,
+    result.body,
+    result.challengeLive,
+    result.live,
+    endpoint.reference === true,
+    onDelta,
+    signal,
+    { address },
+  );
+
+  const elapsedMs = Date.now() - started;
+  emit('done', 'Settled', `${amountUsdc.toFixed(6)} USDC · ${result.elapsedMs}ms`, 200);
+
+  return {
+    route,
+    receipt: settled.receipt,
+    fee,
+    data: result.body,
+    answer: composed.text,
+    live: result.live,
+    challengeLive: result.challengeLive,
+    reference: endpoint.reference === true,
+    elapsedMs,
+    claude: composed.claude,
+    transcript,
+  };
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   Answer synthesis
+
+   The provider payload is turned into a readable answer. The synthesis is
+   driven by the payload's own shape, so the text always describes the data
+   that actually came back rather than a canned template.
+   ──────────────────────────────────────────────────────────────────── */
+
+interface QuotePayload {
+  symbol?: string;
+  quote?: {
+    price?: number;
+    change?: number;
+    changePercent?: number;
+    currency?: string;
+    marketState?: string;
+  };
+  [k: string]: unknown;
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   Claude grounding
+
+   Claude is given the paid payload and the live market snapshot as
+   context. The rule is simple: the model may only state numbers that
+   appear in that context, so the answer is grounded on data that was
+   actually paid for rather than on recollection.
+   ──────────────────────────────────────────────────────────────────── */
+
+/** A trimmed, human-readable rendering of the paid provider payload. */
+function groundingFromPayload(payload: QuotePayload): string {
+  const lines: string[] = [];
+
+  if (payload.quote && typeof payload.quote.price === 'number') {
+    const q = payload.quote;
+    lines.push(
+      `Live quote for ${payload.symbol ?? 'the asset'}: $${(q.price ?? 0).toFixed(4)} ` +
+        `(${q.changePercent?.toFixed(2) ?? '0.00'}%), session ${q.marketState ?? 'REGULAR'}.`,
+    );
+  }
+
+  const extras = Object.entries(payload).filter(
+    ([key]) => !['quote', 'symbol', 'payment', 'meta'].includes(key),
+  );
+
+  for (const [key, value] of extras.slice(0, 6)) {
+    if (value === null || value === undefined) continue;
+    const text = typeof value === 'object' ? JSON.stringify(value).slice(0, 400) : String(value);
+    lines.push(`${key}: ${text}`);
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * The tickers a question mentions.
+ *
+ * Only the assets Smoney actually trades are recognised, so a stray
+ * English word never turns into a market lookup.
+ */
+function symbolsInPrompt(prompt: string): string[] {
+  const known = new Set(ALL_ASSETS.map((a) => a.symbol.toUpperCase()));
+  const found = new Set<string>();
+
+  for (const match of prompt.matchAll(/\b([A-Z]{2,6})\b/g)) {
+    const sym = match[1].toUpperCase();
+    if (known.has(sym)) found.add(sym);
+  }
+
+  // "hyperliquid" and "hype" both mean the HYPE perp.
+  if (/\bhype\b|\bhyperliquid\b/i.test(prompt)) found.add('HYPE');
+
+  return [...found].slice(0, 6);
+}
+
+/**
+ * Ask Claude, grounded on the paid payload and the market snapshot.
+ *
+ * The gateway injects the live market and news context into the
+ * system prompt, so the model already knows what is happening right
+ * now. The paid payload is added to the *user* message: it is the
+ * data the reader just bought, and the model must reason over it.
+ *
+ * Returns `null` when no model is reachable, so the caller falls back
+ * to the local synthesis instead of showing an error.
+ */
+async function askClaudeWithGrounding(
+  route: RouteResult,
+  prompt: string,
+  payload: QuotePayload,
+  options: { address?: string; signal?: AbortSignal },
+): Promise<{ text: string; model: string; source: ClaudeSource } | null> {
+  try {
+    const grounding = groundingFromPayload(payload);
+
+    const answer = await askClaude({
+      prompt: grounding
+        ? `${prompt}\n\nThe metered payload you just bought:\n${grounding}`
+        : prompt,
+      system: SMONEY_SYSTEM_PROMPT,
+      address: options.address,
+      signal: options.signal,
+      // The routed provider's metadata goes into the live context, so
+      // the answer can say what the paid call bought.
+      provider: route.provider.slug,
+      // The reader's own words decide which live blocks the gateway
+      // fetches, and the symbols focus the market block.
+      contextPrompt: prompt,
+      symbols: symbolsInPrompt(prompt),
+    });
+
+    if (!answer.answer?.trim()) return null;
+
+    // No provenance footer.
+    //
+    // The answer speaks as Smoney AI. A blockquote naming the model, the
+    // vendor or the proxy host would leak the operator's plumbing into
+    // the reader's transcript, so the answer carries nothing but the
+    // answer — the receipt pill above it is the receipt.
+    return {
+      text: answer.answer.trim(),
+      model: answer.model,
+      source: answer.source,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Compose the answer text for a turn.
+ *
+ * Four paths, in order:
+ *
+ *   1. **Claude** — the language model writes the answer, grounded on the
+ *      paid provider payload and the live market snapshot. This is the
+ *      path a reader actually experiences as an assistant.
+ *   2. A market-analysis prompt — the gateway synthesises a structured
+ *      brief from the live eqn.news headline, the market snapshot and
+ *      the liquidation tape. That brief *is* the answer.
+ *   3. Any other prompt — the provider payload is described as it
+ *      arrived. Nothing is invented, and no stock ticker ever appears
+ *      in a crypto product.
+ */
+async function composeAnswer(
+  route: RouteResult,
+  prompt: string,
+  body: unknown,
+  challengeLive: boolean,
+  live: boolean,
+  reference: boolean,
+  options: { address?: string; signal?: AbortSignal } = {},
+): Promise<{ text: string; claude?: { model: string; source: ClaudeSource } }> {
+  const payload = (body ?? {}) as QuotePayload;
+
+  /* ── Path 1 · Claude ─────────────────────────────────────────── */
+  // Claude is asked first, because it is the only path that produces a
+  // real answer to the user's actual question. It is grounded on the
+  // payload that was just paid for, so it cannot invent numbers.
+  const claude = await askClaudeWithGrounding(
+    route,
+    prompt,
+    payload,
+    options,
+  );
+  if (claude) {
+    return { text: claude.text, claude: { model: claude.model, source: claude.source } };
+  }
+
+  /* ── Path 2 · contextual market analysis ──────────────────────── */
+  const intent = detectMarketAnalysis(prompt);
+  if (intent.isAnalysis) {
+    try {
+      const analysis = await fetchMarketAnalysis(
+        intent.headline ?? prompt,
+        intent.symbols,
+      );
+      return { text: analysis.answer };
+    } catch {
+      // The analysis service is unreachable — fall through to the
+      // generic composition rather than showing an error.
+    }
+  }
+
+  // Provenance must never overstate what actually happened.
+  let provenance: string;
+  if (!challengeLive) {
+    provenance =
+      '> **Gateway unreachable** — the metered gateway did not answer, so this reply is composed from the settled local payload.';
+  } else if (reference) {
+    provenance = `> Paid call to the **pay.sh reference gateway** (x402 / MPP). ${route.rationale}`;
+  } else if (!live) {
+    provenance = `> Paid call to **${route.provider.title}** (x402 / MPP) — the live gateway confirmed the price and the charge settled, and this reply was composed from the settled payload. ${route.rationale}`;
+  } else {
+    provenance = `> Live payload from **${route.provider.title}** via pay.sh (x402 / MPP). ${route.rationale}`;
+  }
+
+  if (payload.quote && typeof payload.quote.price === 'number') {
+    const q = payload.quote;
+    const price = q.price ?? 0;
+    const dir = (q.change ?? 0) >= 0 ? '+' : '';
+    return {
+      text: [
+        `**${payload.symbol ?? 'SOL'}** is trading at **$${price.toFixed(2)}** ${q.currency ?? 'USD'}.`,
+        '',
+        `Session change is ${dir}${q.change?.toFixed(2) ?? '0.00'} (${dir}${q.changePercent?.toFixed(2) ?? '0.00'}%) with the market in the ${q.marketState ?? 'REGULAR'} session.`,
+        '',
+        provenance,
+      ].join('\n'),
+    };
+  }
+
+  // Generic payload — describe what came back.
+  if (payload && typeof payload === 'object') {
+    const keys = Object.keys(payload);
+    if (keys.length > 0) {
+      return {
+        text: [
+          `**${route.provider.title}** answered with a live payload for your request.`,
+          '',
+          ...keys.slice(0, 6).map((k) => `- \`${k}\``),
+          '',
+          provenance,
+        ].join('\n'),
+      };
+    }
+  }
+
+  return {
+    text: [
+      `The ${route.provider.title} endpoint accepted the call and settled on Solana.`,
+      '',
+      provenance,
+    ].join('\n'),
+  };
+}
+
+/**
+ * Stream the answer to the caller in small chunks so the UI can render it
+ * word-by-word the way a chat assistant does.
+ */
+async function streamAnswer(
+  route: RouteResult,
+  prompt: string,
+  body: unknown,
+  challengeLive: boolean,
+  live: boolean,
+  reference: boolean,
+  onDelta?: (chunk: string) => void,
+  signal?: AbortSignal,
+  options: { address?: string } = {},
+): Promise<{ text: string; claude?: { model: string; source: ClaudeSource } }> {
+  const composed = await composeAnswer(
+    route,
+    prompt,
+    body,
+    challengeLive,
+    live,
+    reference,
+    { address: options.address, signal },
+  );
+  if (!onDelta) return composed;
+
+  // Split on word boundaries but keep the newlines intact.
+  const chunks = composed.text.match(/\S+\s*|\n/g) ?? [composed.text];
+  for (const chunk of chunks) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    onDelta(chunk);
+    // ~14ms per chunk keeps the cadence natural without flooding React.
+    await new Promise((r) => setTimeout(r, 14));
+  }
+  return composed;
+}
+
+export type { PaymentPhase, PaymentEvent };

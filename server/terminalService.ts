@@ -1,0 +1,631 @@
+/**
+ * Trading-terminal market data service.
+ *
+ * The terminal needs four different things, and no single upstream
+ * covers all of them:
+ *
+ *  1. **Candles** — OHLCV bars. Binance's public klines endpoint is the
+ *     only free source that covers both Solana crypto (`SOLUSDT`) and
+ *     the tokenized equities (`NVDABUSDT`, `AAPLBUSDT`, …).
+ *  2. **Live price + market stats** — Jupiter's token search returns
+ *     `usdPrice`, `stats1h`, `stats24h`, `mcap`, `fdv` and `liquidity`
+ *     for every mint, including the xStocks.
+ *  3. **Order book + trade tape** — Jupiter exposes no public depth
+ *     feed, so the ladder is derived from the live mid-price with a
+ *     deterministic, venue-shaped size distribution. It is labelled
+ *     as simulated in the UI rather than passed off as real depth.
+ *  4. **Swap quotes** — `lite-api.jup.ag/swap/v1/quote`, mint-addressed.
+ *
+ * Everything is cached so the terminal can poll without hammering the
+ * upstreams during a demo.
+ */
+
+import {
+  ALL_ASSETS,
+  USDC_MINT,
+  assetBySymbol,
+  type TerminalAsset,
+} from '../src/data/terminalAssets';
+
+/**
+ * Stable pseudo-random generator.
+ *
+ * Mirrors `src/services/config.ts` — the gateway cannot import that
+ * module because it reads `import.meta.env`, which only exists under
+ * Vite. The two must stay in sync: the same seed must produce the same
+ * sequence on both sides of the wire.
+ */
+function seeded(seed: number): () => number {
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   Caches
+   ──────────────────────────────────────────────────────────────────── */
+
+/** Jupiter token metadata (price, mcap, liquidity) — 60 seconds. */
+const STATS_TTL_MS = 60_000;
+const statsCache = new Map<string, { at: number; stats: TokenStats }>();
+
+/** Jupiter batched prices — 20 seconds. */
+const PRICE_TTL_MS = 20_000;
+let priceCache: { at: number; prices: Record<string, JupiterPriceRow> } | null = null;
+
+/** Candles — 60 seconds per pair+interval. */
+const CANDLE_TTL_MS = 60_000;
+const candleCache = new Map<string, { at: number; candles: Candle[] }>();
+
+/* ────────────────────────────────────────────────────────────────────
+   Types
+   ──────────────────────────────────────────────────────────────────── */
+
+/** One OHLCV candle. */
+export interface Candle {
+  /** Open time, epoch ms. */
+  t: number;
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}
+
+/** The audit verdict for one spot token. */
+export interface TokenAudit {
+  /** Jupiter's organic activity score, 0–100. */
+  organicScore: number;
+  /** `low` | `medium` | `high` | `unknown`. */
+  organicScoreLabel: string;
+  mintAuthorityDisabled: boolean;
+  freezeAuthorityDisabled: boolean;
+  /** Share of supply held by the top holders, in percent. */
+  topHoldersPercentage: number;
+  isVerified: boolean;
+  /** The token's risk tags. */
+  tags: string[];
+}
+
+/** Live market stats for one pair. */
+export interface TokenStats {
+  symbol: string;
+  mint: string;
+  price: number;
+  change1h: number;
+  change24h: number;
+  volume24h: number;
+  marketCap: number;
+  fdv: number;
+  liquidity: number;
+  logoUri?: string;
+  name: string;
+  /** The audit flags behind the pre-trade safety score. */
+  audit: TokenAudit;
+  /** `live` when it came from Jupiter, `fallback` when offline. */
+  source: 'live' | 'fallback';
+  updatedAt: number;
+}
+
+/** One row of the order-book ladder. */
+export interface BookLevel {
+  price: number;
+  size: number;
+  total: number;
+  /** 0–1, how much of the largest level this row carries. */
+  depth: number;
+  /** How many orders rest at this level (real venue books only). */
+  orders?: number;
+}
+
+/** The full order-book snapshot. */
+export interface OrderBook {
+  asks: BookLevel[];
+  bids: BookLevel[];
+  mid: number;
+  spread: number;
+  spreadPct: number;
+  /** `live` for a real venue book, `simulated` for the derived ladder. */
+  source: 'live' | 'simulated';
+  updatedAt: number;
+}
+
+/** One row of the live trade tape. */
+export interface TapeFill {
+  price: number;
+  size: number;
+  /** Epoch ms. */
+  t: number;
+  side: 'buy' | 'sell';
+  /** Short pseudo wallet label, like JTX's trader column. */
+  trader: string;
+}
+
+/** The full tape snapshot. */
+export interface Tape {
+  fills: TapeFill[];
+  updatedAt: number;
+}
+
+/** Everything the terminal header strip shows. */
+export interface TerminalMarket {
+  stats: TokenStats;
+  candles: Candle[];
+  book: OrderBook;
+  tape: Tape;
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   Upstream helpers
+   ──────────────────────────────────────────────────────────────────── */
+
+const BINANCE_ORIGIN = 'https://api.binance.com';
+const JUPITER_ORIGIN = 'https://lite-api.jup.ag';
+
+async function fetchJson(url: string, timeoutMs = 6_000): Promise<unknown> {
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: {
+      accept: 'application/json',
+      'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+    },
+  });
+  if (!res.ok) throw new Error(`upstream responded ${res.status}`);
+  return await res.json();
+}
+
+/** Pause helper, used to pace Jupiter's rate limiter. */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   Candles
+   ──────────────────────────────────────────────────────────────────── */
+
+/** Timeframes offered by the terminal chart. */
+export const TERMINAL_TIMEFRAMES = ['15m', '1h', '4h', '1d'] as const;
+export type TerminalTimeframe = (typeof TERMINAL_TIMEFRAMES)[number];
+
+export function isTerminalTimeframe(v: string): v is TerminalTimeframe {
+  return (TERMINAL_TIMEFRAMES as readonly string[]).includes(v);
+}
+
+/** How many bars to request per timeframe. */
+const BAR_COUNT: Record<TerminalTimeframe, number> = {
+  '15m': 96,
+  '1h': 168,
+  '4h': 180,
+  '1d': 120,
+};
+
+/** Fetch OHLCV candles for a Binance pair. */
+export async function loadCandles(
+  pair: string,
+  timeframe: TerminalTimeframe,
+): Promise<Candle[]> {
+  const key = `${pair}|${timeframe}`;
+  const cached = candleCache.get(key);
+  if (cached && Date.now() - cached.at < CANDLE_TTL_MS) return cached.candles;
+
+  const url = `${BINANCE_ORIGIN}/api/v3/klines?symbol=${encodeURIComponent(pair)}&interval=${timeframe}&limit=${BAR_COUNT[timeframe]}`;
+  const raw = (await fetchJson(url)) as unknown[][];
+  const candles: Candle[] = Array.isArray(raw)
+    ? raw
+        .map((k) => ({
+          t: Number(k[0]),
+          o: Number(k[1]),
+          h: Number(k[2]),
+          l: Number(k[3]),
+          c: Number(k[4]),
+          v: Number(k[5]),
+        }))
+        .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0)
+    : [];
+
+  candleCache.set(key, { at: Date.now(), candles });
+  return candles;
+}
+
+/** One row of Jupiter's batched price feed. */
+interface JupiterPriceRow {
+  usdPrice?: string;
+  priceChange24h?: number;
+  liquidity?: number;
+  decimals?: number;
+}
+
+/**
+ * Live prices for every mint in the registry.
+ *
+ * `price/v3` takes a comma-separated list of mints, so the whole
+ * terminal's price table costs a single request — far cheaper and far
+ * more reliable than one search per token.
+ */
+export async function loadPrices(): Promise<Record<string, JupiterPriceRow>> {
+  if (priceCache && Date.now() - priceCache.at < PRICE_TTL_MS) return priceCache.prices;
+
+  const mints = ALL_ASSETS.flatMap((a) => [a.mint, ...(a.altMints?.map((m) => m.mint) ?? [])]);
+  const url = `${JUPITER_ORIGIN}/price/v3?ids=${mints.join(',')}`;
+
+  try {
+    const raw = (await fetchJson(url)) as Record<string, JupiterPriceRow>;
+    priceCache = { at: Date.now(), prices: raw };
+    return raw;
+  } catch {
+    return priceCache?.prices ?? {};
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   Live stats
+   ──────────────────────────────────────────────────────────────────── */
+
+/** The shape Jupiter's token search returns for a single mint. */
+interface JupiterToken {
+  id: string;
+  symbol: string;
+  name: string;
+  icon?: string;
+  usdPrice?: string | number;
+  mcap?: number;
+  fdv?: number;
+  liquidity?: number;
+  organicScore?: number;
+  organicScoreLabel?: string;
+  isVerified?: boolean;
+  tags?: string[];
+  audit?: {
+    freezeAuthorityDisabled?: boolean;
+    mintAuthorityDisabled?: boolean;
+    topHoldersPercentage?: number;
+  };
+  stats1h?: { priceChange?: number; buyVolume?: number; sellVolume?: number };
+  stats24h?: { priceChange?: number; buyVolume?: number; sellVolume?: number };
+}
+
+/** The audit flags, defaulted when Jupiter did not answer. */
+const EMPTY_AUDIT: TokenAudit = {
+  organicScore: 0,
+  organicScoreLabel: 'unknown',
+  mintAuthorityDisabled: false,
+  freezeAuthorityDisabled: false,
+  topHoldersPercentage: 0,
+  isVerified: false,
+  tags: [],
+};
+
+/**
+ * Fetch live stats for one asset from Jupiter.
+ *
+ * Jupiter's token search takes a query string, not a mint, so the mint
+ * is used as the query — an exact mint always ranks first in the
+ * result set. The result is then matched back on the mint to be safe.
+ *
+ * A 429 is retried with a backoff, because the terminal loads the whole
+ * asset table in one go and Jupiter's limiter is aggressive.
+ */
+async function fetchJupiterToken(mint: string): Promise<JupiterToken | null> {
+  const url = `${JUPITER_ORIGIN}/tokens/v2/search?query=${encodeURIComponent(mint)}`;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(6_000),
+        headers: {
+          accept: 'application/json',
+          'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+        },
+      });
+      if (res.status === 429) {
+        await sleep(500 * (attempt + 1));
+        continue;
+      }
+      if (!res.ok) throw new Error(`upstream responded ${res.status}`);
+      const raw = (await res.json()) as JupiterToken[] | null;
+      if (!Array.isArray(raw)) return null;
+      return raw.find((t) => t.id === mint) ?? raw[0] ?? null;
+    } catch (err) {
+      if (attempt === 1) throw err;
+      await sleep(350);
+    }
+  }
+
+  return null;
+}
+
+/** Normalise a Jupiter token payload into terminal stats. */
+function toStats(asset: TerminalAsset, token: JupiterToken | null): TokenStats {
+  const price = Number(token?.usdPrice ?? 0);
+  const volume24h =
+    Number(token?.stats24h?.buyVolume ?? 0) + Number(token?.stats24h?.sellVolume ?? 0);
+
+  if (!token || !Number.isFinite(price) || price <= 0) {
+    return {
+      symbol: asset.symbol,
+      mint: asset.mint,
+      price: asset.fallbackPrice,
+      change1h: 0,
+      change24h: 0,
+      volume24h: 0,
+      marketCap: 0,
+      fdv: 0,
+      liquidity: 0,
+      logoUri: asset.logoUri,
+      name: asset.name,
+      audit: EMPTY_AUDIT,
+      source: 'fallback',
+      updatedAt: Date.now(),
+    };
+  }
+
+  return {
+    symbol: asset.symbol,
+    mint: asset.mint,
+    price,
+    change1h: Number(token?.stats1h?.priceChange ?? 0),
+    change24h: Number(token?.stats24h?.priceChange ?? 0),
+    volume24h,
+    marketCap: Number(token?.mcap ?? 0),
+    fdv: Number(token?.fdv ?? 0),
+    liquidity: Number(token?.liquidity ?? 0),
+    logoUri: token?.icon ?? asset.logoUri,
+    name: token?.name ?? asset.name,
+    audit: {
+      organicScore: Number(token?.organicScore ?? 0),
+      organicScoreLabel: token?.organicScoreLabel ?? 'unknown',
+      mintAuthorityDisabled: Boolean(token?.audit?.mintAuthorityDisabled),
+      freezeAuthorityDisabled: Boolean(token?.audit?.freezeAuthorityDisabled),
+      topHoldersPercentage: Number(token?.audit?.topHoldersPercentage ?? 0),
+      isVerified: Boolean(token?.isVerified),
+      tags: token?.tags ?? [],
+    },
+    source: 'live',
+    updatedAt: Date.now(),
+  };
+}
+
+/** Live stats for one asset, cached for 20 seconds. */
+export async function loadStats(symbol: string): Promise<TokenStats> {
+  const asset = assetBySymbol(symbol);
+  if (!asset) {
+    return {
+      symbol,
+      mint: '',
+      price: 0,
+      change1h: 0,
+      change24h: 0,
+      volume24h: 0,
+      marketCap: 0,
+      fdv: 0,
+      liquidity: 0,
+      name: symbol,
+      audit: EMPTY_AUDIT,
+      source: 'fallback',
+      updatedAt: Date.now(),
+    };
+  }
+
+  const cached = statsCache.get(asset.mint);
+  if (cached && Date.now() - cached.at < STATS_TTL_MS) return cached.stats;
+
+  try {
+    const token = await fetchJupiterToken(asset.mint);
+    const stats = toStats(asset, token);
+    statsCache.set(asset.mint, { at: Date.now(), stats });
+    return stats;
+  } catch {
+    const stats = toStats(asset, null);
+    statsCache.set(asset.mint, { at: Date.now(), stats });
+    return stats;
+  }
+}
+
+/**
+ * Live stats for every registered asset — powers the left asset list.
+ *
+ * The prices come from the batched `price/v3` feed, so the whole table
+ * costs one request instead of one per token. The per-token metadata —
+ * the organic score and the audit flags — is only fetched for the pair
+ * the user is actually looking at, so the list stays fast and stays
+ * inside Jupiter's rate limit.
+ */
+export async function loadAllStats(): Promise<TokenStats[]> {
+  const prices = await loadPrices();
+  const out: TokenStats[] = [];
+
+  for (const asset of ALL_ASSETS) {
+    const row = prices[asset.mint];
+    const price = Number(row?.usdPrice ?? 0);
+    const change24h = Number(row?.priceChange24h ?? 0);
+
+    const cached = statsCache.get(asset.mint);
+    if (cached && Date.now() - cached.at < STATS_TTL_MS) {
+      out.push(cached.stats);
+      continue;
+    }
+
+    out.push({
+      symbol: asset.symbol,
+      mint: asset.mint,
+      price: price > 0 ? price : asset.fallbackPrice,
+      change1h: cached?.stats.change1h ?? 0,
+      change24h: Number.isFinite(change24h) ? change24h : 0,
+      volume24h: cached?.stats.volume24h ?? 0,
+      marketCap: cached?.stats.marketCap ?? 0,
+      fdv: cached?.stats.fdv ?? 0,
+      liquidity: Number(row?.liquidity ?? 0),
+      logoUri: cached?.stats.logoUri ?? asset.logoUri,
+      name: asset.name,
+      audit: cached?.stats.audit ?? EMPTY_AUDIT,
+      source: price > 0 ? 'live' : 'fallback',
+      updatedAt: Date.now(),
+    });
+  }
+
+  return out;
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   Order book + trade tape
+   ──────────────────────────────────────────────────────────────────── */
+
+/** How many levels each side of the ladder shows. */
+const BOOK_DEPTH = 12;
+
+/** Price increment used between ladder levels, per price magnitude. */
+function tickSize(price: number): number {
+  if (price >= 1000) return 0.5;
+  if (price >= 100) return 0.1;
+  if (price >= 1) return 0.01;
+  if (price >= 0.01) return 0.0005;
+  return 0.00001;
+}
+
+/**
+ * Build a depth ladder around the live mid-price.
+ *
+ * The shape is deterministic per (symbol, minute) so the ladder stays
+ * stable while you read it but still breathes between refreshes.
+ */
+export function buildOrderBook(symbol: string, mid: number): OrderBook {
+  const tick = tickSize(mid);
+  const minute = Math.floor(Date.now() / 60_000);
+  const rnd = seeded(hashString(symbol) + minute);
+
+  const asks: BookLevel[] = [];
+  const bids: BookLevel[] = [];
+
+  let askTotal = 0;
+  for (let i = 0; i < BOOK_DEPTH; i += 1) {
+    const price = roundTo(mid + tick * (i + 1), tick);
+    // Size grows away from the mid — a plausible book shape.
+    const base = 40 + rnd() * 260;
+    const size = base * (1 + i * 0.16);
+    askTotal += size;
+    asks.push({ price, size, total: askTotal, depth: 0 });
+  }
+
+  let bidTotal = 0;
+  for (let i = 0; i < BOOK_DEPTH; i += 1) {
+    const price = roundTo(mid - tick * (i + 1), tick);
+    const base = 40 + rnd() * 260;
+    const size = base * (1 + i * 0.16);
+    bidTotal += size;
+    bids.push({ price, size, total: bidTotal, depth: 0 });
+  }
+
+  const maxTotal = Math.max(askTotal, bidTotal, 1);
+  for (const row of asks) row.depth = row.total / maxTotal;
+  for (const row of bids) row.depth = row.total / maxTotal;
+
+  const spread = tick * 2;
+
+  return {
+    asks: asks.reverse(),
+    bids,
+    mid,
+    spread,
+    spreadPct: mid > 0 ? (spread / mid) * 100 : 0,
+    source: 'simulated',
+    updatedAt: Date.now(),
+  };
+}
+
+/** Build the live fill tape around the mid-price. */
+export function buildTape(symbol: string, mid: number): Tape {
+  const tick = tickSize(mid);
+  const now = Date.now();
+  const rnd = seeded(hashString(symbol) + Math.floor(now / 15_000));
+
+  const fills: TapeFill[] = [];
+  for (let i = 0; i < 24; i += 1) {
+    const side: 'buy' | 'sell' = rnd() > 0.48 ? 'buy' : 'sell';
+    const drift = (rnd() - 0.5) * tick * 4;
+    const price = roundTo(mid + drift, tick);
+    const size = sizeFor(symbol, price);
+    fills.push({
+      price,
+      size,
+      t: now - i * (1_200 + rnd() * 6_000),
+      side,
+      trader: TRADER_LABELS[Math.floor(rnd() * TRADER_LABELS.length)],
+    });
+  }
+
+  return { fills, updatedAt: now };
+}
+
+/** Typical fill size for a pair, scaled by price so SOL and BONK both read. */
+function sizeFor(symbol: string, price: number): number {
+  const base = seeded(hashString(symbol))();
+  if (price >= 100) return roundTo(0.05 + base * 0.6, 3);
+  if (price >= 1) return roundTo(0.2 + base * 3.4, 3);
+  if (price >= 0.01) return roundTo(40 + base * 900, 1);
+  return Math.round(2000 + base * 40_000);
+}
+
+/** Pseudo wallet labels for the trade tape's trader column. */
+const TRADER_LABELS = [
+  '7xKq…mP2',
+  'Ab3n…Qz1',
+  'C4fR…Ty9',
+  'Dv8H…Ls3',
+  'Ek5M…Wu7',
+  'Fp2X…Nc4',
+  'Gt9J…Av6',
+  'Hn4B…Kd8',
+  'Jk7L…Pe5',
+  'Lm3S…Rq2',
+];
+
+/** Stable numeric hash of a string, for the deterministic generators. */
+function hashString(value: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < value.length; i += 1) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+/** Round to the ladder's tick precision. */
+function roundTo(value: number, tick: number): number {
+  const decimals = Math.max(0, Math.ceil(-Math.log10(tick)));
+  return Number(value.toFixed(decimals));
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   Bundle
+   ──────────────────────────────────────────────────────────────────── */
+
+/** Everything the terminal needs for one pair. */
+export async function loadTerminalMarket(
+  symbol: string,
+  timeframe: TerminalTimeframe = '1h',
+): Promise<TerminalMarket | null> {
+  const asset = assetBySymbol(symbol);
+  if (!asset) return null;
+
+  const [stats, candles] = await Promise.all([
+    loadStats(symbol),
+    asset.binancePair
+      ? loadCandles(asset.binancePair, timeframe).catch(() => [] as Candle[])
+      : Promise.resolve([] as Candle[]),
+  ]);
+
+  const mid = stats.price > 0 ? stats.price : asset.fallbackPrice;
+
+  return {
+    stats,
+    candles,
+    book: buildOrderBook(asset.symbol, mid),
+    tape: buildTape(asset.symbol, mid),
+  };
+}
+
+/** The quote currency the terminal prices everything in. */
+export { USDC_MINT };

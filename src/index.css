@@ -1,0 +1,1551 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Smoney — Equation-inspired design tokens
+
+   The typography and colour system follows eqn.news closely, because
+   that is the visual language the product speaks:
+
+     · EQ Inter   — body copy, UI labels, buttons
+     · EQ Mono    — every number: prices, percentages, timestamps
+     · EQ Serif   — news headlines (serif reads as "editorial")
+     · EQ Grotesk — section headings and display type
+
+   The palette is eqn's cool neutral ramp (canvas #F4F6FA, card #FFFFFF,
+   hairline #E4E8EF) with its signature steel-blue accent #406282,
+   plus the green/red pair used for market direction.
+
+   Smoney keeps two Solana-flavoured accents on top of eqn's system:
+     · emerald (#10B981) — live state and settled payments
+     · violet  (#7C3AED) — Solana ecosystem
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── Font faces ─────────────────────────────────────────────────── */
+/* Geist — the UI and body face. A single variable file covers the
+   whole 100–900 range, so there is one request and no FOUT swap. */
+@font-face {
+  font-family: 'Geist';
+  src: url('/fonts/Geist-Variable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Geist Mono — every number in the product: prices, percentages,
+   timestamps, tickers and pills. Tabular by default so columns of
+   figures align down the page. */
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono-Variable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+
+    /* ── Neutral ramp — eqn's cool greys ───────────────────────── */
+    --eq-n0: #ffffff;
+    --eq-n25: #fafbfd;
+    --eq-n50: #f4f6fa;
+    --eq-n100: #eef1f6;
+    --eq-n150: #e4e8ef;
+    --eq-n200: #d3dae4;
+    --eq-n300: #b8c1cf;
+    --eq-n400: #8b95a7;
+    --eq-n500: #667085;
+    --eq-n600: #4d5668;
+    --eq-n700: #353c4b;
+    --eq-n800: #222833;
+    --eq-n850: #18202d;
+    --eq-n900: #121722;
+    --eq-n950: #0b0e14;
+
+    /* ── Semantic surfaces ─────────────────────────────────────── */
+    --surface-canvas: var(--eq-n50);
+    --surface-card: var(--eq-n0);
+    --surface-raised: var(--eq-n25);
+    --surface-sunken: var(--eq-n100);
+    --surface-line: var(--eq-n150);
+    --surface-line-strong: var(--eq-n200);
+
+    /* ── Text ──────────────────────────────────────────────────── */
+    /* A deliberate four-step ramp with real contrast between the
+       steps. Headlines land on #111827 (near-black slate) and body
+       copy on #374151 — dark enough to read, light enough that a
+       dense feed does not turn into a wall of black. */
+    --text-primary: #111827;
+    --text-secondary: #374151;
+    --text-tertiary: #4b5563;
+    --text-quaternary: #6b7280;
+
+    /* ── Chat bubbles ──────────────────────────────────────────── */
+    /* The user's own message. A solid slate fill with crisp white
+       text — never a tinted accent, which put dark-blue text on a
+       dark-blue background and made the prompt unreadable. */
+    --chat-user-bg: #1e293b;
+    --chat-user-fg: #f8fafc;
+    --chat-user-border: #334155;
+
+    /* ── Accents ───────────────────────────────────────────────── */
+    --eq-accent: #0f172a;
+    --accent-blue: #0f172a;
+    --accent-blue-hover: #1e293b;
+    --accent-blue-soft: color-mix(in srgb, var(--eq-accent) 9%, #ffffff);
+    --accent-blue-line: color-mix(in srgb, var(--eq-accent) 32%, #ffffff);
+
+    --accent-emerald: #10b981;
+    --accent-emerald-hover: #059669;
+    --accent-emerald-soft: #ecfdf5;
+
+    --eq-green: #059669;
+    --eq-red: #dc2626;
+    --up: var(--eq-green);
+    --down: var(--eq-red);
+
+    --accent-violet: #7c3aed;
+    --accent-cyan: #0e7490;
+    --accent-amber: #a34a07;
+    --accent-orange: #c2410c;
+    --accent-rose: #cf222e;
+    --accent-solana: #9945ff;
+
+    /* ── Typography ────────────────────────────────────────────── */
+    --eq-cjk: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+      'Noto Sans CJK SC', 'Source Han Sans SC', 'Noto Sans SC';
+    --font-sans: 'Geist', var(--eq-cjk), system-ui, -apple-system, sans-serif;
+    --font-display: 'Geist', var(--eq-cjk), system-ui, sans-serif;
+    --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas,
+      var(--eq-cjk), monospace;
+    --font-text: 'Geist', var(--eq-cjk), system-ui, sans-serif;
+
+    /* Type scale — tight, terminal-like leading and negative tracking
+       on display sizes. */
+    --tracking-display: -0.015em;
+    --tracking-tight: -0.01em;
+    --leading-body: 1.55;
+    --leading-tight: 1.25;
+
+    /* ── Geometry ──────────────────────────────────────────────── */
+    /* Sharp financial-terminal geometry. Nothing here is a soft,
+       oversized pill — the radii are 6–8px and the borders are 1px. */
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+    --radius-xl: 10px;
+    --radius-chip: 6px;
+
+    /* ── Shadows — eqn's soft stack ─────────────────────────────── */
+    --sh-1: 0 1px 2px rgba(16, 24, 40, 0.05);
+    --sh-2: 0 1px 2px rgba(16, 24, 40, 0.05), 0 6px 16px -4px rgba(16, 24, 40, 0.08);
+    --sh-3: 0 2px 6px rgba(16, 24, 40, 0.06), 0 16px 40px -8px rgba(16, 24, 40, 0.18);
+
+    /* ── Motion ────────────────────────────────────────────────── */
+    --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+    --duration-fast: 120ms;
+    --duration-base: 180ms;
+    --duration-slow: 280ms;
+
+    /* ── Layout ────────────────────────────────────────────────── */
+    --header-height: 53px;
+    --sidebar-width: 248px;
+    --sidebar-width-collapsed: 60px;
+    --rail-width: 320px;
+    --content-max: 1320px;
+
+    /* Feed timeline geometry — mirrors eqn's `.fl` grid. */
+    --feed-when-w: 76px;
+    --feed-spine-gap: 24px;
+    --feed-tags-w: 28px;
+    --feed-title-gap: 14px;
+    --feed-row-pad: 12px;
+    /* The tag column holds eqn's 18px source mark; 28px leaves room for
+       a hairline gap on either side. */
+    --feed-logo-size: 18px;
+
+    /* ── eqn parity tokens ─────────────────────────────────────── */
+    /* The market page is a 1:1 structural clone of eqn.news, and
+       these are the tokens that page's own stylesheet resolves to.
+       They are kept separate from the app-wide surfaces so the
+       clone can be adjusted without touching the rest of Smoney. */
+    --mkt-card-bg: #ffffff;
+    --mkt-card-line: #e4e8ef;
+    --mkt-seg-bg: #eef1f6;
+    --mkt-seg-active: #ffffff;
+    --mkt-mcs-btc: #f7931a;
+    --mkt-mcs-eth: #627eea;
+    --mkt-mcs-st: #26a17b;
+    --mkt-mcs-oth: #cbd5e1;
+    --mkt-fng-0: #cf222e;
+    --mkt-fng-2: #8c6600;
+    --mkt-fng-4: #1a7f37;
+    --mkt-ex-0: #406282;
+    --mkt-ex-1: #7c3aed;
+    --mkt-ex-2: #0e9aa7;
+    --mkt-ex-3: #e08a00;
+    --mkt-ex-4: #db2777;
+    --mkt-ex-5: #d3dae4;
+
+    /* ── Terminal palette ──────────────────────────────────────── */
+    --term-bg: #0b0e14;
+    --term-fg: #e6e8eb;
+    --term-dim: #8b95a7;
+    --term-green: #10b981;
+    --term-yellow: #fbbf24;
+    --term-red: #f85149;
+    --term-cyan: #4cc9e0;
+    --term-violet: #b79cff;
+  }
+
+  /* ── Dark mode — eqn's near-black ────────────────────────────── */
+  html.dark {
+    color-scheme: dark;
+
+    --surface-canvas: var(--eq-n950);
+    --surface-card: var(--eq-n900);
+    --surface-raised: var(--eq-n850);
+    --surface-sunken: #0f141d;
+    --surface-line: #232c3b;
+    --surface-line-strong: #313c4e;
+
+    --text-primary: #f9fafb;
+    --text-secondary: #d1d5db;
+    --text-tertiary: #9ca3af;
+    --text-quaternary: #6b7280;
+
+    /* Chat bubbles — a dark slate pill with near-white text, so the
+       user's own prompt stays readable in dark mode too. */
+    --chat-user-bg: #27272a;
+    --chat-user-fg: #fafafa;
+    --chat-user-border: #3f3f46;
+
+    --eq-accent: #f8fafc;
+    --accent-blue: #f8fafc;
+    --accent-blue-hover: #e2e8f0;
+    --accent-blue-soft: color-mix(in srgb, #a2bed7 14%, #121722);
+    --accent-blue-line: color-mix(in srgb, #a2bed7 32%, #121722);
+
+    --accent-emerald: #34d399;
+    --accent-emerald-hover: #6ee7b7;
+    --accent-emerald-soft: color-mix(in srgb, #34d399 12%, #121722);
+
+    --eq-green: #10b981;
+    --eq-red: #f43f5e;
+    --up: var(--eq-green);
+    --down: var(--eq-red);
+
+    --accent-violet: #b79cff;
+    --accent-cyan: #4cc9e0;
+    --accent-amber: #f2b35b;
+    --accent-orange: #ff8a4c;
+    --accent-rose: #f85149;
+    --accent-solana: #a78bfa;
+
+    --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --sh-2: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px -4px rgba(0, 0, 0, 0.5);
+    --sh-3: 0 2px 6px rgba(0, 0, 0, 0.5), 0 16px 40px -8px rgba(0, 0, 0, 0.7);
+
+    /* ── eqn parity tokens (dark) ─────────────────────────────── */
+    --mkt-card-bg: #121722;
+    --mkt-card-line: #252e40;
+    --mkt-seg-bg: #212a3a;
+    --mkt-seg-active: #2c3649;
+    --mkt-mcs-btc: #f7a23b;
+    --mkt-mcs-eth: #8196f0;
+    --mkt-mcs-st: #35b98e;
+    --mkt-mcs-oth: #475569;
+    --mkt-fng-0: #f85149;
+    --mkt-fng-2: #e3b341;
+    --mkt-fng-4: #3fb950;
+    --mkt-ex-0: #a2bed7;
+    --mkt-ex-1: #b79cff;
+    --mkt-ex-2: #4cc9e0;
+    --mkt-ex-3: #f2b35b;
+    --mkt-ex-4: #db2777;
+    --mkt-ex-5: #475569;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    line-height: var(--leading-body);
+    letter-spacing: -0.005em;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Every number in the product is tabular. Prices, percentages and
+     timestamps must line up in a column without manual padding. */
+  :where(.font-mono, [class*='tabular-nums'], table, time) {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1, 'zero' 1;
+  }
+
+  /* The mono face is used for figures, so it needs slightly tighter
+     tracking to read as data rather than as code. */
+  .font-mono {
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  html {
+    scroll-padding-top: calc(var(--header-height) + 1rem);
+    scroll-behavior: smooth;
+  }
+
+  /* Headings use the display face with tight, negative tracking.
+     Crisp and dense — the opposite of the soft, airy "AI app" look. */
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: var(--tracking-display);
+    font-weight: 600;
+    line-height: var(--leading-tight);
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--eq-accent) 22%, transparent);
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--eq-accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Components
+   ═══════════════════════════════════════════════════════════════════════ */
+@layer components {
+  /* ── Surfaces ─────────────────────────────────────────────────── */
+
+  /* The canonical card — hairline border + whisper shadow. */
+  .card {
+    @apply rounded-lg border bg-white;
+    border-color: var(--surface-line);
+    box-shadow: var(--sh-1);
+    color: var(--text-primary);
+  }
+
+  /* A high-contrast variant for panels that must read as a distinct
+     surface — a 1px near-black rule instead of a soft shadow. */
+  .card-crisp {
+    @apply card;
+    border-color: var(--surface-line-strong);
+  }
+
+  html.dark .card {
+    @apply bg-[#121722];
+    border-color: var(--surface-line);
+    box-shadow: var(--sh-1);
+  }
+
+  .card-interactive {
+    @apply card transition;
+    transition-timing-function: var(--ease-out);
+  }
+
+  .card-interactive:hover {
+    border-color: var(--surface-line-strong);
+    box-shadow: var(--sh-2);
+    transform: translateY(-1px);
+  }
+
+  .surface {
+    @apply rounded-lg border bg-white shadow-card;
+    border-color: var(--surface-line);
+    color: var(--text-primary);
+  }
+
+  html.dark .surface {
+    @apply bg-[#121722];
+    border-color: var(--surface-line);
+  }
+
+  .surface-muted {
+    @apply rounded-lg border bg-[var(--surface-raised)];
+    border-color: var(--surface-line);
+  }
+
+  html.dark .surface-muted {
+    @apply bg-[#18202d];
+    border-color: var(--surface-line);
+  }
+
+  .text-dim {
+    color: var(--text-tertiary);
+  }
+
+  .text-dimmer {
+    color: var(--text-quaternary);
+  }
+
+  /* ── Buttons ──────────────────────────────────────────────────── */
+
+  /* Controls are sharp, compact and high-contrast: a 6px radius, a
+     1px structural border, and a medium weight that stays legible at
+     13px. No soft pastel fills, no oversized rounded boxes. */
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5
+           text-[13px] font-medium leading-none transition-colors duration-150
+           disabled:cursor-not-allowed disabled:opacity-45;
+    border-color: var(--surface-line);
+    transition-timing-function: var(--ease-out);
+  }
+
+  /* Primary action — near-black slate in light mode, near-white in
+     dark. Maximum contrast, no hue. */
+  .btn-primary {
+    @apply btn border-transparent bg-[var(--eq-accent)] font-semibold;
+    color: var(--surface-card);
+  }
+
+  html.dark .btn-primary {
+    color: #0b0e14;
+  }
+
+  .btn-primary:hover {
+    background-color: var(--accent-blue-hover);
+  }
+
+  /* Live / settled / Solana state — emerald. */
+  .btn-emerald {
+    @apply btn border-transparent bg-[var(--accent-emerald)] font-semibold text-white
+           hover:bg-[var(--accent-emerald-hover)];
+  }
+
+  .btn-ghost {
+    @apply btn bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)];
+    border-color: var(--surface-line);
+  }
+
+  .btn-ghost:hover {
+    border-color: var(--surface-line-strong);
+    color: var(--text-primary);
+  }
+
+  .btn-sunken {
+    @apply btn border-transparent bg-[var(--surface-sunken)] text-[var(--text-secondary)]
+           hover:bg-[var(--surface-line)];
+  }
+
+  /* Icon-only controls keep a 32px hit area even when the glyph is 16px. */
+  .btn-icon {
+    @apply btn h-[32px] w-[32px] shrink-0 p-0;
+  }
+
+  .input {
+    @apply w-full rounded-md border bg-white px-3 py-1.5 text-[13px] outline-none transition
+           placeholder:text-[var(--text-quaternary)];
+    border-color: var(--surface-line);
+    color: var(--text-primary);
+    transition-timing-function: var(--ease-out);
+  }
+
+  html.dark .input {
+    @apply bg-[#18202d] placeholder:text-[var(--text-quaternary)];
+    border-color: var(--surface-line);
+  }
+
+  .input:focus {
+    border-color: var(--eq-accent);
+    box-shadow: 0 0 0 3px var(--accent-blue-soft);
+  }
+
+  /* Native select arrows are invisible on some backgrounds without this */
+  select.input,
+  select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.65rem center;
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 2rem;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-medium text-[var(--text-tertiary)];
+  }
+
+  /* ── Chips — eqn's pill, mono type ────────────────────────────── */
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded border px-2 py-[3px] font-mono text-[11.5px]
+           font-medium leading-none;
+    border-color: var(--surface-line);
+    color: var(--text-tertiary);
+    background: var(--surface-card);
+    transition: border-color 0.12s, background 0.12s;
+    transition-timing-function: var(--ease-out);
+  }
+
+  .chip:hover {
+    border-color: var(--accent-blue-line);
+    background: var(--accent-blue-soft);
+  }
+
+
+  /* ── Ticker pill ─────────────────────────────────────────────── */
+  /* The pill that carries a symbol, a live price and a 24h delta. It
+     is a data cell, not a chip: square corners, a 1px rule, tabular
+     figures, and a hard emerald / crimson move. */
+  .ticker-pill {
+    @apply inline-flex h-[30px] items-center gap-1.5 rounded-md border px-2 font-mono
+           text-[12px] leading-none transition-colors;
+    border-color: var(--surface-line);
+    background: var(--surface-card);
+    color: var(--text-tertiary);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .ticker-pill:hover {
+    border-color: var(--surface-line-strong);
+    background: var(--surface-sunken);
+  }
+
+  .ticker-pill > .ticker-symbol {
+    @apply font-semibold tracking-[-0.01em];
+    color: var(--text-primary);
+  }
+
+  .ticker-pill > .ticker-price {
+    @apply tabular-nums;
+    color: var(--text-secondary);
+  }
+
+  .ticker-pill > .ticker-delta {
+    @apply font-medium tabular-nums;
+  }
+
+  .ticker-pill[data-up='true'] > .ticker-delta {
+    color: var(--up);
+  }
+
+  .ticker-pill[data-up='false'] > .ticker-delta {
+    color: var(--down);
+  }
+
+  /* A stonk never gets a crypto logo — it gets a monogram and a
+     STOCK badge, so an equity is never mistaken for a token. */
+  .ticker-badge {
+    @apply inline-flex h-[22px] items-center justify-center rounded border px-1 font-mono
+           text-[9px] font-bold uppercase leading-none tracking-[0.06em];
+    border-color: var(--surface-line-strong);
+    background: var(--surface-sunken);
+    color: var(--text-secondary);
+  }
+
+  .ticker-monogram {
+    @apply inline-flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-sm
+           font-mono text-[9px] font-bold uppercase leading-none;
+    background: var(--surface-sunken);
+    color: var(--text-secondary);
+  }
+
+  /* ── Icons ──────────────────────────────────────────────────── */
+  /* Lucide draws at 2px by default, which reads as thin and generic.
+     Every icon in the product is redrawn at 1.75px — crisper at 16px,
+     and it matches the 1px structural borders everywhere else.
+
+     Lucide sets `stroke-width` as a presentation attribute, which any
+     CSS rule beats — so this is a CSS rule rather than a prop on every
+     icon, and a new icon inherits the house style the moment it is
+     imported. */
+  svg.lucide,
+  svg[class*='lucide'] {
+    stroke-width: 1.75;
+  }
+
+  /* A few icons carry more meaning and are allowed a heavier stroke. */
+  svg.lucide-strong {
+    stroke-width: 2;
+  }
+
+  /* ── Live indicator ───────────────────────────────────────────── */
+  .live-dot {
+    @apply relative flex h-[7px] w-[7px] shrink-0;
+  }
+
+  .live-dot::before {
+    content: '';
+    @apply absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--accent-emerald)] opacity-75;
+  }
+
+  .live-dot::after {
+    content: '';
+    @apply relative inline-flex h-[7px] w-[7px] rounded-full bg-[var(--accent-emerald)];
+  }
+
+  /* The user's own chat bubble. High-contrast in both themes: a solid
+     slate fill with crisp white text, never dark text on a dark
+     accent. */
+  .chat-bubble-user {
+    @apply max-w-[85%] rounded-xl rounded-br-md border px-4 py-2.5 text-[15px] leading-relaxed;
+    background-color: var(--chat-user-bg);
+    border-color: var(--chat-user-border);
+    color: var(--chat-user-fg);
+  }
+
+  /* ── Chat workspace ────────────────────────────────────────────── */
+  .composer {
+    @apply rounded-lg border bg-white;
+    border-color: var(--surface-line);
+    box-shadow: var(--sh-2);
+    transition-timing-function: var(--ease-out);
+  }
+  html.dark .composer {
+    @apply bg-[#121722];
+  }
+
+  .composer:focus-within {
+    border-color: var(--accent-blue-line);
+    box-shadow: var(--sh-3);
+  }
+
+  .skeleton {
+    @apply animate-shimmer rounded-md bg-[length:200%_100%]
+           bg-gradient-to-r from-[#eef1f6] via-[#e4e8ef] to-[#eef1f6];
+  }
+
+  html.dark .skeleton {
+    @apply bg-gradient-to-r from-[#18202d] via-[#232c3b] to-[#18202d];
+  }
+
+  .card-link {
+    @apply block rounded-lg transition-colors duration-150;
+    transition-timing-function: var(--ease-out);
+  }
+
+  /* ── Feed timeline ────────────────────────────────────────────── */
+  /* A row in the flash feed. The five-column grid is eqn's: time ·
+     spine gap · tags · title gap · body.
+
+     The breakpoints are *container* queries, not media queries: the
+     feed lives in the centre column, whose width depends on whether
+     the left and right rails are present. A viewport query would let
+     the timeline overflow whenever the rails took space. */
+  .feed-container {
+    container-type: inline-size;
+    container-name: feed;
+  }
+
+  .feed-row {
+    display: grid;
+    grid-template-columns: var(--feed-when-w) var(--feed-spine-gap) var(--feed-tags-w)
+      var(--feed-title-gap) minmax(0, 1fr);
+    padding: var(--feed-row-pad) 0;
+  }
+
+  /* Below 620px of column width the spine and tags fold away and the
+     row collapses to time + body. The source mark moves inline with
+     the channel label so the row keeps its identity. */
+  @container feed (max-width: 620px) {
+    .feed-row {
+      grid-template-columns: var(--feed-when-w) var(--feed-spine-gap) minmax(0, 1fr);
+    }
+
+    .feed-row > .feed-tags,
+    .feed-row > .feed-gap {
+      display: none;
+    }
+
+    .feed-inline-logo {
+      display: inline-flex !important;
+    }
+  }
+
+  /* While the tag column is on screen the source mark already lives
+     there, so the inline copy would be a duplicate. */
+  @container feed (min-width: 621px) {
+    .feed-inline-logo {
+      display: none !important;
+    }
+  }
+
+  /* Below 420px even the spine goes, leaving a plain stacked list. */
+  @container feed (max-width: 420px) {
+    .feed-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+
+    .feed-row > .feed-when {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .feed-row > .feed-spine {
+      display: none;
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     Newswire — the eqn.news 3-column newswire clone
+
+     Every dimension here was measured off the live page over CDP:
+
+       · the page grid is  232px · 1fr · 344px  with a 20px gutter
+       · the left rail is sticky and 220px wide in Smoney's shell
+       · a row is 76px · 24px · 28px · 14px · 1fr
+       · the timestamp is 13px mono, tabular
+       · the headline is 16px semibold on a 24px line height
+       · the asset pill is 26px tall, fully rounded, 16px logo
+     ═══════════════════════════════════════════════════════════════ */
+
+  /* ── The rails ──────────────────────────────────────────────── */
+
+  /* The left channel rail. It is sticky inside the page's scroll
+     container, so it stays in view while the feed scrolls. */
+  .news-rail-col {
+    min-width: 0;
+  }
+
+  .news-rail-sticky {
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - var(--header-height) - 6rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* A channel row. eqn's is a 34px row with a 16px round mark, a 14px
+     label and a right-aligned count, and the active one is a filled
+     steel-blue pill. */
+  .news-channel-btn {
+    @apply flex h-[34px] w-full items-center gap-2 rounded-md px-2 text-[13.5px]
+           leading-none transition-colors;
+    color: var(--text-secondary);
+  }
+
+  .news-channel-btn:hover {
+    background: var(--surface-sunken);
+    color: var(--text-primary);
+  }
+
+  .news-channel-btn[data-active='true'] {
+    @apply font-semibold;
+    background: var(--eq-accent);
+    color: var(--surface-card);
+  }
+
+  html.dark .news-channel-btn[data-active='true'] {
+    color: #0b0e14;
+  }
+
+  .news-channel-btn[data-active='true']:hover {
+    background: var(--accent-blue-hover);
+  }
+
+  /* The first group carries a subtle vertical accent bar, so the
+     reader can tell the main desk apart from the monitors at a
+     glance without reading the headings. */
+  .news-channel-group:first-child {
+    position: relative;
+    padding-left: 9px;
+  }
+
+  .news-channel-group:first-child::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 22px;
+    bottom: 4px;
+    width: 2px;
+    border-radius: 999px;
+    background: var(--accent-blue-line);
+  }
+
+  .news-channel-group:first-child h3 {
+    padding-left: 0;
+  }
+
+  /* The count badge on a channel row. */
+  .news-channel-badge {
+    @apply text-[11.5px] leading-none;
+    color: var(--text-quaternary);
+  }
+
+  .news-channel-btn[data-active='true'] .news-channel-badge {
+    color: inherit;
+    opacity: 0.75;
+  }
+
+  /* The hairline that separates the channel groups from the pinned
+     "all news" row. */
+  .news-rail-divider {
+    @apply my-3.5 h-px w-full;
+    background: var(--surface-line);
+  }
+
+  /* ── The feed header ────────────────────────────────────────── */
+
+  /* eqn's filter field is a 13px field with a search glyph on the
+     left and a 6px radius. */
+  .news-feed-search {
+    @apply h-[30px] w-[210px] rounded-md border pl-[30px] pr-2.5 text-[13px] outline-none
+           transition-colors;
+    background: var(--surface-card);
+    border-color: var(--surface-line);
+    color: var(--text-primary);
+  }
+
+  .news-feed-search::placeholder {
+    color: var(--text-quaternary);
+  }
+
+  .news-feed-search:focus {
+    border-color: var(--eq-accent);
+    box-shadow: 0 0 0 3px var(--accent-blue-soft);
+  }
+
+  /* The live badge next to the feed title. */
+  .news-live-pill {
+    @apply inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-[3px]
+           text-[12px] font-semibold;
+    background: color-mix(in srgb, var(--up) 12%, var(--surface-card));
+    color: var(--up);
+  }
+
+  /* ── The feed card ──────────────────────────────────────────── */
+
+  /* eqn's feed is a white surface with a hairline border and a 12px
+     radius, and the timeline spine runs down its inside. */
+  .news-feed-card {
+    @apply relative border;
+    background: var(--surface-card);
+    border-color: var(--surface-line);
+    border-radius: 12px;
+    box-shadow: var(--sh-1);
+  }
+
+  /* The spine itself — one continuous hairline down the whole feed,
+     with the row's node dot sitting on it.
+
+     The offset is the card's 20px padding plus the 76px timestamp
+     column plus half of the 24px spine column. */
+  .news-feed-card::before {
+    content: '';
+    position: absolute;
+    top: 18px;
+    bottom: 18px;
+    left: 108px;
+    width: 1px;
+    background: var(--surface-line);
+    pointer-events: none;
+  }
+
+  /* ── The date divider ───────────────────────────────────────── */
+
+  /* eqn's date header is a three-column grid: the date, the caption
+     and the item count, sitting on a hairline rule. */
+  .news-date-head {
+    @apply grid items-baseline pt-4 pb-1.5;
+    grid-template-columns: 100px minmax(0, 1fr) auto;
+    border-top: 1px solid var(--surface-line);
+  }
+
+  /* Only the very first date head in the card has no rule above it —
+     every later group is separated from the one before it. */
+  .news-feed-card > section:first-child .news-date-head:first-child {
+    border-top: 0;
+    padding-top: 0.75rem;
+  }
+
+  .news-date-label {
+    @apply text-[19px] font-semibold leading-[1.25] tracking-[-0.01em];
+    color: var(--text-primary);
+  }
+
+  .news-date-caption {
+    @apply text-[13.5px];
+    color: var(--text-secondary);
+  }
+
+  .news-date-count {
+    @apply text-[12.5px] tabular-nums;
+    color: var(--text-quaternary);
+  }
+
+  /* ── A newswire row ─────────────────────────────────────────── */
+
+  /* The five-column grid is eqn's: time · spine · mark · gap · body. */
+  .news-row {
+    display: grid;
+    grid-template-columns: 76px 24px 28px 14px minmax(0, 1fr);
+    padding: 12px 0;
+    position: relative;
+  }
+
+  .news-row + .news-row {
+    border-top: 1px solid var(--surface-line);
+  }
+
+  /* The spine — a hairline rule that runs the full height of the
+     feed, with a node dot on every row. */
+  .news-row-spine {
+    position: relative;
+    display: flex;
+    justify-content: center;
+  }
+
+  .news-row-node {
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    width: 9px;
+    height: 9px;
+    margin-left: -4.5px;
+    border-radius: 999px;
+    border: 1.5px solid var(--surface-line-strong);
+    background: var(--surface-card);
+  }
+
+  .news-row-node[data-fresh='true'] {
+    width: 11px;
+    height: 11px;
+    top: 6px;
+    margin-left: -5.5px;
+    border-width: 2px;
+    border-color: var(--surface-card);
+    background: var(--accent-blue);
+    box-shadow: 0 0 0 1px var(--accent-blue);
+  }
+
+  /* The body is one click target — the headline opens the in-app
+     article reader. */
+  .news-row-body {
+    @apply min-w-0 cursor-pointer rounded-md;
+  }
+
+  .news-row-body:hover .news-row-title {
+    color: var(--accent-blue);
+  }
+
+  .news-row-title {
+    @apply text-[15.5px] font-semibold leading-[1.5] tracking-[-0.011em] transition-colors;
+    color: var(--text-primary);
+  }
+
+  /* The headline and the action buttons share a row. The text takes
+     the space it needs; the actions sit at the right edge. */
+  .news-row-head {
+    @apply flex items-start gap-3;
+  }
+
+  .news-row-head > .news-row-title {
+    @apply min-w-0 flex-1;
+  }
+
+  .news-row-actions {
+    @apply flex shrink-0 items-center gap-1.5;
+    /* The buttons line up with the first line of the headline. */
+    padding-top: 1px;
+  }
+
+  .news-row-summary {
+    @apply mt-1 text-[13px] leading-[1.55];
+    color: var(--text-tertiary);
+  }
+
+  /* ── The nested reply / quote card ─────────────────────────── */
+
+  /* A social post that answers another post carries that post with
+     it. The reference page draws it as a small inset box beneath the
+     headline — a tinted well with a hairline, not another card. */
+  .news-context-card {
+    @apply mt-2 rounded-md border px-3 py-2;
+    background: color-mix(in srgb, var(--surface-sunken) 70%, transparent);
+    border-color: var(--surface-line);
+  }
+
+  html.dark .news-context-card {
+    background: color-mix(in srgb, #09090b 60%, transparent);
+  }
+
+  .news-context-head {
+    @apply flex items-center gap-1.5 text-[11.5px] leading-none;
+    color: var(--text-quaternary);
+  }
+
+  .news-context-icon {
+    @apply inline-flex shrink-0 items-center justify-center;
+    color: var(--text-tertiary);
+  }
+
+  .news-context-kind {
+    @apply font-medium;
+    color: var(--text-tertiary);
+  }
+
+  .news-context-handle {
+    @apply font-mono;
+    color: var(--text-secondary);
+  }
+
+  .news-context-media {
+    @apply ml-auto inline-flex shrink-0 items-center gap-1;
+    color: var(--text-quaternary);
+  }
+
+  .news-context-text {
+    @apply mt-1.5 text-[12.5px] leading-[1.55];
+    color: var(--text-secondary);
+  }
+
+  /* ── The row actions ────────────────────────────────────────── */
+
+  .news-row-action {
+    @apply inline-flex h-[24px] items-center gap-1 rounded-full border px-2 text-[12px]
+           leading-none transition-colors;
+    border-color: var(--surface-line);
+    color: var(--text-secondary);
+  }
+
+  .news-row-action:hover {
+    border-color: var(--accent-blue-line);
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
+  }
+
+  /* ── The asset pill ─────────────────────────────────────────── */
+
+  /* eqn's chip is 26px tall, fully rounded, a 1px hairline border and
+     a white fill, with a 16px round logo on the left. */
+  .news-asset-pill {
+    @apply inline-flex h-[26px] items-center gap-1.5 rounded-full border pl-1 pr-2.5
+           leading-none transition-colors;
+    background: var(--surface-card);
+    border-color: var(--surface-line);
+  }
+
+  .news-asset-pill:hover {
+    border-color: var(--surface-line-strong);
+    background: var(--surface-sunken);
+  }
+
+  .news-asset-pill > .news-asset-symbol {
+    @apply font-mono text-[12px] font-bold tracking-[-0.01em];
+    color: var(--text-primary);
+  }
+
+  .news-asset-pill > .news-asset-price {
+    @apply font-mono text-[12px] tabular-nums;
+    color: var(--text-tertiary);
+  }
+
+  .news-asset-pill > .news-asset-delta {
+    @apply font-mono text-[12px] tabular-nums;
+  }
+
+  .news-asset-pill[data-up='true'] > .news-asset-delta {
+    color: var(--up);
+  }
+
+  .news-asset-pill[data-up='false'] > .news-asset-delta {
+    color: var(--down);
+  }
+
+  /* A stonk never gets a crypto logo — it gets a monogram and a
+     `STOCK` badge, so an equity is never mistaken for a token. */
+  .news-asset-monogram {
+    @apply inline-flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-sm
+           font-mono text-[9px] font-bold uppercase leading-none;
+    background: var(--surface-sunken);
+    color: var(--text-secondary);
+  }
+
+  .news-asset-badge {
+    @apply inline-flex h-[16px] shrink-0 items-center justify-center rounded border px-1
+           font-mono text-[8.5px] font-bold uppercase leading-none tracking-[0.06em];
+    border-color: var(--surface-line-strong);
+    background: var(--surface-sunken);
+    color: var(--text-secondary);
+  }
+
+  /* ── The right-rail cards ────────────────────────────────────── */
+
+  .news-rail-card {
+    @apply border;
+    background: var(--surface-card);
+    border-color: var(--surface-line);
+    border-radius: 12px;
+    box-shadow: var(--sh-1);
+    padding: 14px 16px 12px;
+  }
+
+  /* ── Terminal ─────────────────────────────────────────────────── */
+  .terminal {
+    background-color: var(--term-bg);
+    color: var(--term-fg);
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+  }
+
+  .terminal-prompt {
+    color: var(--term-green);
+  }
+
+  .terminal-dim {
+    color: var(--term-dim);
+  }
+
+  .terminal-err {
+    color: var(--term-red);
+  }
+
+  .terminal-warn {
+    color: var(--term-yellow);
+  }
+
+  .terminal-ok {
+    color: var(--term-green);
+  }
+
+  .terminal-accent {
+    color: var(--term-cyan);
+  }
+
+  .terminal-violet {
+    color: var(--term-violet);
+  }
+
+  /* ── Provider brand tokens ─────────────────────────────────────── */
+  .provider-fg {
+    color: var(--provider-fg);
+  }
+
+  .provider-badge {
+    background: color-mix(in srgb, var(--provider-fg) 14%, transparent);
+    color: var(--provider-fg);
+  }
+}
+
+/* Light mode: swap in the darkened provider tone */
+html.light .provider-fg {
+  color: var(--provider-fg-light);
+}
+
+html.light .provider-badge {
+  background: color-mix(in srgb, var(--provider-fg-light) 12%, transparent);
+  color: var(--provider-fg-light);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Utility overrides for legacy slate/ink utility classes
+   These keep older components readable without touching every file.
+   ═══════════════════════════════════════════════════════════════════════ */
+html.light .text-white {
+  color: var(--text-primary);
+}
+
+html.light .text-slate-100,
+html.light .text-slate-200 {
+  color: #222833;
+}
+
+html.light .text-slate-300 {
+  color: #353c4b;
+}
+
+html.light .text-slate-400 {
+  color: #4d5668;
+}
+
+html.light .text-slate-500 {
+  color: #667085;
+}
+
+html.light .text-slate-600,
+html.light .text-slate-700 {
+  color: #353c4b;
+}
+
+html.light .bg-ink-950 {
+  background-color: #ffffff;
+}
+
+html.light .bg-ink-900 {
+  background-color: #ffffff;
+}
+
+html.light .bg-ink-850 {
+  background-color: var(--surface-raised);
+}
+
+html.light .bg-ink-800 {
+  background-color: var(--surface-canvas);
+}
+
+html.light .border-white\/10 {
+  border-color: var(--surface-line);
+}
+
+html.light .border-white\/5 {
+  border-color: var(--surface-raised);
+}
+
+html.light .border-white\/20 {
+  border-color: var(--surface-line-strong);
+}
+
+html.light .bg-white\/5 {
+  background-color: var(--surface-raised);
+}
+
+html.light .bg-white\/10 {
+  background-color: var(--surface-sunken);
+}
+
+html.light [class~='bg-white/[.03]'] {
+  background-color: var(--surface-raised);
+}
+
+html.light [class~='bg-white/[.07]'] {
+  background-color: var(--surface-canvas);
+}
+
+html.light [class~='bg-white/[.08]'] {
+  background-color: var(--surface-canvas);
+}
+
+html.light [class~='bg-ink-950/60'],
+html.light [class~='bg-ink-950/70'] {
+  background-color: var(--surface-canvas);
+}
+
+html.light [class~='border-brand-500/30'],
+html.light [class~='border-brand-500/40'],
+html.light [class~='border-brand-500/50'] {
+  border-color: color-mix(in srgb, var(--accent-emerald) 45%, transparent);
+}
+
+html.light [class~='bg-brand-500/10'] {
+  background-color: color-mix(in srgb, var(--accent-emerald) 8%, transparent);
+}
+
+html.light [class~='text-brand-300'] {
+  color: #047857;
+}
+
+html.light [class~='text-brand-400'] {
+  color: #059669;
+}
+
+html.light [class~='text-brand-200'] {
+  color: #065f46;
+}
+
+html.light [class~='text-gold-300'] {
+  color: #8d5d0d;
+}
+
+html.light [class~='text-gold-400'] {
+  color: #b87a12;
+}
+
+html.light [class~='text-violet-300'] {
+  color: #6d28d9;
+}
+
+html.light [class~='text-violet-400'] {
+  color: #7c3aed;
+}
+
+html.light [class~='text-sky-300'] {
+  color: #0369a1;
+}
+
+html.light [class~='text-sky-400'] {
+  color: #0284c7;
+}
+
+html.light [class~='text-rose-300'],
+html.light [class~='text-rose-400'] {
+  color: #be123c;
+}
+
+html.light [class~='text-teal-300'],
+html.light [class~='text-teal-400'] {
+  color: #0f766e;
+}
+
+html.light [class~='text-emerald-300'],
+html.light [class~='text-emerald-400'] {
+  color: #047857;
+}
+
+html.light [class~='text-pink-300'] {
+  color: #a82b76;
+}
+
+html.light [class~='text-accent-400'] {
+  color: #b87a12;
+}
+
+html.light [class~='text-solana-pink'] {
+  color: #6e11b0;
+}
+
+/* Scrollbar — hairline, theme-aware */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--eq-n200);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--eq-n300);
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background-color: #313c4e;
+  background-clip: content-box;
+}
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background-color: #3f4c61;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Trading terminal — app.jtx.com style tokens
+
+   The 4-zone terminal borrows JTX's colour system: a warm neutral
+   canvas, hairline borders, crimson asks / emerald bids, and a mono
+   face for every number in the ladder.
+
+   Light: canvas #F5F6F2, panels #FFFFFF
+   Dark:  canvas #0B0D11, panels #13161C
+   ═══════════════════════════════════════════════════════════════════════ */
+
+@layer base {
+  :root {
+    /* ── Terminal surfaces ─────────────────────────────────────── */
+    --term-canvas: #f5f6f2;
+    --term-panel: #ffffff;
+    --term-elevated: #fafaf7;
+    --term-sunken: #eeefea;
+    --term-line: #e2e3dc;
+    --term-line-strong: #c9cac1;
+
+    /* ── Terminal text ─────────────────────────────────────────── */
+    /* `--term-fg-3` is the muted tier used for labels and inactive
+       tabs. It must still clear 4.5:1 against the canvas (#f5f6f2)
+       and the panel (#ffffff), so it is a true mid-grey rather than a
+       washed-out one. */
+    --term-fg: #16181c;
+    --term-fg-2: #54585f;
+    --term-fg-3: #666a72;
+
+    /* ── Terminal direction ────────────────────────────────────── */
+    --term-up: #0f7655;
+    --term-up-fill: #0f7655;
+    --term-up-soft: rgba(15, 118, 85, 0.12);
+    --term-down: #9e382e;
+    --term-down-fill: #ca382b;
+    --term-down-soft: rgba(202, 56, 43, 0.12);
+
+    /* ── Terminal accent ───────────────────────────────────────── */
+    --term-accent: #16181c;
+    --term-accent-fg: #ffffff;
+
+    /* ── Terminal geometry ─────────────────────────────────────── */
+    --term-radius: 8px;
+    --term-radius-sm: 6px;
+    --term-row-h: 22px;
+    --term-col-left: 230px;
+    --term-col-right: 270px;
+    --term-book-col: 230px;
+    --term-ledger-h: 190px;
+
+    /* ── Terminal type ─────────────────────────────────────────── */
+    --term-font-data: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas,
+      monospace;
+  }
+
+  html.dark {
+    --term-canvas: #0b0d11;
+    --term-panel: #13161c;
+    --term-elevated: #181c23;
+    --term-sunken: #0f1217;
+    --term-line: #22262e;
+    --term-line-strong: #333944;
+
+    --term-fg: #eef0f3;
+    --term-fg-2: #a7adb6;
+    --term-fg-3: #878d98;
+
+    --term-up: #2bb98a;
+    --term-up-fill: #2bb98a;
+    --term-up-soft: rgba(43, 185, 138, 0.16);
+    --term-down: #f0645a;
+    --term-down-fill: #f0645a;
+    --term-down-soft: rgba(240, 100, 90, 0.16);
+
+    --term-accent: #eef0f3;
+    --term-accent-fg: #0b0d11;
+  }
+}
+
+@layer components {
+  /* ── Live price ticks ───────────────────────────────────────────
+     A price that just changed flashes green or red and fades back.
+     eqn.news does the same thing on its market tables, and it is
+     what makes a live feed read as live rather than as a page that
+     happens to reload. */
+
+  .live-price {
+    @apply rounded-[3px] px-0.5 transition-colors;
+    transition: background-color 120ms linear, color 120ms linear;
+  }
+
+  .live-price.is-up {
+    animation: live-flash-up 900ms ease-out;
+  }
+
+  .live-price.is-down {
+    animation: live-flash-down 900ms ease-out;
+  }
+
+  @keyframes live-flash-up {
+    0% {
+      background-color: color-mix(in srgb, var(--up) 34%, transparent);
+      color: var(--up);
+    }
+    100% {
+      background-color: transparent;
+      color: inherit;
+    }
+  }
+
+  @keyframes live-flash-down {
+    0% {
+      background-color: color-mix(in srgb, var(--down) 34%, transparent);
+      color: var(--down);
+    }
+    100% {
+      background-color: transparent;
+      color: inherit;
+    }
+  }
+
+  /* Respect the reader's motion preference — the flash is decoration,
+     never information, so it is safe to drop entirely. */
+  @media (prefers-reduced-motion: reduce) {
+    .live-price.is-up,
+    .live-price.is-down {
+      animation: none;
+    }
+  }
+}
+
+@layer components {
+  /* The terminal's own panel — flat, hairline-bordered, no shadow. */
+  .term-panel {
+    @apply rounded-[var(--term-radius)] border;
+    background-color: var(--term-panel);
+    border-color: var(--term-line);
+    color: var(--term-fg);
+  }
+
+  /* A section label: uppercase, wide-tracked, tertiary. */
+  .term-label {
+    @apply text-[10px] font-semibold uppercase tracking-[0.12em];
+    color: var(--term-fg-3);
+  }
+
+  /* Every number in the terminal. */
+  .term-num {
+    font-family: var(--term-font-data);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  /* A segmented control — the BUY/SELL toggle and the order-type tabs. */
+  .term-seg {
+    @apply flex items-center gap-0.5 rounded-[var(--term-radius-sm)] p-[3px];
+    background-color: var(--term-sunken);
+  }
+
+  .term-seg-item {
+    @apply flex-1 rounded-[5px] px-2 py-[5px] text-[11.5px] font-medium leading-none
+           transition-colors;
+    color: var(--term-fg-3);
+  }
+
+  .term-seg-item[data-active='true'] {
+    background-color: var(--term-panel);
+    color: var(--term-fg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  }
+
+  /* The primary CTA on the order ticket. */
+  .term-cta {
+    @apply flex w-full items-center justify-center gap-1.5 rounded-[var(--term-radius-sm)]
+           px-3 py-[11px] text-[13px] font-semibold leading-none transition-opacity;
+  }
+
+  .term-cta[data-side='buy'] {
+    background-color: var(--term-up-fill);
+    color: #ffffff;
+  }
+
+  .term-cta[data-side='sell'] {
+    background-color: var(--term-down-fill);
+    color: #ffffff;
+  }
+
+  /* In dark mode the fills are the bright variants (#2bb98a / #f0645a),
+     which are far too light to carry white text. Near-black type on
+     those fills clears 7:1, so the CTA stays legible in both themes. */
+  html.dark .term-cta[data-side='buy'],
+  html.dark .term-cta[data-side='sell'] {
+    color: #08110c;
+  }
+
+  .term-cta:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}

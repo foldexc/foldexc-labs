@@ -1,0 +1,21 @@
+node_modules
+dist
+
+# Secrets — never commit. `.env` holds the operator's LLM keys and
+# `.env.local` holds machine-specific ports and credentials.
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
+
+# Scratch space for local probes and screenshots.
+.tmp
+.rea
+
+# The port the Express gateway actually bound to — machine-local state.
+.smoney-gateway-port
+
+# Vercel's local build output and cache.
+.vercel

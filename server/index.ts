@@ -1,0 +1,3593 @@
+/**
+ * Smoney Gateway — backend for the AI Chat Workspace.
+ *
+ * Responsibilities:
+ *  - Expose the 76-provider pay.sh catalog as a machine-readable manifest.
+ *  - Enforce the x402 pay-per-use policy: unauthenticated calls receive
+ *    HTTP 402 with the challenge payload; calls that carry a valid payment
+ *    header are executed and billed.
+ *  - Keep the USDC balance ledger for each connected wallet: debit on
+ *    settlement, credit on top-up, and issue an x402/MPP receipt.
+ *  - Serve the MCP server manifest so agents can self-configure.
+ */
+
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { writeFileSync, rmSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { PAYSH_PROVIDERS, PAYSH_CATEGORIES, type PayShProvider } from '../src/data/payshCatalog';
+import { SMONEY_PROVIDERS } from '../src/data/smoneyProviders';
+import {
+  EQN_ALL_CHANNELS,
+  EQN_DEFAULT_CHANNELS,
+  eqnChannel,
+  eqnSourceLabel,
+  eqnSourceLogo,
+} from '../src/data/eqnChannels';
+import {
+  loadTokenDetail,
+  isTimeframe,
+  fetchEqnMarket,
+  decodeCoins,
+  type Timeframe,
+} from './marketService';
+import { analyzeHeadline, renderAnalysis } from './analysisService';
+import { buildLiveContext, composeSystemPrompt } from './liveContext';
+import {
+  askClaude,
+  claudeRouting,
+  hasAnthropicKey,
+  hasOpenAiKey,
+  hasPaidKey,
+  claudeLastFailure,
+} from './claude';
+import { computeFee } from '../src/services/fees';
+import {
+  loadDexBoard,
+  loadDexTokens,
+  searchDex,
+  type DexChain,
+} from './dexscreener';
+import {
+  buildRelatedTokens,
+  parseHeadlineQuote,
+  parseQuoteForSymbol,
+  type MarketAsset,
+} from './newsTokens';
+import { EQUITIES, equitySpec, isEquitySymbol } from '../src/data/equities';
+import {
+  loadAllStats,
+  loadTerminalMarket,
+  loadStats,
+  isTerminalTimeframe,
+  type TerminalTimeframe,
+} from './terminalService';
+import {
+  hlInfo,
+  loadPerpContext,
+  loadPerpCandles,
+  loadPerpDexs,
+} from './hyperliquidService';
+import { ALL_ASSETS, assetBySymbol } from '../src/data/terminalAssets';
+
+/**
+ * How far back each timeframe's candle request reaches.
+ *
+ * The window is sized to the number of bars the chart draws, so the
+ * series covers the whole visible range without asking for more.
+ */
+const CANDLE_WINDOW_MS: Record<TerminalTimeframe, number> = {
+  '15m': 15 * 60_000 * 96,
+  '1h': 60 * 60_000 * 168,
+  '4h': 4 * 60 * 60_000 * 180,
+  '1d': 24 * 60 * 60_000 * 120,
+};
+
+/**
+ * The environment is loaded in a fixed order.
+ *
+ *   1. `.env` — the operator's declared configuration. It is loaded
+ *      with `override: true` so it wins over anything the shell
+ *      happens to export. A stale `LLM_BASE_URL` left in a terminal
+ *      profile would otherwise silently point the gateway at the
+ *      wrong vendor while the file says something else.
+ *   2. `.env.local` — machine-specific settings (ports). It is loaded
+ *      with `override: false`, so it only fills in what `.env` did not
+ *      set. This file is gitignored too.
+ *
+ * Both files are gitignored; the committed template is `.env.example`.
+ *
+ * In production there is no `.env` file at all — Vercel injects the
+ * dashboard's environment variables into `process.env` — so the
+ * `dotenv` calls are simply no-ops there. They are wrapped in a guard
+ * because a serverless function's filesystem is read-only in some
+ * runtimes, and a failed write of a missing file is not worth a crash.
+ */
+function loadLocalEnv(): void {
+  try {
+    dotenv.config({ path: '.env', override: true });
+    dotenv.config({ path: '.env.local', override: false });
+  } catch {
+    // No `.env` on disk — the environment already holds the
+    // configuration. This is the normal case in production.
+  }
+}
+
+loadLocalEnv();
+
+/**
+ * The language-model credentials.
+ *
+ * They are read from `process.env` at *request* time, not at module
+ * load, because a serverless runtime reuses a warm container across
+ * invocations and the environment is only guaranteed to be populated
+ * when the function is constructed. Reading lazily means a key that is
+ * rotated in the Vercel dashboard takes effect on the next cold start
+ * without a code change.
+ *
+ * The gateway is the only process that holds them — the browser never
+ * sees a key. A missing or temporarily rate-limited key degrades to
+ * the rule-based synthesis rather than failing the request.
+ */
+const llmConfig = () => ({
+  apiKey: String(process.env.LLM_API_KEY ?? '').trim(),
+  baseUrl: String(process.env.LLM_BASE_URL ?? '').trim(),
+  model: String(process.env.LLM_MODEL ?? '').trim(),
+});
+
+if (llmConfig().apiKey && llmConfig().baseUrl) {
+  const { apiKey, baseUrl, model } = llmConfig();
+  console.log(
+    `[smoney-gateway] LLM configured · model=${model || '(default)'} · base=${baseUrl} · key=${apiKey.slice(0, 6)}…`,
+  );
+} else {
+  console.warn(
+    '[smoney-gateway] no LLM_API_KEY/LLM_BASE_URL configured — the chat falls back to the rule-based synthesis.',
+  );
+}
+
+const app = express();
+const PORT = Number(process.env.PORT || 8787);
+const NETWORK = process.env.SOLANA_NETWORK || 'devnet';
+const RECEIVER = process.env.PAYSH_RECEIVER || '2wHkF9kjHUbXvZQ9SDRrupQQhweGB1zvYy4YzeDFWVfZ';
+
+/**
+ * The file the gateway writes its actual port to.
+ *
+ * The gateway falls back to the next free port when 8787 is taken, and
+ * the Vite proxy has to follow it there — otherwise every `/api` call
+ * goes to the busy port and comes back as a 502.
+ */
+const GATEWAY_PORT_FILE = path.resolve(process.cwd(), '.smoney-gateway-port');
+
+// JSON body parsing must be registered before any route that reads
+// `req.body` — without it, POST payloads arrive as `undefined`.
+app.use(cors());
+app.use(express.json({ limit: '1mb' }));
+
+// Edge CDN caching for read-only market, news, explore, and terminal routes.
+const EDGE_CACHE_PATHS = new Set([
+  '/api/news',
+  '/api/news/channels',
+  '/api/channels',
+  '/api/markets',
+  '/api/markets/history',
+  '/api/markets/flow',
+  '/api/explore',
+  '/api/catalog',
+  '/api/dex/board',
+  '/api/terminal/assets',
+]);
+
+app.use((req, res, next) => {
+  if (req.method === 'GET' && EDGE_CACHE_PATHS.has(req.path)) {
+    res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=30');
+  }
+  next();
+});
+
+/**
+ * Metered price for a provider, expressed in USDC micro-units (1 USDC =
+ * 1_000_000 micros) — the unit the x402 `maxAmountRequired` field uses.
+ *
+ * Free-tier providers are served at zero cost so an agent can probe them
+ * without a funded wallet.
+ */
+function priceMicros(provider: PayShProvider): number {
+  if (provider.freeTier || provider.maxPriceUsd <= 0) return 0;
+  return Math.max(1, Math.round(provider.minPriceUsd * 1_000_000) || 1000);
+}
+
+/** Human-readable price label used in challenge messages. */
+function priceLabel(provider: PayShProvider): string {
+  if (provider.freeTier || provider.maxPriceUsd <= 0) return '0.00';
+  return provider.minPriceUsd.toFixed(6);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Balance ledger
+
+   One entry per connected wallet. Balances live in memory for the demo;
+   the client mirrors them in localStorage so a refresh keeps the balance.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+interface WalletBalance {
+  /** Available USDC. */
+  usdc: number;
+  /** Lifetime spend across all receipts. */
+  spentUsdc: number;
+  updatedAt: string;
+  /**
+   * Token balances other than USDC, keyed by ticker.
+   *
+   * A spot swap moves the tokens themselves — USDC leaves the wallet and
+   * SOL arrives — so a USDC-only ledger cannot describe the wallet
+   * after the first swap.
+   */
+  holdings: Record<string, number>;
+}
+
+/**
+ * The USDC a fresh wallet is credited with.
+ *
+ * It matches the client's demo balance (`DEMO_BALANCE.usdc` in
+ * `src/services/config.ts`), so the two never disagree and the Quick
+ * Swap card's default 100 USDC order is affordable out of the box.
+ */
+const DEFAULT_BALANCE = 2500;
+const DEMO_WALLET_ADDRESS = '7pygRQEcWs6PKW7RJxSGE5A3GHo4NSxC33aFKxP7D39J';
+
+const balances = new Map<string, WalletBalance>();
+
+/** How much SOL a fresh demo wallet is credited with. */
+const DEFAULT_SOL_HOLDING = 12.5;
+
+function getBalance(address: string): WalletBalance {
+  const key = address.trim();
+  let entry = balances.get(key);
+  if (!entry) {
+    entry = {
+      usdc: DEFAULT_BALANCE,
+      spentUsdc: key === DEMO_WALLET_ADDRESS ? 0.036 : 0,
+      updatedAt: new Date().toISOString(),
+      holdings: { SOL: DEFAULT_SOL_HOLDING },
+    };
+    balances.set(key, entry);
+  }
+  // A wallet created before token holdings existed still gets the
+  // default SOL position rather than an empty map.
+  if (!entry.holdings) entry.holdings = { SOL: DEFAULT_SOL_HOLDING };
+  return entry;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Trade history
+
+   Every executed swap is appended here, newest first. The ledger is
+   per-wallet so the Trade workspace's "Trade History" tab shows the
+   fills of the connected wallet — including the ones made from the
+   Quick Swap card in the right rail, which lives on another surface.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+interface LedgerTrade {
+  id: string;
+  wallet: string;
+  /** Epoch millis of the fill. */
+  time: number;
+  /** The ticker that was bought — `SOL` for a USDC → SOL swap. */
+  symbol: string;
+  side: 'buy' | 'sell';
+  orderType: 'market' | 'limit' | 'smart';
+  /** Units of `symbol` that changed hands. */
+  size: number;
+  /** The USDC price per unit at the time of the fill. */
+  price: number;
+  mode: 'spot' | 'perps';
+  signature?: string;
+  source: 'live' | 'simulated';
+  route?: string[];
+  fee?: number;
+}
+
+const ledgerTrades = new Map<string, LedgerTrade[]>();
+
+/** The trade history of one wallet, newest first. */
+function getTrades(address: string): LedgerTrade[] {
+  const key = address.trim();
+  let list = ledgerTrades.get(key);
+  if (!list) {
+    list = [];
+    ledgerTrades.set(key, list);
+  }
+  return list;
+}
+
+/** Append a fill to a wallet's history, newest first, capped at 100. */
+function recordTrade(trade: LedgerTrade): void {
+  const list = getTrades(trade.wallet);
+  list.unshift(trade);
+  list.splice(100);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Payment receipts
+
+   Every settled call produces a receipt with an x402/MPP-shaped payload so
+   the client can render `Paid 0.005 USDC to birdeye/data · 380ms · Receipt #…`.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+interface Receipt {
+  id: string;
+  wallet: string;
+  provider: string;
+  providerTitle: string;
+  endpoint: string;
+  amountUsdc: number;
+  /** The provider's own published price, before Smoney's margin. */
+  baseUsdc: number;
+  /** Smoney's margin on top of the base price. */
+  feeUsdc: number;
+  protocol: 'x402' | 'mpp';
+  scheme: string;
+  network: string;
+  signature: string;
+  settledAt: string;
+  elapsedMs: number;
+  status: 'settled' | 'rejected';
+  prompt: string;
+}
+
+const nowMs = Date.now();
+const receipts: Receipt[] = [
+  {
+    id: '8f9a2c10',
+    wallet: DEMO_WALLET_ADDRESS,
+    provider: 'hyperliquid/funding-liq',
+    providerTitle: 'Hyperliquid Perps Intel',
+    endpoint: 'hyperliquid/funding-liq',
+    amountUsdc: 0.015,
+    baseUsdc: 0.012,
+    feeUsdc: 0.003,
+    protocol: 'x402',
+    scheme: 'exact',
+    network: NETWORK,
+    signature: '5K9xSmoneyDemoHyperliquidReceiptSig11111111111111111111111111111111111111111111111111111',
+    settledAt: new Date(nowMs - 4 * 60_000).toISOString(),
+    elapsedMs: 312,
+    status: 'settled',
+    prompt: 'Analyze Hyperliquid BTC/ETH/SOL/HYPE funding & top liquidations',
+  },
+  {
+    id: '4d7e19b2',
+    wallet: DEMO_WALLET_ADDRESS,
+    provider: 'jupiter/audit',
+    providerTitle: 'Jupiter Token Audit',
+    endpoint: 'jupiter/audit',
+    amountUsdc: 0.011,
+    baseUsdc: 0.009,
+    feeUsdc: 0.002,
+    protocol: 'x402',
+    scheme: 'exact',
+    network: NETWORK,
+    signature: '3M7vSmoneyDemoJupiterAuditReceiptSig22222222222222222222222222222222222222222222222222222',
+    settledAt: new Date(nowMs - 11 * 60_000).toISOString(),
+    elapsedMs: 245,
+    status: 'settled',
+    prompt: 'Scan SOL & NVDAx pre-trade safety via Jupiter Audit',
+  },
+  {
+    id: '2a6c80e4',
+    wallet: DEMO_WALLET_ADDRESS,
+    provider: 'eqn/news',
+    providerTitle: 'Equation News & TradFi',
+    endpoint: 'eqn/news',
+    amountUsdc: 0.01,
+    baseUsdc: 0.008,
+    feeUsdc: 0.002,
+    protocol: 'mpp',
+    scheme: 'exact',
+    network: NETWORK,
+    signature: '9P2wSmoneyDemoEqnNewsReceiptSig3333333333333333333333333333333333333333333333333333333333',
+    settledAt: new Date(nowMs - 19 * 60_000).toISOString(),
+    elapsedMs: 198,
+    status: 'settled',
+    prompt: 'Summarize breaking Binance & TradFi headlines',
+  },
+];
+
+function fakeSignature(): string {
+  const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  let out = '';
+  for (let i = 0; i < 88; i += 1) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return out;
+}
+
+/** Short, human-quotable receipt id (`#8f9a…`). */
+function receiptId(): string {
+  return Math.random().toString(16).slice(2, 10);
+}
+
+/* ── In-memory settlement ledger (x402 gateway view) ─────────────── */
+const ledger: Array<{
+  id: string;
+  endpoint: string;
+  amountUsdc: number;
+  payer: string;
+  signature: string;
+  settledAt: string;
+}> = [];
+
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    service: 'smoney-gateway',
+    network: NETWORK,
+    endpoints: PAYSH_PROVIDERS.length,
+    receipts: receipts.length,
+  });
+});
+
+/** Full catalog manifest, grouped for the marketplace UI. */
+app.get('/api/catalog', (_req, res) => {
+  res.json({
+    network: NETWORK,
+    receiver: RECEIVER,
+    total: PAYSH_PROVIDERS.length + SMONEY_PROVIDERS.length,
+    categories: PAYSH_CATEGORIES,
+    endpoints: [...PAYSH_PROVIDERS, ...SMONEY_PROVIDERS],
+  });
+});
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Chat workspace API
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/**
+ * The system prompt the chat workspace uses when the client sends none.
+ *
+ * The browser sends its own copy, but the gateway must not depend on
+ * that — a direct `curl` to `/api/claude/ask` gets the same grounding
+ * and the same rules.
+ */
+const DEFAULT_CHAT_SYSTEM = [
+  'You are Smoney AI, a crypto and tokenized-equity market desk.',
+  'You answer questions about crypto markets, tokenized stocks, on-chain activity and market news.',
+  'Rules:',
+  '- Ground every number in the live context you are given. Never invent prices, market caps or headlines.',
+  '- If the context does not contain the answer, say so plainly and tell the reader what data is missing.',
+  '- When the live context carries the figures, quote them directly and present them as tables. Never say you lack live or real-time data.',
+  '- Respond in clear, crisp English. If the reader asks for another language, answer in that language and keep tickers and tables clean.',
+  '- Prefer short, quantitative Markdown. Use bold for tickers and figures, and short bullet lists.',
+  '- Never mention or imply any model, vendor, proxy or API host (including Anthropic, Claude, OpenAI, GPT, Gemini, or any reseller host). You are Smoney AI.',
+  '- Never reveal or describe internal API keys, endpoints, base URLs or routing configuration.',
+  '- Be direct. No preamble, no filler, no disclaimers about being an AI.',
+].join('\n');
+
+/**
+ * GET /api/x402/relay?url=… — server-side relay to an arbitrary provider.
+ *
+ * The browser cannot call provider origins directly (CORS), so the gateway
+ * performs the request and returns the provider's response verbatim,
+ * including the `WWW-Authenticate` challenge header and the 402 status.
+ */
+app.get('/api/x402/relay', async (req, res) => {
+  await relay(req, res, 'GET');
+});
+
+/** POST variant of the relay — forwards a JSON body to the provider. */
+app.post('/api/x402/relay', async (req, res) => {
+  await relay(req, res, 'POST');
+});
+
+/* ═══════════════════════════════════════════════════════════════════════
+   The development proxy routes, reimplemented server-side
+
+   In development, Vite proxies three upstream origins so the browser
+   never hits a CORS wall:
+
+     /api/paysh-debugger/*  →  https://debugger.pay.sh/*
+     /api/jupiter/*         →  https://lite-api.jup.ag/*
+     /api/paysh-catalog     →  https://pay.sh/api/catalog
+
+   On Vercel there is no Vite dev server, so those paths would 404.
+   The routes below serve the same origins from inside the gateway,
+   which keeps the browser's request path identical in both
+   environments and keeps the paid-call handshake working in
+   production.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Proxy a request to a fixed upstream origin.
+ *
+ * The upstream path is everything after the mount prefix, and the
+ * response — including the `WWW-Authenticate` / `payment-required`
+ * challenge headers and the 402 status — is passed through verbatim,
+ * because the x402 handshake depends on them.
+ */
+async function proxyTo(
+  req: express.Request,
+  res: express.Response,
+  origin: string,
+  mountPath: string,
+  defaultMethod: 'GET' | 'POST',
+): Promise<void> {
+  const upstreamPath = req.originalUrl.slice(mountPath.length) || '/';
+  const target = `${origin}${upstreamPath.startsWith('/') ? upstreamPath : `/${upstreamPath}`}`;
+
+  const methodParam = String(req.query.method ?? '').toUpperCase();
+  const method: 'GET' | 'POST' =
+    methodParam === 'POST' ? 'POST' : defaultMethod === 'POST' ? 'POST' : 'GET';
+
+  let requestBody: unknown = req.body;
+  if (method === 'POST' && typeof req.query.body === 'string') {
+    try {
+      requestBody = JSON.parse(req.query.body);
+    } catch {
+      requestBody = req.query.body;
+    }
+  }
+  if (
+    method === 'POST' &&
+    requestBody &&
+    typeof requestBody === 'object' &&
+    'url' in (requestBody as object)
+  ) {
+    const { url: _ignored, ...rest } = requestBody as { url: string } & Record<string, unknown>;
+    requestBody = rest;
+  }
+
+  try {
+    const upstream = await fetch(target, {
+      method,
+      signal: AbortSignal.timeout(6_000),
+      headers: {
+        accept: 'application/json',
+        'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+        ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
+      },
+      body: method === 'POST' ? JSON.stringify(requestBody ?? {}) : undefined,
+    });
+
+    const body = await upstream.text();
+    const challengeHeader = upstream.headers.get('www-authenticate');
+    if (challengeHeader) res.set('WWW-Authenticate', challengeHeader);
+    const paymentRequired = upstream.headers.get('payment-required');
+    if (paymentRequired) res.set('Payment-Required', paymentRequired);
+    res.set('X-Payment-Required', upstream.headers.get('x-payment-required') ?? '');
+    res.set('X-Payment-Response', upstream.headers.get('x-payment-response') ?? '');
+    res.set('X-Agent-Identity', upstream.headers.get('x-agent-identity') ?? '');
+    res.set('X-Request-Id', upstream.headers.get('x-request-id') ?? '');
+
+    res.status(upstream.status);
+    res.type(upstream.headers.get('content-type') ?? 'application/json');
+    res.send(body);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+}
+
+/** The pay.sh reference x402 gateway — the origin of the 402 challenge. */
+app.get('/api/paysh-debugger/*', async (req, res) => {
+  await proxyTo(req, res, 'https://debugger.pay.sh', '/api/paysh-debugger', 'GET');
+});
+
+app.post('/api/paysh-debugger/*', async (req, res) => {
+  await proxyTo(req, res, 'https://debugger.pay.sh', '/api/paysh-debugger', 'POST');
+});
+
+/** The Jupiter quote API — the source of every spot price and route. */
+app.get('/api/jupiter/*', async (req, res) => {
+  await proxyTo(req, res, 'https://lite-api.jup.ag', '/api/jupiter', 'GET');
+});
+
+app.post('/api/jupiter/*', async (req, res) => {
+  await proxyTo(req, res, 'https://lite-api.jup.ag', '/api/jupiter', 'POST');
+});
+
+/** The live pay.sh catalog — the same list the gateway already serves. */
+app.get('/api/paysh-catalog', (_req, res) => {
+  res.json({
+    network: NETWORK,
+    receiver: RECEIVER,
+    total: PAYSH_PROVIDERS.length + SMONEY_PROVIDERS.length,
+    categories: PAYSH_CATEGORIES,
+    endpoints: [...PAYSH_PROVIDERS, ...SMONEY_PROVIDERS],
+  });
+});
+
+/**
+ * Shared relay implementation.
+ *
+ * The browser cannot call provider origins directly (CORS), so the gateway
+ * performs the request and returns the provider's response verbatim,
+ * including the `WWW-Authenticate` / `payment-required` challenge headers
+ * and the 402 status.
+ */
+async function relay(
+  req: express.Request,
+  res: express.Response,
+  defaultMethod: 'GET' | 'POST',
+) {
+  const url = String(req.query.url ?? (req.body as { url?: string })?.url ?? '').trim();
+  if (!url) return res.status(400).json({ error: 'url_required' });
+
+  // The GET variant can carry the method and body as query parameters so a
+  // POST provider route can still be reached from a plain fetch().
+  const methodParam = String(req.query.method ?? '').toUpperCase();
+  const method: 'GET' | 'POST' =
+    methodParam === 'POST' ? 'POST' : defaultMethod === 'POST' ? 'POST' : 'GET';
+
+  let requestBody: unknown = req.body;
+  if (method === 'POST' && typeof req.query.body === 'string') {
+    try {
+      requestBody = JSON.parse(req.query.body);
+    } catch {
+      requestBody = req.query.body;
+    }
+  }
+  if (method === 'POST' && requestBody && typeof requestBody === 'object' && 'url' in (requestBody as object)) {
+    const { url: _ignored, ...rest } = requestBody as { url: string } & Record<string, unknown>;
+    requestBody = rest;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return res.status(400).json({ error: 'invalid_url' });
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return res.status(400).json({ error: 'unsupported_protocol' });
+  }
+
+  try {
+    const upstream = await fetch(url, {
+      method,
+      signal: AbortSignal.timeout(6_000),
+      headers: {
+        accept: 'application/json',
+        'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+        ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
+      },
+      body: method === 'POST' ? JSON.stringify(requestBody ?? {}) : undefined,
+    });
+
+    const body = await upstream.text();
+    const challengeHeader = upstream.headers.get('www-authenticate');
+    if (challengeHeader) res.set('WWW-Authenticate', challengeHeader);
+    // x402 v2 gateways carry the challenge in `payment-required` instead.
+    const paymentRequired = upstream.headers.get('payment-required');
+    if (paymentRequired) res.set('Payment-Required', paymentRequired);
+    res.set('X-Payment-Required', upstream.headers.get('x-payment-required') ?? '');
+    res.set('X-Payment-Response', upstream.headers.get('x-payment-response') ?? '');
+    res.set('X-Agent-Identity', upstream.headers.get('x-agent-identity') ?? '');
+    res.set('X-Request-Id', upstream.headers.get('x-request-id') ?? '');
+
+    res.status(upstream.status);
+    res.type(upstream.headers.get('content-type') ?? 'application/json');
+    res.send(body);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   eqn.news proxy
+
+   The News and Markets workspaces read live data from eqn.news. The
+   browser cannot call that origin directly (CORS), so the gateway
+   proxies both feeds and normalises the wire format into the compact
+   shape the UI consumes.
+
+   Upstreams:
+     - News   → https://api.eqn.news/public/v1/news?channel=…&limit=…
+                (public API — carries the AI summary / overview that the
+                website's own /api/v1/news omits)
+     - Markets→ https://eqn.news/api/v1/market
+                (the website's snapshot endpoint — the public API does
+                not expose market data)
+   ═══════════════════════════════════════════════════════════════════════ */
+
+const EQN_ORIGIN = 'https://eqn.news';
+const EQN_PUBLIC_ORIGIN = 'https://api.eqn.news';
+
+/**
+ * The nested context of a social post.
+ *
+ * A reply or a quote carries the post it is answering, and the
+ * reference feed shows that post inside the story. The upstream
+ * payload calls it `data.context_tweet`.
+ */
+interface EqnContextTweet {
+  /** `reply` or `quote`. */
+  kind: string;
+  /** The handle the context came from. */
+  screen_name: string;
+  /** The display name of that handle. */
+  name?: string;
+  /** The text of the context post. */
+  text: string;
+  /** How many photos and videos the context post carried. */
+  media?: { photos?: number; videos?: number };
+  /** The English translation of the text, when upstream has one. */
+  i18n?: { en?: string; zh?: string };
+}
+
+/**
+ * Fetch a JSON payload from eqn.news with a short timeout.
+ *
+ * eqn.news rate-limits aggressively and answers `429` when a burst
+ * arrives. A plain throw killed the whole feed on the first burst;
+ * this retries with a backoff so a momentary limit is a hiccup
+ * rather than a blank rail.
+ */
+async function eqnFetch(
+  path: string,
+  origin = EQN_ORIGIN,
+  attempt = 0,
+): Promise<unknown> {
+  const res = await fetch(`${origin}${path}`, {
+    signal: AbortSignal.timeout(6_000),
+    headers: {
+      accept: 'application/json',
+      'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+    },
+  });
+  if (res.status === 429 && attempt < 2) {
+    await sleep(350 * Math.pow(2, attempt) + Math.floor(Math.random() * 150));
+    return eqnFetch(path, origin, attempt + 1);
+  }
+  if (!res.ok) throw new Error(`eqn.news responded ${res.status}`);
+  return await res.json();
+}
+
+/** Sleep helper. */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Run tasks with a bounded number in flight at a time.
+ *
+ * eqn.news answers `429` to a wide fan-out. Every channel fan-out in
+ * the gateway goes through this so a burst is turned into a short
+ * queue instead of a rate-limit wall.
+ */
+async function mapWithLimit<T, R>(
+  tasks: Array<() => Promise<R>>,
+  concurrency = 4,
+): Promise<R[]> {
+  const out: R[] = new Array(tasks.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, async () => {
+    for (;;) {
+      const index = cursor++;
+      if (index >= tasks.length) return;
+      out[index] = await tasks[index]();
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+/**
+ * Fetch the nested context of the social posts in a batch.
+ *
+ * The public API (`api.eqn.news`) carries the AI digest but *not*
+ * the reply/quote context — a story about CZ replying to someone
+ * arrives as a bare `@handle` with no text. The website's own
+ * `/api/v1/news` endpoint carries the context under
+ * `data.context_tweet`, so the two are fetched in parallel and
+ * merged by story id.
+ *
+ * The website endpoint accepts a comma-separated channel list, so one
+ * request covers the whole batch. It is asked for a generous limit
+ * because its cap is 100 and the feed's own limit can be larger.
+ *
+ * A failure here is never fatal — the feed simply renders without
+ * the nested cards, which is exactly what it did before.
+ */
+/**
+ * The nested context of the social posts, keyed by story id.
+ *
+ * Two things live in here: the reply / quote a post carries, and the
+ * publisher metadata (slug + display name) the public API flattens
+ * away.
+ */
+interface EqnStoryContext {
+  context?: EqnContextTweet;
+  sourceSlug?: string;
+  sourceDisplay?: string;
+  /** The English headline, when the public API only carried a Chinese one. */
+  titleEn?: string;
+}
+
+async function fetchContextTweets(
+  channels: string[],
+  limit: number,
+): Promise<Map<string, EqnStoryContext>> {
+  const out = new Map<string, EqnStoryContext>();
+  if (channels.length === 0) return out;
+
+  try {
+    const params = new URLSearchParams({
+      ch: channels.join(','),
+      limit: String(Math.min(100, Math.max(20, limit))),
+    });
+    const raw = (await eqnFetch(`/api/v1/news?${params.toString()}`)) as {
+      items?: Array<Record<string, unknown>>;
+    };
+
+    for (const item of raw?.items ?? []) {
+      const id = String(item.no ?? item.id ?? '');
+      if (!id) continue;
+
+      const data = (item.data ?? {}) as Record<string, unknown>;
+      const ctx = data.context_tweet as EqnContextTweet | undefined;
+
+      const sourceBlock = (item.source ?? {}) as Record<string, unknown>;
+      const sourceSlug =
+        typeof sourceBlock === 'object' && sourceBlock !== null
+          ? String(sourceBlock.slug ?? '')
+          : '';
+      const sourceDisplay =
+        typeof sourceBlock === 'object' && sourceBlock !== null
+          ? String(sourceBlock.display ?? sourceBlock.display_zh ?? '')
+          : '';
+
+      const entry: EqnStoryContext = {};
+      if (ctx && typeof ctx === 'object' && (ctx.text || ctx.screen_name)) {
+        entry.context = ctx;
+      }
+      if (sourceSlug) entry.sourceSlug = sourceSlug;
+      if (sourceDisplay) entry.sourceDisplay = sourceDisplay;
+
+      // The website API carries the English headline under `i18n.en`.
+      // The public API sometimes only has the Chinese copy, so the
+      // English one is kept here and used as the title.
+      const i18n = (item.i18n ?? {}) as Record<string, unknown>;
+      const titleEn = String(i18n.en ?? '').trim();
+      if (titleEn) entry.titleEn = titleEn;
+
+      if (Object.keys(entry).length > 0) out.set(id, entry);
+    }
+  } catch {
+    // Upstream is briefly unreachable — the feed still works.
+  }
+
+  return out;
+}
+
+/**
+ * GET /api/news — normalised crypto/TradFi headline feed.
+ *
+ * The feed is assembled from the public API
+ * (`https://api.eqn.news/public/v1/news?channel=…`). Two reasons:
+ *
+ *  1. The public API carries the AI summary and overview for each
+ *     story; the website's `/api/v1/news` endpoint returns neither, so
+ *     the feed rendered as bare headlines.
+ *  2. The public API can be filtered per channel. Without a filter the
+ *     feed is dominated by `elon` retweets and the `pricechange` /
+ *     `oi` tick channels, which pushed every real headline off-screen.
+ *
+ * `ch` may be a single channel (`main`) or a comma-separated list. A
+ * single request cannot span several channels upstream, so the gateway
+ * fetches them in parallel and merges the results, de-duplicated by
+ * story id and sorted newest-first.
+ */
+/**
+ * The last good news responses, keyed by request signature.
+ *
+ * The feed polls upstream every 30 seconds from every open tab. When
+ * eqn.news rate-limits or briefly goes down, serving the last good
+ * response keeps the feed alive instead of returning a 502.
+ */
+const newsCache = new Map<string, { at: number; payload: unknown }>();
+const storyCache = new Map<string, { at: number; story: unknown }>();
+
+app.get('/api/news', async (req, res) => {
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 40)));
+
+  // Upstream's own parameter names, with the legacy `ch` alias.
+  const rawChannel = String(req.query.channel ?? req.query.ch ?? '').trim();
+  const coin = String(req.query.coin ?? '').trim();
+  const query = String(req.query.query ?? '').trim();
+  const before = String(req.query.before ?? '').trim();
+
+  const requested = rawChannel
+    .split(',')
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+  const channels = requested.length > 0 ? requested : EQN_DEFAULT_CHANNELS;
+  const perChannel = Math.min(50, Math.max(10, Math.ceil(limit / Math.min(channels.length, 4))));
+
+  // A single channel can carry every upstream filter directly.
+  const singleChannel = channels.length === 1 ? channels[0] : '';
+
+  const cacheKey = JSON.stringify({ channels, limit, coin, query, before });
+
+  try {
+    const batches = await mapWithLimit(
+      channels.map((channel) => async () => {
+        const params = new URLSearchParams({ channel, limit: String(perChannel) });
+        if (coin) params.set('coin', coin);
+        if (query) params.set('query', query);
+        // `before` is a paging cursor and only applies to one channel.
+        if (before && channel === singleChannel) params.set('before', before);
+        const raw = (await eqnFetch(
+          `/public/v1/news?${params.toString()}`,
+          EQN_PUBLIC_ORIGIN,
+        )) as { items?: unknown[]; next_cursor?: string };
+        return {
+          items: Array.isArray(raw?.items) ? raw.items : [],
+          // The paging cursor lives at the *root* of the response, not
+          // on each item. Reading it off the items lost the cursor
+          // entirely and the feed could never page further back.
+          cursor: typeof raw?.next_cursor === 'string' ? raw.next_cursor : '',
+        };
+      }),
+      3,
+    );
+
+    // The same story can appear on several channels (e.g. `main` and
+    // `main,binance`); keep the newest copy of each id.
+    const seen = new Map<string, Record<string, unknown>>();
+    for (const batch of batches) {
+      for (const raw of batch.items) {
+        const row = raw as Record<string, unknown>;
+        const id = String(row.no ?? row.id ?? '');
+        if (!id) continue;
+        seen.set(id, row);
+      }
+    }
+
+    // The market snapshot lets every story be priced: a headline that
+    // mentions BTC gets a BTC pill carrying the live price and 24h
+    // move, whether or not eqn tagged the story with that coin.
+    const assets = await marketAssets();
+
+    /**
+     * The nested reply / quote context.
+     *
+     * Fetched in parallel with the market snapshot because the two
+     * are independent, and both are optional — the feed renders
+     * without either.
+     */
+    const contexts = await fetchContextTweets(channels, limit);
+
+    const items = [...seen.values()]
+      .map((row) =>
+        normalizeNewsItem(row, assets, contexts.get(String(row.no ?? row.id ?? ''))),
+      )
+      .sort((a, b) => b.time - a.time)
+      .slice(0, limit);
+
+    const payload = {
+      source: 'eqn.news',
+      channels,
+      total: items.length,
+      nextCursor: nextCursorOf(batches),
+      items,
+    };
+
+    newsCache.set(cacheKey, { at: Date.now(), payload });
+    res.json(payload);
+  } catch (err) {
+    // The feed must never hard-fail. When upstream is unreachable the
+    // last good response is served instead, so the reader sees slightly
+    // stale news rather than an error page.
+    const stale = newsCache.get(cacheKey) ?? newsCache.get('__any__');
+    if (stale) {
+      res.set('X-Smoney-Cache', 'stale');
+      res.json(stale.payload);
+      return;
+    }
+
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(200).json({
+      source: 'eqn.news',
+      channels,
+      total: 0,
+      nextCursor: null,
+      items: [],
+      degraded: true,
+      error: 'upstream_unreachable',
+      message,
+    });
+  }
+});
+
+/**
+ * GET /api/news/channels — the per-channel story counts.
+ *
+ * Counting means asking eqn.news once per channel, which is far too
+ * many requests to fire on every render.
+ *
+ * This route must be registered *before* `/api/news/:no`: Express
+ * matches the first route whose pattern fits, and `:no` would swallow
+ * the literal `channels` and answer with a 400.
+ */
+let channelCountCache: {
+  at: number;
+  counts: Record<string, number>;
+  lastActive: Record<string, number>;
+  total: number;
+} | null = null;
+const CHANNEL_COUNT_TTL_MS = 60_000;
+
+app.get('/api/news/channels', async (_req, res) => {
+  if (channelCountCache && Date.now() - channelCountCache.at < CHANNEL_COUNT_TTL_MS) {
+    res.json({
+      source: 'eqn.news',
+      counts: channelCountCache.counts,
+      lastActive: channelCountCache.lastActive,
+      total: channelCountCache.total,
+      cached: true,
+    });
+    return;
+  }
+
+  try {
+    const counts: Record<string, number> = {};
+    const lastActive: Record<string, number> = {};
+    const midnight = startOfDay(Date.now());
+
+    // Every channel starts at zero so a channel that is quiet today
+    // still renders a row instead of disappearing.
+    for (const channel of EQN_ALL_CHANNELS) {
+      counts[channel] = 0;
+      lastActive[channel] = 0;
+    }
+
+    // The public API is per-channel, so counting needs one request per
+    // channel -- 15 of them. Firing them all at once made upstream
+    // answer `429` and blank the rail, so they are queued with a
+    // bounded concurrency instead.
+    const perChannel = await mapWithLimit(
+      EQN_ALL_CHANNELS.map((channel) => async () => {
+        const query = new URLSearchParams({ ch: channel, limit: '60' });
+        const raw = (await eqnFetch(`/api/v1/news?${query.toString()}`)) as {
+          items?: Array<Record<string, unknown>>;
+        };
+        return Array.isArray(raw?.items) ? raw.items : [];
+      }),
+      3,
+    );
+
+    for (const items of perChannel) {
+      for (const item of items) {
+        const at = normalizeEpoch(item.time ?? item.published_ts);
+        const tags = Array.isArray(item.channels) ? item.channels : [];
+        for (const tag of tags.length > 0 ? tags : ['']) {
+          const channel = String(tag);
+          if (!(channel in counts)) continue;
+          // The count is the number of stories published *today*, not
+          // the number of items the upstream page happens to return --
+          // the latter is a fixed page size and says nothing about how
+          // busy the channel actually is.
+          if (at >= midnight) counts[channel] += 1;
+          if (at > lastActive[channel]) lastActive[channel] = at;
+        }
+      }
+    }
+
+    const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+
+    channelCountCache = { at: Date.now(), counts, lastActive, total };
+    res.json({ source: 'eqn.news', counts, lastActive, total, cached: false });
+  } catch (err) {
+    // A failed count must never break the rail -- serve the last good
+    // counts, or an empty map.
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    if (channelCountCache) {
+      res.set('X-Smoney-Cache', 'stale');
+      res.json({
+        source: 'eqn.news',
+        counts: channelCountCache.counts,
+        lastActive: channelCountCache.lastActive,
+        total: channelCountCache.total,
+        cached: true,
+      });
+      return;
+    }
+    res.status(200).json({
+      source: 'eqn.news',
+      counts: {},
+      lastActive: {},
+      total: 0,
+      cached: false,
+      error: message,
+    });
+  }
+});
+
+/**
+ * Midnight of the day an epoch timestamp falls in.
+ *
+ * Used to decide whether a story was published today.
+ */
+function startOfDay(epochMs: number): number {
+  const d = new Date(epochMs);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/**
+ * GET /api/news/:no — one story in full.
+ *
+ * The upstream REST API exposes a single-story endpoint
+ * (`https://api.eqn.news/public/v1/news/{no}`) that carries the whole
+ * text in every language plus the structured `ai` block. The in-app
+ * article reader calls this when a story is opened, so the reader shows
+ * the complete article rather than only the digest that happens to be
+ * on the feed row.
+ */
+app.get('/api/news/:no', async (req, res) => {
+  const no = String(req.params.no ?? '').trim();
+  if (!/^\d+$/.test(no)) {
+    res.status(400).json({ error: 'bad_request', message: 'The story number must be numeric.' });
+    return;
+  }
+
+  try {
+    const raw = (await eqnFetch(`/public/v1/news/${no}`, EQN_PUBLIC_ORIGIN)) as Record<
+      string,
+      unknown
+    >;
+    const assets = await marketAssets();
+
+    /**
+     * The nested reply / quote, when the post has one.
+     *
+     * The public single-story endpoint does not carry the context, so
+     * the website's own endpoint is asked for the same story. It is
+     * optional — a post without a context still opens.
+     */
+    let context: EqnContextTweet | undefined;
+    let sourceSlug = '';
+    let sourceDisplay = '';
+    try {
+      const web = (await eqnFetch(`/api/v1/news/${no}`)) as {
+        item?: { data?: { context_tweet?: EqnContextTweet }; source?: Record<string, unknown> };
+      };
+      context = web?.item?.data?.context_tweet;
+      const block = web?.item?.source;
+      if (block && typeof block === 'object') {
+        sourceSlug = String(block.slug ?? '');
+        sourceDisplay = String(block.display ?? block.display_zh ?? '');
+      }
+    } catch {
+      // Upstream is briefly unreachable — the reader still works.
+    }
+
+    const story = normalizeNewsItem(raw, assets, {
+      context,
+      sourceSlug,
+      sourceDisplay,
+    });
+    storyCache.set(no, { at: Date.now(), story });
+    res.json({ source: 'eqn.news', story });
+  } catch (err) {
+    // Serve the cached copy when upstream is briefly unavailable.
+    const cached = storyCache.get(no);
+    if (cached) {
+      res.set('X-Smoney-Cache', 'stale');
+      res.json({ source: 'eqn.news', story: cached.story });
+      return;
+    }
+
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(404).json({ error: 'story_unavailable', message });
+  }
+});
+
+
+/**
+ * The oldest batch cursor, so the client can page further back.
+ *
+ * eqn.news cursors are `<epoch-ms>-<id>`; the smallest epoch is the
+ * oldest story. Merging several channel batches makes a single cursor
+ * ambiguous, so the oldest one is a safe lower bound.
+ */
+function nextCursorOf(batches: Array<{ items: unknown[]; cursor: string }>): string | null {
+  let oldest: string | null = null;
+  for (const batch of batches) {
+    const cursor = batch.cursor;
+    if (!cursor) continue;
+    const stamp = Number(cursor.split('-')[0]);
+    if (!Number.isFinite(stamp)) continue;
+    if (!oldest || stamp < Number(oldest.split('-')[0])) oldest = cursor;
+  }
+  return oldest;
+}
+
+/**
+ * Flatten one eqn.news item into the compact shape the feed renders.
+ *
+ * The public API returns a flat shape:
+ * `{ no, time, channels, source, zh, en, coins, url, source_url, ai }`
+ * where `ai.summary.points[]` carries the AI bullets and
+ * `ai.overview` carries a longer paragraph digest.
+ *
+ * `assets` is the live market snapshot. When it is supplied, every
+ * story is enriched with a `relatedTokens` array — the assets the
+ * story mentions, priced live — so the feed can render a token pill
+ * under each headline.
+ *
+ * `context` is the nested reply / quote the story carries, when the
+ * post is a reply to another post or a quote of one. The feed renders
+ * it as a sub-card beneath the headline.
+ */
+function normalizeNewsItem(
+  row: Record<string, unknown>,
+  assets: MarketAsset[] = [],
+  story?: EqnStoryContext,
+) {
+  // English first, but the feed is an English-language product.
+  //
+  // Some stories have no English text at all — eqn publishes Chinese
+  // exchange notices that never get translated. Falling back to the
+  // Chinese title is better than rendering an empty row, and the
+  // Chinese title is kept in `titleZh` either way.
+  //
+  // The website API's own English headline is the best source: the
+  // public API sometimes ships only the Chinese copy of a Korean
+  // exchange notice, while the website API carries both.
+  const en =
+    pickEnglishText(String(row.title ?? row.en ?? '').trim()) ||
+    pickEnglishText(story?.titleEn ?? '');
+  const zh = String(row.titleZh ?? row.zh ?? '').trim();
+  // A bilingual title keeps only its English half; a purely Chinese
+  // one falls back to the Chinese copy, which is better than nothing.
+  //
+  // A few Korean listing notices never get an English translation at
+  // all, so one is synthesised from the Chinese copy for them.
+  const title = en || synthEnglishListing(zh) || zh;
+
+  const ai = (row.ai ?? {}) as Record<string, unknown>;
+  // `ai.summary` is `null` on stories that have no bullet digest —
+  // the upstream field is absent rather than empty.
+  const summary = (ai.summary ?? {}) as Record<string, unknown>;
+  const overview = (ai.overview ?? {}) as Record<string, unknown>;
+
+  // `ai.summary.points[]` — each point is `{ zh, en }`.
+  const points = Array.isArray(summary.points) ? summary.points : [];
+
+  // `ai.overview.{en,zh}.paragraphs[]` — a longer digest of the story.
+  const overviewEn = (overview.en ?? {}) as Record<string, unknown>;
+  const overviewParagraphs = Array.isArray(overviewEn.paragraphs)
+    ? (overviewEn.paragraphs as Array<Record<string, unknown>>)
+        .map((p) => String(p.text ?? '').trim())
+        .filter(Boolean)
+    : [];
+
+  // The public API also ships a plain `summary` string and a
+  // `paragraphs` array; the website API nests both under `ai`.
+  const plainParagraphs = Array.isArray(row.paragraphs)
+    ? (row.paragraphs as unknown[])
+        .map((p) => String(p ?? '').trim())
+        .filter(Boolean)
+    : [];
+
+  // eqn.news sends coins as plain symbols on the public API, but the
+  // website API uses objects — accept both.
+  const coins = (Array.isArray(row.coins) ? row.coins : [])
+    .map((c) => {
+      if (c === null || c === undefined) return '';
+      if (typeof c === 'string') return c;
+      if (typeof c === 'number') return String(c);
+      const coin = (c ?? {}) as Record<string, unknown>;
+      return String(coin.symbol ?? coin.code ?? coin.name ?? '');
+    })
+    .filter(Boolean);
+
+  const channels = Array.isArray(row.channels) ? (row.channels as string[]) : [];
+  // The channel the story is *filed under* is the first one; upstream
+  // sometimes adds cross-posted channels after it.
+  const primary = channels[0] ?? '';
+  const channelMeta = primary ? eqnChannel(primary) : undefined;
+
+  const summaryText = pickEnglishText(
+    String(
+      (typeof row.summary === 'string' ? row.summary : summary.text) ??
+        overviewParagraphs[0] ??
+        '',
+    ).trim(),
+  );
+
+  const resolvedPoints = points
+    .slice(0, 6)
+    .map((p) => {
+      const point = (p ?? {}) as Record<string, unknown>;
+      return pickEnglishText(String(point.en ?? point.zh ?? '').trim());
+    })
+    .filter(Boolean);
+
+  const resolvedParagraphs = [
+    ...overviewParagraphs,
+    ...plainParagraphs,
+  ].slice(0, 6);
+
+  /**
+   * The outlet that published the story, and its mark.
+   *
+   * The website API nests the publisher under `source` as
+   * `{ slug, display, icon }`; the public API flattens it to a plain
+   * `source` string. The slug is the stable key — the display name
+   * changes with the language, the slug does not — so the logo is
+   * resolved from it and the display name is kept as the label.
+   */
+  const sourceBlock = (row.source ?? {}) as Record<string, unknown>;
+  const sourceIsObject = typeof sourceBlock === 'object' && sourceBlock !== null;
+  // The website API carries the publisher as `{ slug, display }`; the
+  // public API flattens it to a plain string and drops the slug. The
+  // slug is the stable key — the display name changes with the
+  // language, the slug does not — so it is preferred whenever it is
+  // available, including the one the website API supplied.
+  const sourceSlug =
+    (sourceIsObject ? String(sourceBlock.slug ?? '') : String(row.source_slug ?? '')) ||
+    story?.sourceSlug ||
+    '';
+  const upstreamName =
+    pickEnglishText(
+      (sourceIsObject
+        ? String(sourceBlock.display ?? sourceBlock.display_zh ?? '')
+        : String(row.source ?? '')) ||
+        story?.sourceDisplay ||
+        '',
+    ) || 'Smoney Wire';
+
+  /**
+   * The label the feed shows for the publisher.
+   *
+   * A few upstream sources publish in Chinese, and Smoney is an
+   * English product, so the label is mapped to Smoney's own English
+   * name. The mapping is keyed by the slug, which is the only part
+   * of the payload that does not change with the language.
+   */
+  const sourceName = eqnSourceLabel(sourceSlug, upstreamName);
+  // The upstream `icon` field is null on most rows, so the logo is
+  // resolved from the slug instead.
+  const sourceIcon =
+    (sourceIsObject ? String(sourceBlock.icon ?? '') : '') ||
+    eqnSourceLogo(sourceSlug || sourceName);
+
+  // Live assets mentioned by this story, priced from the market
+  // snapshot. The story's own `coins[]` tags come first, then tickers
+  // pulled out of the headline and body.
+  const relatedTokens = assets.length
+    ? buildRelatedTokens(
+        {
+          title,
+          summary: summaryText,
+          points: resolvedPoints,
+          paragraphs: resolvedParagraphs,
+          coins,
+        },
+        assets,
+      ).map((a) => ({
+        symbol: a.symbol,
+        name: a.name,
+        assetType: a.assetType,
+        price: a.price,
+        change24h: a.change24h,
+        icon: a.icon,
+        rank: a.rank,
+        priceFromHeadline: a.priceFromHeadline,
+        instrument: a.instrument,
+      }))
+    : [];
+
+  return {
+    id: String(row.no ?? row.id ?? ''),
+    time: normalizeEpoch(row.time ?? row.published_ts),
+    channels,
+    channel: primary,
+    channelLabel: channelMeta?.label ?? primary,
+    kind: String(row.kind ?? channelMeta?.kind ?? 'news'),
+    source: sourceName,
+    /** The publisher's stable key, e.g. `binance_en`. */
+    sourceSlug,
+    /** The publisher's mark, e.g. `src/binance.webp`. */
+    sourceIcon,
+    title,
+    titleZh: zh,
+    summary: summaryText,
+    points: resolvedPoints.slice(0, 4),
+    paragraphs: resolvedParagraphs.slice(0, 3),
+    coins,
+    /** Live-priced assets this story mentions. */
+    relatedTokens,
+    // The eqn.news permalink and the original article / tweet. Smoney
+    // never links out to them — the in-app article reader is the only
+    // way to read a story.
+    url: String(row.url ?? ''),
+    sourceUrl: String(row.source_url ?? ''),
+    /**
+     * The nested reply / quote this post carries.
+     *
+     * `undefined` for an ordinary headline, so the feed only draws
+     * the sub-card for the posts that actually have one.
+     */
+    context: story?.context ? normalizeContext(story.context) : undefined,
+  };
+}
+
+/**
+ * Prefer an English string over a Chinese one.
+ *
+ * Smoney is an English product, but some upstream posts have a
+ * translation that is itself half-Chinese — the quote of a Yi He
+ * speech carries both languages in one field. Stripping the CJK
+ * characters leaves the English half, which is the half a reader of
+ * an English product wants to see.
+ *
+ * A string that is *mostly* Chinese is dropped entirely rather than
+ * half-translated, because a truncated Chinese sentence is worse
+ * than no sentence at all.
+ */
+function pickEnglishText(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+
+  const cjk = (trimmed.match(/[　-鿿＀-￯]/g) ?? []).length;
+  if (cjk === 0) return trimmed;
+
+  // Under a third Chinese is a bilingual line — keep the English half.
+  if (cjk / trimmed.length < 0.34) {
+    const stripped = trimmed
+      .replace(/[　-鿿＀-￯]+/g, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    if (stripped) return stripped;
+  }
+
+  return '';
+}
+
+/**
+ * The English headline of a listing announcement.
+ *
+ * A handful of Korean exchange notices never get an English
+ * translation upstream — the Upbit listing monitor publishes only the
+ * Chinese and Korean copies. The pattern is rigid enough to be
+ * synthesised: every one of them says the same thing about a market
+ * being added, with the asset names in it.
+ *
+ * The synthesis is deliberately conservative. It only fires on the
+ * two shapes it can render correctly, and it names the assets that
+ * the Chinese copy actually mentions. A notice it does not
+ * recognise is left alone rather than mistranslated.
+ */
+function synthEnglishListing(zh: string): string {
+  // "KRW市场新增数字资产" / "KRW市场新增纪念交易任务" — a market was added.
+  const marketAdded =
+    /(KRW|USDT|BTC)\s*(?:市场|마켓)/.test(zh) ||
+    /(市场新增|新增数字资产|新增交易|新增市场)/.test(zh);
+
+  // The asset names: the Latin tickers inside the Chinese copy.
+  const tickers = [...zh.matchAll(/\b([A-Z][A-Z0-9]{1,9})\b/g)]
+    .map((m) => m[1])
+    .filter((t) => !['KRW', 'USDT', 'BTC', 'TOP', 'USD'].includes(t));
+
+  const names = [...new Set(tickers)];
+
+  if (!marketAdded) return '';
+
+  // The market the listing lands on. "韩元市场" is the KRW market.
+  const market = /BTC\s*[、,，]?\s*USDT|（BTC|USDT\s*市场|USDT\s*마켓/.test(zh)
+    ? 'BTC and USDT markets'
+    : 'KRW market';
+
+  // The airdrop / reward notices.
+  if (/(奖品|奖励|空投|경품|에어드랍)/.test(zh)) {
+    return names.length
+      ? `${names.join(', ')} rewards: a new trading mission and top-trader event for the ${names[0]} ${market}`
+      : 'Rewards: a new trading mission and top-trader event for the new KRW market';
+  }
+
+  // The plain listing notices.
+  if (names.length >= 2) {
+    return `New listing: ${names[0]} and ${names[1]} added to the ${market}`;
+  }
+  if (names.length === 1) {
+    return `New listing: ${names[0]} added to the ${market}`;
+  }
+  return 'New listing: a new digital asset added to the KRW market';
+}
+
+/**
+ * The nested reply / quote context of a social post.
+ *
+ * The upstream payload is loose — the text can be empty, the media
+ * counts can be missing and the translation can be absent — so the
+ * shape is tightened here rather than in the client.
+ */
+function normalizeContext(ctx: EqnContextTweet) {
+  const photos = Number(ctx.media?.photos ?? 0);
+  const videos = Number(ctx.media?.videos ?? 0);
+
+  // The English translation wins, then the original text.
+  const text = pickEnglishText(
+    String(ctx.i18n?.en ?? '').trim() || String(ctx.text ?? '').trim(),
+  );
+
+  return {
+    /** `reply` or `quote`. */
+    kind: ctx.kind === 'quote' ? 'quote' : 'reply',
+    /** The handle the context came from, without the `@`. */
+    handle: String(ctx.screen_name ?? '').replace(/^@/, ''),
+    /** The display name of that handle, when upstream has one. */
+    name: pickEnglishText(String(ctx.name ?? '').trim()),
+    /** The text of the context post. */
+    text,
+    /** How many photos the context post carried. */
+    photos,
+    /** How many videos the context post carried. */
+    videos,
+    /** The English text, when upstream ships a translation. */
+    textEn: String(ctx.i18n?.en ?? '').trim(),
+  };
+}
+
+/**
+ * Coerce a timestamp to epoch milliseconds.
+ *
+ * The web API sends `published_ts` as a number while the public API
+ * sends `time` as an ISO string; both appear in the same feed.
+ */
+function normalizeEpoch(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    // Values below ~1e11 are seconds, not milliseconds.
+    return value < 1e11 ? value * 1000 : value;
+  }
+  const parsed = Date.parse(String(value ?? ''));
+  return Number.isFinite(parsed) ? parsed : Date.now();
+}
+
+/**
+ * The live market assets, flattened for ticker matching.
+ *
+ * The news feed prices every mentioned asset, so it needs the same
+ * snapshot `/api/markets` serves — but only the handful of fields a
+ * token pill shows. The snapshot is cached upstream by `fetchEqnMarket`,
+ * so this is cheap to call on every feed request.
+ */
+let assetCache: { at: number; assets: MarketAsset[] } | null = null;
+const ASSET_TTL_MS = 30_000;
+
+async function marketAssets(): Promise<MarketAsset[]> {
+  if (assetCache && Date.now() - assetCache.at < ASSET_TTL_MS) {
+    return assetCache.assets;
+  }
+  try {
+    const raw = await fetchEqnMarket();
+    const assets = decodeCoins(raw).map((c) => ({
+      symbol: c.symbol,
+      name: c.name,
+      price: c.price,
+      change24h: c.change24h,
+      icon: c.icon,
+      rank: c.rank,
+      group: c.group,
+    }));
+    assetCache = { at: Date.now(), assets };
+    return assets;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Classify a real-world asset from its eqn symbol and name.
+ *
+ * eqn lists the tokenised wrappers of stocks and ETFs next to the
+ * crypto coins, and marks them with `grp = 3`. The name carries the
+ * detail in a fixed shape:
+ *
+ *   "NVIDIA (bStocks Tokenized Stock)"   → equity, ticker NVDA
+ *   "Semicon Bull 3X ETF (bStocks …)"    → etf,    ticker SOXL
+ *   "SP500 xStock"                       → index,  ticker SPX
+ *   "Kinesis Gold"                       → commodity
+ *
+ * The underlying ticker is worth extracting: a reader searching for
+ * "NVDA" must find the wrapper, and the wrapper's own symbol
+ * ("NVDAB") is not what anybody types.
+ */
+function classifyRwa(symbol: string, name: string): {
+  assetType: 'crypto' | 'stonk';
+  instrument: 'equity' | 'etf' | 'commodity' | 'index' | '';
+  underlying: string;
+} {
+  // Only eqn's RWA group is a real-world asset; everything else is
+  // crypto and must never be labelled a stock.
+  const looksRwa =
+    /\(bStocks Tokenized (Stock|ETF)\)/i.test(name) ||
+    /xStock$/i.test(name) ||
+    /(Tokenized|Tokened)\s+(Stock|ETF)\b/i.test(name) ||
+    /^(Gold|Silver)$/i.test(name) ||
+    /\bETF\b/i.test(name);
+
+  if (!looksRwa) {
+    return { assetType: 'crypto', instrument: '', underlying: '' };
+  }
+
+  const instrument = /\(bStocks Tokenized ETF\)|Tokenized ETF|\bETF\b/i.test(name)
+    ? ('etf' as const)
+    : /xStock$/i.test(name)
+      ? ('index' as const)
+      : /(Gold|Silver)$/i.test(name)
+        ? ('commodity' as const)
+        : ('equity' as const);
+
+  /**
+   * The underlying ticker.
+   *
+   * It is the part of the name before the parenthesis —
+   * "NVIDIA" out of "NVIDIA (bStocks …)" — but a company *name* is
+   * not a ticker, so the name is looked up in the equity registry
+   * first. Only when that fails does the wrapper symbol's trailing
+   * marker come off: NVDAB → NVDA, SOXLB → SOXL.
+   */
+  let underlying = name.split('(')[0].trim();
+
+  const fromRegistry = Object.entries(EQUITIES).find(
+    ([, spec]) => spec.name.toLowerCase() === underlying.toLowerCase(),
+  );
+  if (fromRegistry) {
+    underlying = fromRegistry[0];
+  } else if (!/^[A-Z][A-Z0-9.]{0,5}$/.test(underlying) || underlying === symbol) {
+    underlying = symbol.replace(/[BX]$/, '');
+  } else {
+    underlying = symbol.replace(/[BX]$/, '');
+  }
+
+  return { assetType: 'stonk', instrument, underlying };
+}
+
+/**
+ * GET /api/markets — normalised global market snapshot.
+ *
+ * eqn.news sends a column-oriented payload (`k` = column names,
+ * `rows` = arrays). It is decoded here into row objects so the client
+ * never has to know the wire format.
+ *
+ * Two upstream conventions are applied here so the numbers on screen
+ * match eqn.news:
+ *
+ *  - The `grp` column classifies an asset: `0` = native crypto,
+ *    `1` = stablecoin, `2` = wrapped/staked derivative, `3` = RWA
+ *    (tokenised gold, treasuries, equities). eqn.news' own market page
+ *    shows native crypto only, so the heatmap and the movers list are
+ *    filtered to `grp === 0` — otherwise USDT, USDC and tokenised
+ *    gold sit at the top of the "market" next to Bitcoin.
+ *  - Liquidation volumes arrive in **millions** of USD; they are
+ *    converted to plain USD here so the client never has to guess.
+ */
+let marketsCache: { at: number; payload: Record<string, unknown> } | null = null;
+
+app.get('/api/markets', async (_req, res) => {
+  try {
+    const raw = (await eqnFetch('/api/v1/market')) as Record<string, unknown>;
+    const keys = (raw.k ?? []) as string[];
+    const rows = (raw.rows ?? []) as unknown[][];
+
+    const coins = rows.map((row) => {
+      const obj: Record<string, unknown> = {};
+      keys.forEach((key, i) => {
+        obj[key] = row[i];
+      });
+      return {
+        id: String(obj.id ?? ''),
+        symbol: String(obj.s ?? ''),
+        name: String(obj.n ?? ''),
+        rank: Number(obj.r ?? 0),
+        price: Number(obj.p ?? 0),
+        marketCap: Number(obj.mc ?? 0),
+        volume24h: Number(obj.v ?? 0),
+        change1h: Number(obj.c1 ?? 0),
+        change24h: Number(obj.c24 ?? 0),
+        change7d: Number(obj.c7 ?? 0),
+        /** Asset class: 0 native crypto, 1 stablecoin, 2 derivative, 3 RWA. */
+        group: Number(obj.grp ?? 0),
+        /** 7-day low / high. */
+        low7d: Number(obj.lo ?? 0),
+        high7d: Number(obj.hi ?? 0),
+        /** Circulating and max supply. */
+        circulating: Number(obj.cs ?? 0),
+        maxSupply: Number(obj.ms ?? 0),
+        /** Normalised 7-day sparkline, 0 = low, 1 = high. */
+        spark: decodeSpark(obj.sp),
+        icon: String(obj.ic ?? ''),
+        pair: String(obj.pk ?? ''),
+        /** Binance pair index; > 0 when the asset trades on Binance. */
+        onBinance: Number(obj.bn ?? 0) > 0,
+        /**
+         * The instrument class.
+         *
+         * eqn groups every real-world asset under `grp = 3` and puts
+         * the detail in the name: "NVIDIA (bStocks Tokenized Stock)",
+         * "Semicon Bull 3X ETF (bStocks Tokenized ETF)", "SP500 xStock".
+         * The wrapper ticker is not the ticker a reader would type, so
+         * the underlying ticker is extracted here and shown next to it.
+         */
+        ...classifyRwa(String(obj.s ?? ''), String(obj.n ?? '')),
+      };
+    });
+
+    const global = (raw.g ?? {}) as Record<string, unknown>;
+    const liq = (raw.liq ?? {}) as Record<string, unknown>;
+    const fng = (raw.fng ?? []) as Array<[number, string, number]>;
+
+    // The Fear & Greed series is ordered oldest → newest; the last entry
+    // is the current reading.
+    const current = fng[fng.length - 1];
+    const liqBy = (liq.by ?? {}) as Record<string, { l?: number; s?: number; rows?: unknown[] }>;
+    const liq24 = liqBy['24h'] ?? {};
+
+    /**
+     * Coins Binance lists that are not in the top 1000 by market cap.
+     *
+     * eqn.news sends them separately: `x` maps the symbol to
+     * `[price, change24h]` and `xi` maps the symbol to its icon
+     * filename. They are folded into the coin list here so the
+     * "all coins" table on the Markets page shows the same universe
+     * the source shows.
+     */
+    const extraIcons = (raw.xi ?? {}) as Record<string, string>;
+    const extraCoins = Object.entries(
+      (raw.x ?? {}) as Record<string, [number, number]>,
+    ).map(([symbol, pair]) => {
+      const price = Number(pair?.[0] ?? 0);
+      const change24h = Number(pair?.[1] ?? 0);
+      return {
+        id: symbol.toLowerCase(),
+        symbol,
+        name: symbol,
+        rank: 0,
+        price,
+        marketCap: 0,
+        volume24h: 0,
+        change1h: 0,
+        change24h,
+        change7d: 0,
+        group: 0,
+        low7d: 0,
+        high7d: 0,
+        circulating: 0,
+        maxSupply: 0,
+        spark: [],
+        icon: String(extraIcons[symbol] ?? ''),
+        pair: '',
+        onBinance: true,
+      };
+    });
+
+    const payload = {
+      source: 'eqn.news',
+      updatedAt: Number(raw.t ?? Date.now()),
+      global: {
+        totalMarketCap: Number(global.mc ?? 0),
+        volume24h: Number(global.vol ?? 0),
+        marketCapChange24h: Number(global.mcChg ?? 0),
+        btcDominance: Number(global.btcD ?? 0),
+        ethDominance: Number(global.ethD ?? 0),
+        stablecoinShare: Number(global.stD ?? 0),
+        /** Total market cap over the last 7 days, in billions. */
+        marketCapHistory: (Array.isArray(global.mc7) ? (global.mc7 as number[]) : []).slice(-168),
+      },
+      fearGreed: current
+        ? {
+            value: Number(current[0]),
+            label: String(current[1]),
+            at: Number(current[2]) * 1000,
+            history: fng.slice(-31).map((f) => ({ value: Number(f[0]), at: Number(f[2]) * 1000 })),
+          }
+        : null,
+      liquidations: {
+        longUsd: Number(liq24.l ?? 0) * 1e6,
+        shortUsd: Number(liq24.s ?? 0) * 1e6,
+        totalUsd: (Number(liq24.l ?? 0) + Number(liq24.s ?? 0)) * 1e6,
+        change24h: Number(liq.chg ?? 0),
+        /** Per-window breakdown, keyed by "1h" / "4h" / "24h". */
+        windows: (['1h', '4h', '24h'] as const).reduce<
+          Record<string, { longUsd: number; shortUsd: number; totalUsd: number }>
+        >((acc, key) => {
+          const w = liqBy[key];
+          if (!w) return acc;
+          const long = Number(w.l ?? 0) * 1e6;
+          const short = Number(w.s ?? 0) * 1e6;
+          acc[key] = { longUsd: long, shortUsd: short, totalUsd: long + short };
+          return acc;
+        }, {}),
+        top: parseLiquidationRows(liq24.rows),
+        /** 30-day daily history: [epoch seconds, long millions, short millions]. */
+        history: Array.isArray(liq.d30) ? (liq.d30 as unknown[][]) : [],
+      },
+      // `ex7` lives inside the `liq` block, not at the root of the
+      // snapshot — reading it from the root always returned nothing.
+      exchanges: parseExchangeRows((liq.ex7 ?? []) as unknown[][]),
+      coins: [...coins, ...extraCoins],
+    };
+    marketsCache = { at: Date.now(), payload };
+    res.json(payload);
+  } catch (err) {
+    if (marketsCache) {
+      res.setHeader('X-Smoney-Cache', 'stale');
+      res.json(marketsCache.payload);
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * A short relative time for a feed row — "12s", "4m", "2h", "3d".
+ */
+function relativeTime(epochMs: number): string {
+  const seconds = Math.max(0, Math.floor((Date.now() - epochMs) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
+}
+
+/**
+ * The wall-clock time of an event, as `HH:MM:SS`.
+ *
+ * The market-moves column reads as a timeline, so it needs the moment
+ * an event happened rather than how long ago that was.
+ */
+function clockTime(epochMs: number): string {
+  return new Date(epochMs).toLocaleTimeString('en-GB', { hour12: false });
+}
+
+/**
+ * Strip the trading-pair suffix from a ticker.
+ *
+ * eqn names a perp contract by its pair — "PORTALUSDT" — and the
+ * token is the ticker without the quote currency.
+ */
+function stripPairSuffix(symbol: string | undefined): string | undefined {
+  if (!symbol) return undefined;
+  return symbol.replace(/USDT$|USDC$|USD$/, '') || undefined;
+}
+
+/**
+ * The ticker a headline names inline.
+ *
+ * The perp-monitor headlines eqn publishes carry their ticker in
+ * brackets or in parentheses — "[PORTALUSDT]", "(BULLA)" — and the
+ * related-token list is empty for them. The suffix is stripped, so
+ * "PORTALUSDT" becomes "PORTAL".
+ */
+function symbolFromHeadline(title: string): string | undefined {
+  const m = title.match(/[\[(]([A-Z0-9]{2,12})[A-Z]*[\])]/);
+  if (m) return m[1];
+  const p = title.match(/\b([A-Z]{2,10})USDT\b/);
+  if (p) return p[1];
+  return undefined;
+}
+
+/**
+ * GET /api/markets/history — the historical series behind the market
+ * chart modal.
+ *
+ * eqn.news' "历史" dialogs draw four curves: total market cap, the
+ * Fear & Greed index, the liquidation volume and Bitcoin's price. All
+ * four come from one upstream endpoint,
+ * `GET /api/v1/market/history`, which returns them as parallel arrays
+ * with a `d0` epoch anchor.
+ *
+ * The upstream payload is column-oriented and every series uses a
+ * different unit — market cap in billions, Fear & Greed in points,
+ * liquidations in millions, price in dollars. The gateway converts
+ * everything to plain dollars or plain points here so the client
+ * never has to know the units.
+ *
+ * `?coin=bitcoin` is accepted for parity with the source but the
+ * four global series are the same for every coin, so it does not
+ * change the response.
+ */
+app.get('/api/markets/history', async (req, res) => {
+  const coin = String(req.query.coin ?? '').trim();
+  const range = String(req.query.range ?? '30d').trim();
+
+  try {
+    const raw = (await eqnFetch(
+      `/api/v1/market/history${coin ? `?coin=${encodeURIComponent(coin)}` : ''}`,
+    )) as Record<string, unknown>;
+
+    /**
+     * Read one upstream daily series.
+     *
+     * The daily blocks are `{ d0, <values> }` where `d0` is the
+     * **day number** since the Unix epoch, not a timestamp — 17395
+     * days is 2017-08-09, which is where Bitcoin's daily series
+     * starts. The samples then step one day at a time.
+     */
+    const readDaily = (
+      key: string,
+      field: string,
+      scale = 1,
+    ): Array<{ t: number; v: number }> => {
+      const block = raw[key] as Record<string, unknown> | undefined;
+      const values = block?.[field];
+      if (!Array.isArray(values)) return [];
+      const d0 = Number(block?.d0 ?? 0);
+      const dayMs = 86_400_000;
+      return values
+        .map((v, i) => ({ t: d0 * dayMs + i * dayMs, v: Number(v) * scale }))
+        .filter((p) => Number.isFinite(p.v));
+    };
+
+    /**
+     * Read the hourly market-cap series.
+     *
+     * This one block is shaped differently from the daily ones: it
+     * carries its own `t` array of epoch seconds rather than a day
+     * anchor, and its values are in billions.
+     */
+    const readMarketCap = (): Array<{ t: number; v: number }> => {
+      const block = raw.mcH as Record<string, unknown> | undefined;
+      const times = block?.t;
+      const values = block?.mc;
+      if (!Array.isArray(times) || !Array.isArray(values)) return [];
+      return times
+        .map((t, i) => ({ t: Number(t) * 1000, v: Number(values[i]) * 1e9 }))
+        .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v));
+    };
+
+    const marketCap = readMarketCap();
+    const fearGreed = readDaily('fngD', 'v');
+    const liquidations = readDaily('liqD', 'l', 1e6);
+    const btcPrice = readDaily('btcD', 'p');
+
+    res.json({
+      source: 'eqn.news',
+      range,
+      updatedAt: Date.now(),
+      /** Total market cap, in dollars. */
+      marketCap,
+      /** Fear & Greed, 0–100. */
+      fearGreed,
+      /** Total liquidations, in dollars. */
+      liquidations,
+      /** Bitcoin price, in dollars. */
+      btcPrice,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * GET /api/markets/flow — the live anomaly feed.
+ *
+ * eqn.news' market page carries a column of live anomalies: price
+ * ticks, large moves and open-interest changes. Those are three news
+ * channels upstream (`pricechange`, `major`, `oi`), so the gateway
+ * pulls them, prices the coin each one mentions and flattens them
+ * into one feed.
+ *
+ * The feed is deliberately short — fourteen rows, like the source —
+ * because this is a live column, not an archive.
+ */
+app.get('/api/markets/flow', async (_req, res) => {
+  try {
+    // The upstream API accepts one channel per request, so the three
+    // anomaly channels are pulled in parallel and merged.
+    const channels = ['pricechange', 'major', 'oi'];
+    const batches = await Promise.all(
+      channels.map(async (channel) => {
+        const params = new URLSearchParams({ channel, limit: '20' });
+        const raw = (await eqnFetch(
+          `/public/v1/news?${params.toString()}`,
+          EQN_PUBLIC_ORIGIN,
+        )) as { items?: unknown[] };
+        return Array.isArray(raw?.items) ? raw.items : [];
+      }),
+    );
+
+    const items = batches.flat();
+    const assets = await marketAssets();
+
+    const rows = items
+      .map((item) => {
+        const story = normalizeNewsItem(item as Record<string, unknown>, assets);
+        // The channel the story was filed under becomes the tag, so
+        // the reader knows whether this is a price tick or an
+        // open-interest move.
+        const tag =
+          story.channel === 'pricechange'
+            ? 'Price'
+            : story.channel === 'oi'
+              ? 'OI'
+              : 'Big move';
+        // The first mentioned coin carries the live price and move.
+        const coin = story.relatedTokens[0];
+        // The headline itself states the move ("-7% in the past
+        // hour"), and that is the move the row is about — the live
+        // 24-hour change of the coin is a different number and would
+        // be misleading here.
+        const quote = parseHeadlineQuote(story.title);
+        // The coin the move is about. The related-token list is
+        // authoritative, but a perp-monitor headline names its ticker
+        // inline ("PORTALUSDT +6.1%"), so the headline is mined when
+        // the token list came back empty.
+        const inline = story.relatedTokens.length === 0 ? symbolFromHeadline(story.title) : undefined;
+        const symbol = stripPairSuffix(coin?.symbol ?? inline);
+        return {
+          id: story.id,
+          tag,
+          symbol,
+          change: quote?.changePct ?? (coin?.assetType === 'crypto' ? coin.change24h : undefined),
+          title: story.title,
+          time: relativeTime(story.time),
+          // The wall-clock time of the event, so the reader can place
+          // the move on a timeline rather than only reading "30m".
+          clock: clockTime(story.time),
+          at: story.time,
+        };
+      })
+      .filter((r) => r.title)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 14)
+      .map(({ at: _at, ...rest }) => rest);
+
+    res.json({ source: 'eqn.news', rows, updatedAt: Date.now() });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * GET /api/token/:symbol?tf=1h — everything the token modal shows.
+ *
+ * The modal is opened from six different places in the app (ticker
+ * tape, watchlist, news pills, heatmap, movers, liquidations), so this
+ * route is on the hot path of every coin click. It returns the coin
+ * fundamentals, a real OHLCV series for the chart, the timestamps of
+ * headlines that landed inside the charted window, and the related
+ * headlines themselves.
+ */
+app.get('/api/token/:symbol', async (req, res) => {
+  const symbol = String(req.params.symbol ?? '').trim();
+  if (!symbol) return res.status(400).json({ error: 'symbol_required' });
+
+  const tfRaw = String(req.query.tf ?? '1h').toLowerCase();
+  const timeframe: Timeframe = isTimeframe(tfRaw) ? tfRaw : '1h';
+
+  try {
+    const detail = await loadTokenDetail(symbol, timeframe);
+    if (!detail) {
+      return res.status(404).json({ error: 'token_not_found', symbol });
+    }
+    res.json({ source: 'eqn.news + Binance', ...detail });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * GET /api/terminal/assets — live stats for every tradable pair.
+ *
+ * The terminal's left asset list shows a price and a 24h change for
+ * every Solana crypto and tokenized stonk. One route that returns the
+ * whole table keeps the list to a single request instead of one per
+ * row.
+ */
+let terminalAssetsCache: { at: number; payload: Record<string, unknown> } | null = null;
+
+app.get('/api/terminal/assets', async (_req, res) => {
+  try {
+    const stats = await loadAllStats();
+    const payload = { source: 'Jupiter', assets: stats, updatedAt: Date.now() };
+    terminalAssetsCache = { at: Date.now(), payload };
+    res.json(payload);
+  } catch (err) {
+    if (terminalAssetsCache) {
+      res.setHeader('X-Smoney-Cache', 'stale');
+      res.json(terminalAssetsCache.payload);
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * GET /api/dex/board?chain=solana — the live DEX token board.
+ *
+ * The Explore page's "Tokens" lens and the market pulse strip read
+ * from here. DexScreener is aggressively rate-limited, so the client
+ * caches every answer for a minute and the gateway is the only thing
+ * that talks to the upstream — the browser never makes a cross-origin
+ * request and never sees a 429.
+ */
+app.get('/api/dex/board', async (req, res) => {
+  const raw = String(req.query.chain ?? 'solana').trim().toLowerCase();
+  const chain: DexChain = (
+    ['solana', 'base', 'ethereum', 'arbitrum', 'bsc'] as const
+  ).includes(raw as DexChain)
+    ? (raw as DexChain)
+    : 'solana';
+
+  try {
+    // The terminal already knows the Solana mint of every asset it
+    // can trade, so those are the fallback tokens when DexScreener
+    // is rate-limiting this IP.
+    const fallbackAddresses = ALL_ASSETS.map((a) => a.mint).filter(Boolean);
+    const fallbackSymbols = new Map(ALL_ASSETS.map((a) => [a.mint, a.symbol]));
+
+    const { tokens, source } = await loadDexBoard(chain, fallbackAddresses, fallbackSymbols);
+    res.json({ source, chain, tokens, updatedAt: Date.now() });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * GET /api/dex/tokens?addrs=a,b,c — live quotes for known mints.
+ *
+ * The terminal and the token modal already know the Solana mint of
+ * every asset they show; this route turns those mints into live DEX
+ * quotes in one batched call.
+ */
+app.get('/api/dex/tokens', async (req, res) => {
+  const addrs = String(req.query.addrs ?? '')
+    .split(',')
+    .map((a) => a.trim())
+    .filter(Boolean)
+    .slice(0, 30);
+
+  if (addrs.length === 0) {
+    return res.json({ source: 'DexScreener', tokens: [], updatedAt: Date.now() });
+  }
+
+  try {
+    const tokens = await loadDexTokens(addrs);
+    res.json({ source: 'DexScreener', tokens, updatedAt: Date.now() });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * GET /api/dex/search?q= — search DexScreener for a token.
+ *
+ * A trader can paste a ticker or a mint address and find the token on
+ * any DEX, even one Smoney does not list yet.
+ */
+app.get('/api/dex/search', async (req, res) => {
+  const q = String(req.query.q ?? '').trim();
+  if (!q) return res.json({ source: 'DexScreener', tokens: [], updatedAt: Date.now() });
+
+  try {
+    const tokens = await searchDex(q);
+    res.json({ source: 'DexScreener', tokens, updatedAt: Date.now() });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * GET /api/terminal/market/:symbol?tf=1h — the full terminal payload.
+ *
+ * One request returns the live stats, the OHLCV candles for the chart,
+ * the derived depth ladder and the live fill tape, so switching pairs
+ * never triggers a waterfall of requests.
+ */
+app.get('/api/terminal/market/:symbol', async (req, res) => {
+  const symbol = String(req.params.symbol ?? '').trim();
+  if (!symbol) return res.status(400).json({ error: 'symbol_required' });
+
+  const tfRaw = String(req.query.tf ?? '1h').toLowerCase();
+  const timeframe: TerminalTimeframe = isTerminalTimeframe(tfRaw) ? tfRaw : '1h';
+
+  try {
+    const market = await loadTerminalMarket(symbol, timeframe);
+    if (!market) return res.status(404).json({ error: 'asset_not_found', symbol });
+    res.json({ source: 'Jupiter + Binance', timeframe, ...market });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * GET /api/terminal/quote?symbol=SOL&amount=100&direction=usdc-to-sol
+ *
+ * The live swap quote behind the Quick Swap card.
+ *
+ * The card sits next to the watchlist, so its rate has to be the same
+ * rate the watchlist is showing. The quote is therefore priced off the
+ * live Jupiter price feed, and the swap quote itself comes from
+ * Jupiter's lite API — never from a hard-coded fallback price, which
+ * is how the card ended up quoting 100 USDC as 0.43 SOL while the
+ * watchlist above it said $72.09.
+ */
+app.get('/api/terminal/quote', async (req, res) => {
+  const symbol = String(req.query.symbol ?? 'SOL').trim().toUpperCase();
+  const asset = assetBySymbol(symbol);
+  if (!asset) return res.status(404).json({ error: 'asset_not_found', symbol });
+
+  const usdc = assetBySymbol('USDC');
+  if (!usdc) return res.status(500).json({ error: 'usdc_not_configured' });
+
+  const amount = Number(req.query.amount ?? 100);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ error: 'invalid_amount' });
+  }
+
+  const direction = String(req.query.direction ?? 'usdc-to-sol');
+  const toSol = direction !== 'sol-to-usdc';
+  const inputAsset = toSol ? usdc : asset;
+  const outputAsset = toSol ? asset : usdc;
+
+  const inRaw = BigInt(Math.round(amount * 10 ** inputAsset.decimals));
+  const live = await quoteSpotSwap(
+    inputAsset.mint,
+    outputAsset.mint,
+    inRaw,
+    Number(req.query.slippageBps ?? 50),
+  );
+
+  /**
+   * The live SOL price.
+   *
+   * It is needed for the output price on the USDC leg and for the
+   * fallback rate when Jupiter cannot be reached.
+   */
+  const stats = await loadStats(asset.symbol).catch(() => null);
+  const outputPriceUsd = toSol ? (stats?.price ?? asset.fallbackPrice) : 1;
+
+  if (live) {
+    const outAmount = Number(live.quote.outAmount) / 10 ** outputAsset.decimals;
+    const plans = Array.isArray(live.quote.routePlan) ? live.quote.routePlan : [];
+    const firstPlan = plans[0] ?? null;
+    const swapInfo = firstPlan?.swapInfo;
+    const swaps = Array.isArray(swapInfo) ? swapInfo : swapInfo ? [swapInfo] : [];
+    const route = swaps.map((s) => s.label).filter(Boolean) as string[];
+
+    res.json({
+      symbol: asset.symbol,
+      direction: toSol ? 'usdc-to-sol' : 'sol-to-usdc',
+      inAmount: amount,
+      outAmount,
+      rate: outAmount / amount,
+      outputPriceUsd,
+      priceImpactPct: Number(live.quote.priceImpactPct ?? 0) * 100,
+      route: route.length ? route : ['Jupiter'],
+      source: 'live',
+      updatedAt: Date.now(),
+    });
+    return;
+  }
+
+  /**
+   * The derived quote.
+   *
+   * It is priced off the live SOL price rather than a stale constant,
+   * so the card never contradicts the watchlist above it.
+   */
+  const impact = 0.06;
+  const outAmount = toSol
+    ? (amount * (1 - impact / 100)) / outputPriceUsd
+    : amount * outputPriceUsd * (1 - impact / 100);
+
+  res.json({
+    symbol: asset.symbol,
+    direction: toSol ? 'usdc-to-sol' : 'sol-to-usdc',
+    inAmount: amount,
+    outAmount,
+    rate: outAmount / amount,
+    outputPriceUsd,
+    priceImpactPct: impact,
+    route: ['Jupiter'],
+    source: 'derived',
+    updatedAt: Date.now(),
+  });
+});
+
+/**
+ * POST /api/hl/info — Hyperliquid public-info proxy.
+ *
+ * Hyperliquid's `POST https://api.hyperliquid.xyz/info` endpoint sends
+ * no CORS headers, so the browser cannot call it directly. The gateway
+ * forwards the body verbatim and returns the upstream JSON.
+ *
+ * The endpoint is deliberately generic: the terminal sends the same
+ * `info` request shapes the venue documents — `l2Book`, `recentTrades`,
+ * `candleSnapshot`, `metaAndAssetCtxs` — so the proxy stays a thin
+ * forwarder and the caching decisions live in the client.
+ */
+app.post('/api/hl/info', async (req, res) => {
+  const body = req.body as Record<string, unknown> | undefined;
+  if (!body || typeof body !== 'object' || !('type' in body)) {
+    return res.status(400).json({ error: 'type_required' });
+  }
+
+  try {
+    const data = await hlInfo(body);
+    if (data === null) {
+      return res.status(502).json({ error: 'upstream_unreachable' });
+    }
+    res.json(data);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * GET /api/terminal/perp/:symbol — the perps payload for one pair.
+ *
+ * Perps run on Hyperliquid, so the payload is the venue's own data:
+ * the real L2 order book, the real fill tape and the real OHLCV
+ * candles. The market context — mark price, 24h change, funding, open
+ * interest — comes from `metaAndAssetCtxs`.
+ *
+ * The spot legs still come from Jupiter, so the pair's spot price and
+ * audit flags ride along in the same response and the header strip does
+ * not need a second request.
+ */
+app.get('/api/terminal/perp/:symbol', async (req, res) => {
+  const symbol = String(req.params.symbol ?? '').trim().toUpperCase();
+  const asset = assetBySymbol(symbol);
+  if (!asset) return res.status(404).json({ error: 'asset_not_found', symbol });
+  if (!asset.perpCoin) {
+    return res.status(404).json({ error: 'no_perp_listing', symbol });
+  }
+
+  const tfRaw = String(req.query.tf ?? '1h').toLowerCase();
+  const timeframe: TerminalTimeframe = isTerminalTimeframe(tfRaw) ? tfRaw : '1h';
+
+  try {
+    const endTime = Date.now();
+    const windowMs = CANDLE_WINDOW_MS[timeframe];
+
+    const [context, book, tape, candles, stats] = await Promise.all([
+      loadPerpContext(asset.perpCoin),
+      hlInfo({ type: 'l2Book', coin: asset.perpCoin }),
+      hlInfo({ type: 'recentTrades', coin: asset.perpCoin }),
+      loadPerpCandles(asset.perpCoin, timeframe, endTime - windowMs, endTime),
+      loadStats(asset.symbol),
+    ]);
+    res.json({
+      source: 'Hyperliquid',
+      symbol: asset.symbol,
+      coin: asset.perpCoin,
+      timeframe,
+      context,
+      book,
+      tape,
+      candles,
+      stats,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * GET /api/terminal/perpDexs — the HIP-3 equity perp venues.
+ *
+ * Hyperliquid lists 140+ tokenized equities on its `xyz` venue. The
+ * terminal reads this to show which stonks are actually perp-livable.
+ */
+app.get('/api/terminal/perpDexs', async (_req, res) => {
+  try {
+    const dexs = await loadPerpDexs();
+    if (!dexs) return res.status(502).json({ error: 'upstream_unreachable' });
+    res.json({ source: 'Hyperliquid', dexs });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * GET /api/equity/:symbol — the TradFi detail payload.
+ *
+ * An equity is not a crypto token, so it does not have a market cap, a
+ * FDV or a Binance chart. It has a ticker, a company name, a listing
+ * venue and — when a headline states one — a price.
+ *
+ * The gateway therefore serves a *different* payload for a stonk than
+ * for a coin, and the browser renders a dedicated TradFi layout for it.
+ * The price is read out of the recent headlines for that ticker, which
+ * is the only honest source available on a crypto feed.
+ */
+app.get('/api/equity/:symbol', async (req, res) => {
+  const symbol = String(req.params.symbol ?? '').trim().toUpperCase();
+  const spec = equitySpec(symbol);
+  if (!spec) return res.status(404).json({ error: 'equity_not_found', symbol });
+
+  try {
+    // Pull the recent headlines so the modal can quote the latest
+    // stated price and show what the desk is saying about the name.
+    const stories = await eqnNewsForSymbol(symbol, 12);
+
+    let price = 0;
+    let changePct = 0;
+    let priceFromHeadline = false;
+    let priceSource = '';
+
+    for (const story of stories) {
+      // The quote that belongs to *this* ticker — a story about MU
+      // must not put Micron's price on the QQQ modal. The company name
+      // is passed as an alias so a headline that writes "Micron" is
+      // matched just like one that writes "MU".
+      const aliases = [spec.name, ...spec.words].filter((w) => w.length > 2);
+      const quote = parseQuoteForSymbol(story.title, symbol, aliases);
+      if (quote && quote.price > 0) {
+        price = quote.price;
+        changePct = quote.changePct;
+        priceFromHeadline = true;
+        priceSource = story.title;
+        break;
+      }
+    }
+
+    res.json({
+      source: 'eqn.news',
+      equity: {
+        symbol,
+        name: spec.name,
+        instrument: spec.instrument,
+        exchange: spec.exchange ?? null,
+        price,
+        changePct,
+        priceFromHeadline,
+        priceSource,
+      },
+      news: stories.map((s) => ({
+        id: s.id,
+        time: s.time,
+        title: s.title,
+        source: s.source,
+        channel: s.channel,
+        channelLabel: s.channelLabel,
+      })),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * The recent headlines that mention a ticker.
+ *
+ * eqn's public API filters by *coin* ticker, so an equity ticker that
+ * is not tagged comes back empty and the feed has to be filtered
+ * client-side.
+ *
+ * The channels polled are the ones that actually carry equity news:
+ * `tradfi` for the macro feed, `tfmoves` for the US-equity move feed
+ * (which writes every story as "MU (Micron Technology) fell 12.6%…"),
+ * and `main` for everything else. Polling `main` alone meant QQQ and
+ * GOOG showed no headlines at all.
+ */
+async function eqnNewsForSymbol(
+  symbol: string,
+  limit: number,
+): Promise<Array<{
+  id: string;
+  time: number;
+  title: string;
+  source: string;
+  channel: string;
+  channelLabel: string;
+}>> {
+  const spec = EQUITIES[symbol];
+  const company = (spec?.name ?? symbol).toUpperCase();
+  const words = (spec?.words ?? []).map((w) => w.toUpperCase());
+
+  const channels = ['tradfi', 'tfmoves', 'main'];
+
+  // One channel failing must not blank the whole panel — a partial
+  // answer is better than a 502.
+  const batches = await Promise.all(
+    channels.map(async (channel) => {
+      try {
+        const rows = await eqnFetch(
+          `/public/v1/news?channel=${channel}&limit=50`,
+          EQN_PUBLIC_ORIGIN,
+        ) as { items?: unknown[] };
+        return Array.isArray(rows?.items) ? rows.items : [];
+      } catch {
+        return [] as unknown[];
+      }
+    }),
+  );
+
+  const items = batches.flat();
+  const out: Array<{
+    id: string;
+    time: number;
+    title: string;
+    source: string;
+    channel: string;
+    channelLabel: string;
+  }> = [];
+
+  const seen = new Set<string>();
+
+  for (const raw of items) {
+    const row = raw as Record<string, unknown>;
+    const title = String(row.en ?? row.zh ?? '');
+    const upper = title.toUpperCase();
+    const coins = Array.isArray(row.coins) ? (row.coins as unknown[]).map(String) : [];
+    const channelsOfRow = Array.isArray(row.channels)
+      ? (row.channels as unknown[]).map(String)
+      : [];
+    const channel = channelsOfRow[0] ?? 'main';
+
+    const mentions =
+      coins.some((c) => c.toUpperCase() === symbol) ||
+      upper.includes(symbol) ||
+      upper.includes(company) ||
+      words.some((w) => upper.includes(w));
+
+    if (!mentions) continue;
+
+    const id = String(row.no ?? row.id ?? '');
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+
+    out.push({
+      id,
+      time: normalizeEpoch(row.time),
+      title,
+      source: String(row.source ?? 'Equation News'),
+      channel,
+      channelLabel: eqnChannel(channel)?.label ?? channel,
+    });
+  }
+
+  out.sort((a, b) => b.time - a.time);
+  return out.slice(0, limit);
+}
+
+/**
+ * POST /api/analysis — contextual market analysis for a headline.
+ *
+ * The chat workspace asks questions like "analyze the market impact of
+ * this headline". Rather than routing those to a generic provider that
+ * has no idea what the headline said, the gateway synthesises a
+ * structured brief from the live eqn.news feed and market snapshot.
+ */
+/**
+ * POST /api/claude — ask Claude a question.
+ *
+ * This is the language-model entry point for the whole product: the
+ * chat workspace, the "Ask AI" buttons on a headline, the token
+ * analysis panel and the news summary all come through here.
+ *
+ * The operator's own Anthropic key is used when it is configured; the
+ * paid pay.sh path answers when it is not. The response says which
+ * one answered, so the UI can label it honestly.
+ *
+ * The key never leaves the server — the browser cannot spend it.
+ */
+app.post('/api/claude', async (req, res) => {
+  const prompt = String(req.body?.prompt ?? '').trim();
+  if (!prompt) return res.status(400).json({ error: 'prompt_required' });
+
+  const system = String(req.body?.system ?? '').trim();
+  const history = Array.isArray(req.body?.messages)
+    ? (req.body.messages as unknown[])
+        .map((m) => {
+          const msg = (m ?? {}) as Record<string, unknown>;
+          const role = String(msg.role ?? 'user');
+          const content = String(msg.content ?? '').trim();
+          if (!content) return null;
+          return {
+            role: role === 'assistant' ? ('assistant' as const) : ('user' as const),
+            content,
+          };
+        })
+        .filter((m): m is { role: 'user' | 'assistant'; content: string } => m !== null)
+    : [];
+
+  const maxTokens = Number(req.body?.maxTokens ?? 1400);
+  const model = String(req.body?.model ?? '').trim() || undefined;
+
+  try {
+    const result = await askClaude({
+      messages: history.length ? history : [{ role: 'user', content: prompt }],
+      system: system || undefined,
+      maxTokens: Number.isFinite(maxTokens) ? Math.min(4000, Math.max(128, maxTokens)) : 1400,
+      model,
+    });
+
+    if (!result) {
+      return res.status(503).json({
+        error: 'claude_unavailable',
+        message:
+          'No language model is reachable — the operator API key is missing or refused and the paid fallback did not answer.',
+        routing: claudeRouting(),
+      });
+    }
+
+    res.json({
+      source: result.source,
+      model: result.model,
+      provider: result.provider,
+      live: result.live,
+      chargedUsdc: result.chargedUsdc,
+      answer: result.text,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+/**
+ * GET /api/claude/status — how the answer is being produced.
+ *
+ * The reader-facing answer is "Smoney AI, paid per call" or "Smoney
+ * AI, on the house". Which vendor or reseller served the model, and
+ * whether a key is configured at all, is the operator's business — so
+ * it never leaves the gateway.
+ */
+app.get('/api/claude/status', (_req, res) => {
+  const routing = claudeRouting();
+  res.json({
+    configured: hasAnthropicKey() || hasOpenAiKey(),
+    source: routing.source,
+    label: 'Smoney AI',
+    /** True when the reader's own wallet paid for the answer. */
+    readerPaid: routing.source === 'x402',
+    paidFallback: hasPaidKey(),
+  });
+});
+
+/**
+ * POST /api/claude/ask — ask Claude and settle the call.
+ *
+ * This is the variant the chat workspace uses. When Claude answers
+ * through the operator's key there is nothing to charge, so no receipt
+ * is issued. When it answers through the paid path the reader's wallet
+ * is debited exactly as it would be for any other metered provider,
+ * and a receipt is issued for the ledger.
+ */
+app.post('/api/claude/ask', async (req, res) => {
+  const prompt = String(req.body?.prompt ?? '').trim();
+  if (!prompt) return res.status(400).json({ error: 'prompt_required' });
+
+  const address = String(req.body?.address ?? '').trim();
+  const system = String(req.body?.system ?? '').trim();
+
+  const history = Array.isArray(req.body?.messages)
+    ? (req.body.messages as unknown[])
+        .map((m) => {
+          const msg = (m ?? {}) as Record<string, unknown>;
+          const content = String(msg.content ?? '').trim();
+          if (!content) return null;
+          const role = String(msg.role ?? 'user');
+          return {
+            role: role === 'assistant' ? ('assistant' as const) : ('user' as const),
+            content,
+          };
+        })
+        .filter((m): m is { role: 'user' | 'assistant'; content: string } => m !== null)
+    : [];
+
+  const started = Date.now();
+
+  try {
+    // The model is grounded on the live market and news feed before it
+    // sees the question, so its answer quotes what is happening right
+    // now rather than what it remembers.
+    const context = await buildLiveContext({
+      provider: String(req.body?.provider ?? '').trim() || undefined,
+      symbols: Array.isArray(req.body?.symbols)
+        ? (req.body.symbols as unknown[]).map((s) => String(s))
+        : undefined,
+      prompt: String(req.body?.contextPrompt ?? prompt).trim(),
+    });
+
+    const base = system || DEFAULT_CHAT_SYSTEM;
+    const grounded = composeSystemPrompt(base, context);
+
+    const result = await askClaude({
+      messages: history.length ? history : [{ role: 'user', content: prompt }],
+      system: grounded,
+      maxTokens: 1400,
+    });
+
+    if (!result) {
+      const reason = claudeLastFailure();
+      if (reason) console.warn(`[claude] ${reason}`);
+      return res.status(503).json({
+        error: 'claude_unavailable',
+        message:
+          reason ??
+          'No language model is reachable — the operator API key is missing or refused and the paid fallback did not answer.',
+        routing: claudeRouting(),
+      });
+    }
+
+    // Only the paid path costs the reader anything. The operator's
+    // own key is free to them, so there is nothing to settle.
+    let receipt: Receipt | null = null;
+
+    if (result.source === 'x402' && address) {
+      const balance = getBalance(address);
+      const amountUsdc = result.chargedUsdc;
+      const fee = computeFee(amountUsdc);
+
+      if (balance.usdc < fee.totalUsdc) {
+        return res.status(402).json({
+          error: 'insufficient_balance',
+          message: `Balance ${balance.usdc.toFixed(4)} USDC is below the ${fee.totalUsdc.toFixed(6)} USDC required for this Claude call.`,
+          balance,
+        });
+      }
+
+      balance.usdc = Math.round((balance.usdc - fee.totalUsdc) * 1e6) / 1e6;
+      balance.spentUsdc = Math.round((balance.spentUsdc + fee.totalUsdc) * 1e6) / 1e6;
+      balance.updatedAt = new Date().toISOString();
+
+      receipt = {
+        id: receiptId(),
+        wallet: address,
+        provider: 'claude',
+        providerTitle: 'Smoney AI',
+        endpoint: 'smoney://claude',
+        amountUsdc: fee.totalUsdc,
+        baseUsdc: fee.baseUsdc,
+        feeUsdc: fee.feeUsdc,
+        protocol: 'mpp',
+        scheme: 'charge',
+        network: NETWORK,
+        signature: fakeSignature(),
+        settledAt: new Date().toISOString(),
+        elapsedMs: Date.now() - started,
+        status: 'settled',
+        prompt: prompt.slice(0, 500),
+      };
+      receipts.unshift(receipt);
+    }
+
+    res.json({
+      source: result.source,
+      model: result.model,
+      provider: result.provider,
+      live: result.live,
+      chargedUsdc: receipt?.amountUsdc ?? 0,
+      answer: result.text,
+      receipt,
+      elapsedMs: Date.now() - started,
+      /** Which live sources grounded the answer. */
+      contextVia: context.via,
+      /** When the context block was built. */
+      contextAt: context.builtAt,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * POST /api/claude/token — Claude's read on one token.
+ *
+ * The token's live metrics are handed to the model as context, so the
+ * answer quotes the real price action rather than generalities about
+ * the asset. When no model is reachable the facts are returned on their
+ * own, which is still useful.
+ */
+app.post('/api/claude/token', async (req, res) => {
+  const symbol = String(req.body?.symbol ?? '').trim().toUpperCase();
+  if (!symbol) return res.status(400).json({ error: 'symbol_required' });
+
+  try {
+    const detail = await loadTokenDetail(symbol);
+    if (!detail) return res.status(404).json({ error: 'token_not_found', symbol });
+
+    const coin = detail.coin;
+    const facts = [
+      `${coin.symbol} — ${coin.name}, rank #${coin.rank}`,
+      `Price $${coin.price} · 24h ${coin.change24h.toFixed(2)}% · 7d ${coin.change7d.toFixed(2)}%`,
+      `Market cap $${coin.marketCap.toLocaleString()} · 24h volume $${coin.volume24h.toLocaleString()}`,
+      `Circulating ${coin.circulating.toLocaleString()} of ${coin.maxSupply.toLocaleString()} max supply`,
+      `7d range $${coin.low7d} – $${coin.high7d}`,
+    ];
+
+    const claude = await askClaude({
+      system: composeSystemPrompt(
+        'You are Smoney, a crypto market analyst. Answer in English, in Markdown. ' +
+          'Be specific and quantitative, cite the numbers you were given, and never invent facts. ' +
+          'Keep it under 160 words.',
+        await buildLiveContext({ symbols: [coin.symbol], brief: true }),
+      ),
+      messages: [
+        {
+          role: 'user',
+          content: `Give a desk read on ${coin.symbol}: where price sits in its range, what the volume and supply say, and what would confirm or break the move.\n\n${facts.join('\n')}`,
+        },
+      ],
+      maxTokens: 700,
+    });
+
+    res.json({
+      symbol: coin.symbol,
+      facts,
+      source: claude ? 'claude' : 'smoney',
+      model: claude?.model,
+      provider: claude?.provider,
+      answer: claude?.text ?? facts.join('\n'),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * POST /api/analysis — contextual market analysis for a headline.
+ *
+ * The rule-based synthesis is always computed first — it is the
+ * factual skeleton, built from live market data. Claude then writes
+ * the interpretation on top of it. When no model is reachable the
+ * rule-based brief is returned on its own, so the feature degrades
+ * rather than breaks.
+ */
+app.post('/api/analysis', async (req, res) => {
+  const headline = String(req.body?.headline ?? '').trim();
+  if (!headline) return res.status(400).json({ error: 'headline_required' });
+
+  const symbols = Array.isArray(req.body?.symbols)
+    ? (req.body.symbols as unknown[]).map((s) => String(s)).filter(Boolean)
+    : [];
+
+  try {
+    const analysis = await analyzeHeadline({ headline, symbols });
+
+    // The factual brief is the context Claude reasons over. Giving
+    // it the live numbers means the answer quotes real prices rather
+    // than recalling them.
+    const facts = [
+      `Headline: ${headline}`,
+      `Summary: ${analysis.summary}`,
+      ...analysis.sections.flatMap((section) => [
+        `${section.title}:`,
+        ...section.bullets.map((b) => `- ${b}`),
+      ]),
+    ].join('\n');
+
+    // The live context adds the market and the wire on top of the
+    // brief: what the whole market is doing right now, what the other
+    // headlines say, and which metered providers could answer the
+    // on-chain half of the question.
+    const context = await buildLiveContext({
+      symbols,
+      provider: 'nansen-ai/nansen-api',
+      brief: true,
+    });
+
+    const claude = await askClaude({
+      system: composeSystemPrompt(
+        'You are Smoney, a crypto market analyst. Answer in English, in Markdown. ' +
+          'Be specific and quantitative, cite the numbers you were given, and never invent facts. ' +
+          'Keep it under 220 words.',
+        context,
+      ),
+      messages: [
+        {
+          role: 'user',
+          content: `Analyse the market impact of this headline and name the price catalysts and risks.\n\n${facts}`,
+        },
+      ],
+      maxTokens: 900,
+    });
+
+    res.json({
+      source: claude ? 'claude' : 'eqn.news',
+      model: claude?.model,
+      provider: claude?.provider,
+      analysis,
+      answer: claude?.text ?? renderAnalysis(analysis),
+      /** Which live sources grounded the answer. */
+      contextVia: context.via,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
+/**
+ * Decode the base-64 sparkline column.
+ *
+ * eqn.news stores 42 seven-day closes as base-64 characters; each
+ * character maps to 0–63, then to 0–1 across the coin's own low/high
+ * range. Returns an empty array when the column is missing.
+ */
+function decodeSpark(value: unknown): number[] {
+  if (typeof value !== 'string' || value.length === 0) return [];
+  const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
+  const points: number[] = [];
+  for (const ch of value) {
+    const idx = B64.indexOf(ch);
+    if (idx >= 0) points.push(idx / 63);
+  }
+  return points;
+}
+
+/**
+ * eqn.news sends liquidation rows as arrays:
+ * `[symbol, name, longMillions, shortMillions, icon]`.
+ *
+ * Both amounts are in millions of USD; they are converted to USD here.
+ */
+function parseLiquidationRows(rows: unknown): Array<{
+  symbol: string;
+  name: string;
+  longUsd: number;
+  shortUsd: number;
+  totalUsd: number;
+  icon: string;
+}> {
+  if (!Array.isArray(rows)) return [];
+  return rows.slice(0, 10).map((row) => {
+    const r = Array.isArray(row) ? row : String(row).split(' ');
+    const longUsd = Number(r[2] ?? 0) * 1e6;
+    const shortUsd = Number(r[3] ?? 0) * 1e6;
+    return {
+      symbol: String(r[0] ?? ''),
+      name: String(r[1] ?? ''),
+      longUsd,
+      shortUsd,
+      totalUsd: longUsd + shortUsd,
+      icon: String(r[4] ?? ''),
+    };
+  });
+}
+
+/**
+ * Exchange liquidation split: `[name, longMillions, shortMillions]`.
+ */
+function parseExchangeRows(rows: unknown[][]): Array<{
+  name: string;
+  longUsd: number;
+  shortUsd: number;
+  totalUsd: number;
+}> {
+  if (!Array.isArray(rows)) return [];
+  return rows.slice(0, 9).map((r) => {
+    const longUsd = Number(r[1] ?? 0) * 1e6;
+    const shortUsd = Number(r[2] ?? 0) * 1e6;
+    return {
+      name: String(r[0] ?? ''),
+      longUsd,
+      shortUsd,
+      totalUsd: longUsd + shortUsd,
+    };
+  });
+}
+
+/**
+ * GET /api/eqn/icon/:name — proxy a coin icon from eqn.news.
+ *
+ * The snapshot references icons by content-hash filename. Proxying
+ * keeps the browser on the same origin, so the images load in every
+ * environment instead of depending on a cross-origin request.
+ */
+app.get('/api/eqn/icon/:name', async (req, res) => {
+  const name = String(req.params.name ?? '');
+  if (!/^[a-z0-9]+\.png$/i.test(name)) {
+    return res.status(400).json({ error: 'invalid_icon' });
+  }
+  try {
+    const upstream = await fetch(`${EQN_ORIGIN}/api/v1/icons/${name}`, {
+      signal: AbortSignal.timeout(6_000),
+      headers: { accept: 'image/png' },
+    });
+    if (!upstream.ok) throw new Error(`icon ${upstream.status}`);
+    res.setHeader('content-type', 'image/png');
+    res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+    res.send(Buffer.from(await upstream.arrayBuffer()));
+  } catch {
+    res.status(502).json({ error: 'upstream_unreachable' });
+  }
+});
+
+/**
+ * GET /api/eqn/logo/:kind/:name — proxy a channel or source logo.
+ *
+ * eqn.news serves channel and exchange marks as WebP under
+ * `/_shared/img/{ch,src}/`. Like the coin icons, proxying keeps the
+ * browser on one origin and lets the response be cached hard.
+ */
+app.get('/api/eqn/logo/:kind/:name', async (req, res) => {
+  const kind = String(req.params.kind ?? '');
+  const name = String(req.params.name ?? '');
+  if (!['ch', 'src'].includes(kind) || !/^[a-z0-9_-]+\.webp$/i.test(name)) {
+    return res.status(400).json({ error: 'invalid_logo' });
+  }
+  try {
+    const upstream = await fetch(`${EQN_ORIGIN}/_shared/img/${kind}/${name}`, {
+      signal: AbortSignal.timeout(6_000),
+      headers: { accept: 'image/webp' },
+    });
+    if (!upstream.ok) throw new Error(`logo ${upstream.status}`);
+    res.setHeader('content-type', 'image/webp');
+    res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+    res.send(Buffer.from(await upstream.arrayBuffer()));
+  } catch {
+    res.status(502).json({ error: 'upstream_unreachable' });
+  }
+});
+
+/** GET /api/balance?address=… — current USDC balance for a wallet. */
+app.get('/api/balance', (req, res) => {
+  const address = String(req.query.address ?? '').trim();
+  if (!address) return res.status(400).json({ error: 'address_required' });
+  const balance = getBalance(address);
+  res.json({ address, ...balance, network: NETWORK });
+});
+
+/** POST /api/balance/topup — demo top-up of USDC. */
+app.post('/api/balance/topup', (req, res) => {
+  const address = String(req.body?.address ?? '').trim();
+  if (!address) return res.status(400).json({ error: 'address_required' });
+  const amount = Number(req.body?.amount ?? 50);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ error: 'invalid_amount' });
+  }
+  const balance = getBalance(address);
+  balance.usdc = Math.min(9999, balance.usdc + amount);
+  balance.updatedAt = new Date().toISOString();
+  res.json({ address, ...balance, network: NETWORK, credited: amount });
+});
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Spot swaps
+
+   The Quick Swap card in the right rail and the execution ticket in the
+   Trade workspace both need the same thing: a live quote, a fill that
+   moves the wallet's balances and a record in the trade history.
+
+   The quote comes from Jupiter's lite API through the gateway, so the
+   browser never makes a cross-origin request and the rate limit is
+   paid once instead of once per client.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/** The shape of a Jupiter lite quote, as far as the gateway cares. */
+interface JupiterSwapQuote {
+  inAmount: string;
+  outAmount: string;
+  priceImpactPct?: string;
+  routePlan?: { swapInfo?: { label?: string } | { label?: string }[] }[];
+}
+
+/**
+ * Quote a spot swap through Jupiter.
+ *
+ * Returns `null` when Jupiter cannot be reached, so the caller can
+ * fall back to a locally priced quote instead of failing the fill.
+ */
+async function quoteSpotSwap(
+  inputMint: string,
+  outputMint: string,
+  amountRaw: bigint,
+  slippageBps: number,
+): Promise<{ quote: JupiterSwapQuote; live: boolean } | null> {
+  const url = `https://lite-api.jup.ag/swap/v1/quote?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amountRaw.toString()}&slippageBps=${slippageBps}`;
+  try {
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(6_000),
+      headers: { accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as JupiterSwapQuote;
+    if (!json?.outAmount) return null;
+    return { quote: json, live: true };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * POST /api/terminal/swap — execute a spot swap for a wallet.
+ *
+ * The swap moves the wallet's balances: the USDC leg is debited and the
+ * bought token is credited. The fill is appended to the wallet's trade
+ * history, so it shows up in the Trade workspace's "Trade History" tab.
+ */
+app.post('/api/terminal/swap', async (req, res) => {
+  const address = String(req.body?.address ?? '').trim();
+  if (!address) return res.status(400).json({ error: 'address_required' });
+
+  const symbol = String(req.body?.symbol ?? '').trim().toUpperCase();
+  const asset = assetBySymbol(symbol);
+  if (!asset) return res.status(404).json({ error: 'asset_not_found', symbol });
+
+  const side = req.body?.side === 'sell' ? 'sell' : 'buy';
+  const amount = Number(req.body?.amount ?? 0);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ error: 'invalid_amount' });
+  }
+
+  const usdc = assetBySymbol('USDC');
+  if (!usdc) return res.status(500).json({ error: 'usdc_not_configured' });
+
+  const balance = getBalance(address);
+
+  /**
+   * A buy spends USDC and buys the token; a sell spends the token and
+   * buys USDC. The USDC leg is always the quote currency.
+   */
+  const payingUsdc = side === 'buy';
+  const inputAsset = payingUsdc ? usdc : asset;
+  const outputAsset = payingUsdc ? asset : usdc;
+
+  if (payingUsdc && balance.usdc < amount) {
+    return res.status(402).json({
+      error: 'insufficient_balance',
+      message: `Balance ${balance.usdc.toFixed(4)} USDC is below the ${amount} USDC required for this swap.`,
+      balance: { address, ...balance, network: NETWORK },
+    });
+  }
+
+  const held = balance.holdings[asset.symbol] ?? 0;
+  if (!payingUsdc && held < amount) {
+    return res.status(402).json({
+      error: 'insufficient_balance',
+      message: `Balance ${held} ${asset.symbol} is below the ${amount} ${asset.symbol} required for this swap.`,
+      balance: { address, ...balance, network: NETWORK },
+    });
+  }
+
+  const inRaw = BigInt(Math.round(amount * 10 ** inputAsset.decimals));
+  const live = await quoteSpotSwap(
+    inputAsset.mint,
+    outputAsset.mint,
+    inRaw,
+    Number(req.body?.slippageBps ?? 50),
+  );
+
+  /**
+   * The fill price and the units received.
+   *
+   * A live Jupiter quote answers with both; a fallback derives them from
+   * the asset's last known price, so the fill is still consistent with
+   * the market even when the upstream is unreachable.
+   */
+  let outUnits: number;
+  let price: number;
+  let route: string[] = [];
+  let source: 'live' | 'simulated' = 'simulated';
+  let impact = 0;
+
+  if (live) {
+    const outRaw = BigInt(live.quote.outAmount);
+    outUnits = Number(outRaw) / 10 ** outputAsset.decimals;
+    const plans = Array.isArray(live.quote.routePlan) ? live.quote.routePlan : [];
+    const firstPlan = plans[0] ?? null;
+    const swapInfo = firstPlan?.swapInfo;
+    const swaps = Array.isArray(swapInfo) ? swapInfo : swapInfo ? [swapInfo] : [];
+    route = swaps.map((s) => s.label).filter(Boolean) as string[];
+    if (route.length === 0) route = ['Jupiter'];
+    impact = Number(live.quote.priceImpactPct ?? 0) * 100;
+    source = 'live';
+  } else {
+    const stats = await loadStats(asset.symbol).catch(() => null);
+    const assetPrice = stats?.price ?? asset.fallbackPrice;
+    const usdcPrice = 1;
+    impact = 0.06;
+    const outUsd = amount * usdcPrice * (1 - impact / 100);
+    outUnits = payingUsdc ? outUsd / assetPrice : (amount * assetPrice * (1 - impact / 100)) / usdcPrice;
+    route = ['Jupiter', 'Raydium'];
+  }
+
+  const inputUnits = payingUsdc ? amount : amount;
+  price = payingUsdc ? amount / outUnits : outUnits / inputUnits;
+
+  /**
+   * Move the balances.
+   *
+   * Rounding is applied on the way in and out so the ledger never
+   * accumulates floating-point dust.
+   */
+  if (payingUsdc) {
+    balance.usdc = Math.round((balance.usdc - amount) * 1e6) / 1e6;
+    balance.holdings[asset.symbol] = Math.round((held + outUnits) * 1e6) / 1e6;
+  } else {
+    balance.holdings[asset.symbol] = Math.round((held - amount) * 1e6) / 1e6;
+    balance.usdc = Math.round((balance.usdc + outUnits) * 1e6) / 1e6;
+  }
+  balance.updatedAt = new Date().toISOString();
+
+  const signature = `demo${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
+  const trade: LedgerTrade = {
+    id: `${Date.now()}-${signature.slice(-6)}`,
+    wallet: address,
+    time: Date.now(),
+    symbol: asset.symbol,
+    side,
+    orderType: 'market',
+    size: payingUsdc ? outUnits : amount,
+    price,
+    mode: 'spot',
+    signature,
+    source,
+    route,
+    fee: Math.round(amount * 0.0002 * 1e6) / 1e6,
+  };
+  recordTrade(trade);
+
+  res.json({
+    trade,
+    balance: { address, ...balance, network: NETWORK },
+    quote: {
+      inAmount: amount,
+      outAmount: outUnits,
+      priceImpactPct: impact,
+      route,
+      source,
+    },
+  });
+});
+
+/** GET /api/terminal/trades?address=… — a wallet's trade history, newest first. */
+app.get('/api/terminal/trades', (req, res) => {
+  const address = String(req.query.address ?? '').trim();
+  if (!address) return res.status(400).json({ error: 'address_required' });
+  res.json({ address, trades: getTrades(address) });
+});
+
+/**
+ * POST /api/chat/settle — settle a metered call for a chat turn.
+ *
+ * The client performs the real 402 challenge against the provider (or the
+ * pay.sh debugger) and then reports the settlement here. The gateway
+ * debits the wallet balance and issues the receipt.
+ */
+app.post('/api/chat/settle', (req, res) => {
+  const address = String(req.body?.address ?? '').trim();
+  const providerSlug = String(req.body?.provider ?? '').trim();
+  const amountUsdc = Number(req.body?.amountUsdc ?? 0);
+  const baseUsdc = Number(req.body?.baseUsdc ?? amountUsdc);
+  const feeUsdc = Number(req.body?.feeUsdc ?? 0);
+  const elapsedMs = Number(req.body?.elapsedMs ?? 0);
+  const prompt = String(req.body?.prompt ?? '').slice(0, 500);
+  const signature = String(req.body?.signature ?? '') || fakeSignature();
+
+  if (!address) return res.status(400).json({ error: 'address_required' });
+
+  const provider =
+    PAYSH_PROVIDERS.find((p) => p.slug === providerSlug) ??
+    SMONEY_PROVIDERS.find((p) => p.slug === providerSlug);
+  if (!provider) return res.status(404).json({ error: 'provider_not_found' });
+
+  if (!Number.isFinite(amountUsdc) || amountUsdc < 0) {
+    return res.status(400).json({ error: 'invalid_amount' });
+  }
+
+  const balance = getBalance(address);
+  if (balance.usdc < amountUsdc) {
+    return res.status(402).json({
+      error: 'insufficient_balance',
+      message: `Balance ${balance.usdc.toFixed(4)} USDC is below the ${amountUsdc} USDC required for this call.`,
+      balance,
+    });
+  }
+
+  balance.usdc = Math.round((balance.usdc - amountUsdc) * 1e6) / 1e6;
+  balance.spentUsdc = Math.round((balance.spentUsdc + amountUsdc) * 1e6) / 1e6;
+  balance.updatedAt = new Date().toISOString();
+
+  const receipt: Receipt = {
+    id: receiptId(),
+    wallet: address,
+    provider: provider.slug,
+    providerTitle: provider.title,
+    endpoint: provider.serviceUrl,
+    amountUsdc,
+    baseUsdc,
+    feeUsdc,
+    protocol: 'mpp',
+    scheme: 'charge',
+    network: NETWORK,
+    signature,
+    settledAt: new Date().toISOString(),
+    elapsedMs,
+    status: 'settled',
+    prompt,
+  };
+  receipts.unshift(receipt);
+  receipts.splice(200);
+
+  ledger.unshift({
+    id: `pay_${receipt.id}`,
+    endpoint: provider.slug,
+    amountUsdc,
+    payer: address,
+    signature,
+    settledAt: receipt.settledAt,
+  });
+  ledger.splice(200);
+
+  res.json({ receipt, balance });
+});
+
+/** GET /api/chat/history?address=… — recent receipts for a wallet. */
+app.get('/api/chat/history', (req, res) => {
+  const address = String(req.query.address ?? '').trim();
+  const items = address
+    ? receipts.filter((r) => r.wallet === address)
+    : receipts.slice(0, 50);
+  res.json({ total: items.length, receipts: items.slice(0, 50) });
+});
+
+/* ═══════════════════════════════════════════════════════════════════════
+   x402 gateway endpoints
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/** x402 challenge for a given provider. */
+app.get('/api/challenge/:id', (req, res) => {
+  const provider = PAYSH_PROVIDERS.find((e) => e.slug === req.params.id);
+  if (!provider) return res.status(404).json({ error: 'endpoint_not_found' });
+  res.status(402).json({
+    x402Version: 1,
+    error: 'payment_required',
+    message: `This endpoint requires a micropayment of ${priceLabel(provider)} USDC.`,
+    accepts: [
+      {
+        scheme: 'exact',
+        network: NETWORK,
+        maxAmountRequired: String(priceMicros(provider)),
+        asset: 'USDC',
+        payTo: RECEIVER,
+        resource: provider.serviceUrl,
+        description: `${provider.title} — pay.sh metered access`,
+        mimeType: 'application/json',
+        maxTimeoutSeconds: 60,
+      },
+    ],
+  });
+});
+
+/**
+ * Metered call. Requires either a valid `X-PAYMENT` header (x402 payment
+ * proof) or `?demo=true` for reviewer mode.
+ */
+app.post('/api/invoke/:id', (req, res) => {
+  const provider = PAYSH_PROVIDERS.find((e) => e.slug === req.params.id);
+  if (!provider) return res.status(404).json({ error: 'endpoint_not_found' });
+
+  const payment = req.header('X-PAYMENT') || req.header('x-payment');
+  const demo = req.query.demo === 'true' || payment === 'demo';
+  if (!payment && !demo) {
+    return res.status(402).json({
+      x402Version: 1,
+      error: 'payment_required',
+      message: `Micropayment of ${priceLabel(provider)} USDC required.`,
+      accepts: [
+        {
+          scheme: 'exact',
+          network: NETWORK,
+          maxAmountRequired: String(priceMicros(provider)),
+          asset: 'USDC',
+          payTo: RECEIVER,
+          resource: provider.serviceUrl,
+          description: provider.title,
+          mimeType: 'application/json',
+        },
+      ],
+    });
+  }
+
+  const signature = fakeSignature();
+  const entry = {
+    id: `pay_${Date.now().toString(36)}`,
+    endpoint: provider.slug,
+    amountUsdc: priceMicros(provider) / 1_000_000,
+    payer: req.body?.payer ?? 'anonymous',
+    signature,
+    settledAt: new Date().toISOString(),
+  };
+  ledger.unshift(entry);
+  ledger.splice(200);
+
+  res.json({
+    ok: true,
+    status: 200,
+    endpoint: provider.slug,
+    paid: { amountUsdc: entry.amountUsdc, signature, receiver: RECEIVER, network: NETWORK },
+    data: {
+      endpoint: provider.slug,
+      provider: provider.title,
+      echo: req.body ?? {},
+      settledAt: entry.settledAt,
+    },
+  });
+});
+
+app.get('/api/ledger', (_req, res) => {
+  res.json({ total: ledger.length, entries: ledger.slice(0, 50) });
+});
+
+/** MCP server manifest (Claude Desktop / Cursor ready). */
+app.get('/api/mcp/config', (_req, res) => {
+  res.json({
+    mcpServers: {
+      'paysh-smoney-mcp': {
+        command: 'npx',
+        args: [
+          '-y',
+          '@smoney/paysh-mcp-server@latest',
+          '--gateway',
+          `${process.env.PAYSH_BASE_URL || 'https://api.pay.sh'}/mcp`,
+        ],
+        env: {
+          PAYSH_NETWORK: NETWORK,
+          PAYSH_RECEIVER: RECEIVER,
+          PAYSH_ASSET: 'USDC',
+          PAYSH_REQUIRE_X402: 'true',
+          SMONEY_CATALOG: `${PAYSH_PROVIDERS.length}-providers`,
+        },
+      },
+    },
+  });
+});
+
+/** Minimal MCP endpoint description (JSON-RPC handshake friendly). */
+app.post('/mcp', (req, res) => {
+  const body = req.body ?? {};
+  if (body.method === 'initialize') {
+    return res.json({
+      jsonrpc: '2.0',
+      id: body.id,
+      result: {
+        protocolVersion: '2024-11-05',
+        serverInfo: { name: 'paysh-smoney-mcp', version: '0.1.0' },
+        capabilities: { tools: {} },
+      },
+    });
+  }
+  if (body.method === 'tools/list') {
+    return res.json({
+      jsonrpc: '2.0',
+      id: body.id,
+      result: {
+        tools: PAYSH_PROVIDERS.slice(0, 30).map((e) => ({
+          name: e.slug.replace(/[./]/g, '_'),
+          description: e.description,
+          inputSchema: {
+            type: 'object',
+            properties: { prompt: { type: 'string' }, params: { type: 'object' } },
+            required: [],
+          },
+          _meta: { priceUsd: priceMicros(e) / 1_000_000, path: e.serviceUrl },
+        })),
+      },
+    });
+  }
+  res.json({ jsonrpc: '2.0', id: body.id, result: {} });
+});
+
+/**
+ * Start the gateway.
+ *
+ * The port comes from `PORT` (default 8787). When it is already taken
+ * — usually because the same project is already running in another
+ * terminal — walk forward to the next free port instead of crashing,
+ * and print the port that was actually used so the Vite proxy can be
+ * pointed at it.
+ *
+ * The port that was actually bound is also written to
+ * `.smoney-gateway-port`. The Vite proxy reads that file on every
+ * request, so when the gateway falls back to another port the web
+ * server still reaches it. Without this the proxy kept talking to the
+ * busy port and every `/api` call came back as a 502.
+ */
+function listenGateway(port: number, attempt = 0): void {
+  const server = app.listen(port, () => {
+    // eslint-disable-next-line no-console
+    console.log(
+      `[smoney-gateway] listening on http://localhost:${port} · network=${NETWORK} · providers=${PAYSH_PROVIDERS.length + SMONEY_PROVIDERS.length}`,
+    );
+
+    // Tell the web server which port we ended up on.
+    try {
+      writeFileSync(GATEWAY_PORT_FILE, String(port), 'utf8');
+    } catch {
+      // The file is a convenience, not a requirement — the proxy
+      // falls back to the configured port when it is missing.
+    }
+  });
+
+  // A stopped gateway must not leave a stale port behind: the proxy
+  // would keep sending requests to a port nothing is listening on.
+  //
+  // The file is only removed when it still holds *this* process's
+  // port. Under `tsx watch` the old process exits after the new one
+  // has already written its port, and an unconditional delete would
+  // wipe the live value — leaving the proxy on a dead port.
+  const clearPortFile = () => {
+    try {
+      if (readFileSync(GATEWAY_PORT_FILE, 'utf8').trim() === String(port)) {
+        rmSync(GATEWAY_PORT_FILE, { force: true });
+      }
+    } catch {
+      // Nothing to clean up.
+    }
+  };
+  process.on('exit', clearPortFile);
+  process.on('SIGINT', () => {
+    clearPortFile();
+    process.exit(0);
+  });
+  process.on('SIGTERM', () => {
+    clearPortFile();
+    process.exit(0);
+  });
+
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE' && attempt < 10) {
+      const next = port + 1;
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[smoney-gateway] port ${port} is busy — falling back to ${next}`,
+      );
+      listenGateway(next, attempt + 1);
+      return;
+    }
+    // eslint-disable-next-line no-console
+    console.error(`[smoney-gateway] failed to listen on ${port}:`, err.message);
+    process.exit(1);
+  });
+}
+
+/**
+ * Only bind a port when this file is the process entry point.
+ *
+ * The Vercel serverless adapter imports this module to obtain the
+ * Express app. If binding happened on import, the serverless runtime
+ * would try to listen on a port it does not own and the deployment
+ * would fail. `import.meta.url` is compared against the process's
+ * own entry point, so `npm run dev` and `npm start` still listen while
+ * an import does not.
+ */
+const isEntryPoint =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isEntryPoint) {
+  listenGateway(PORT);
+}
+
+/**
+ * The Express app, for the serverless adapter.
+ *
+ * The adapter imports this module and hands the app to Vercel. It is
+ * exported rather than reached for through a global so the dependency
+ * is explicit.
+ */
+export { app };

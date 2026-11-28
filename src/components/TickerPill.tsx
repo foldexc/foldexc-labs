@@ -1,0 +1,79 @@
+import { CoinLogo } from './CoinLogo';
+import { formatTokenPrice, type RelatedToken } from '../services/eqnNews';
+
+/**
+ * A ticker pill.
+ *
+ * The pill carries a symbol, a price and a 24h move — the three facts a
+ * trader needs to decide whether to open the chart. It is rendered as a
+ * data cell rather than a chip: square-ish corners, a 1px rule,
+ * tabular figures and a hard emerald / crimson delta.
+ *
+ * **Crypto and stonks are not the same thing.** A crypto asset shows
+ * its real logo and a live price from the market snapshot. A stonk — an
+ * equity or an ETF — never gets a crypto logo, because a tokenised
+ * wrapper of NVIDIA is a different instrument from NVIDIA itself and
+ * borrowing its logo would be a lie. A stonk gets a monogram and a
+ * `STOCK` badge instead, and its price comes from the headline when the
+ * headline states one.
+ */
+export function TickerPill({
+  token,
+  onClick,
+  className = '',
+}: {
+  token: RelatedToken;
+  /** Opens the token detail modal. */
+  onClick: () => void;
+  className?: string;
+}) {
+  const up = token.change24h >= 0;
+  const priced = token.price > 0;
+  const isStonk = token.assetType === 'stonk';
+
+  const title = isStonk
+    ? priced
+      ? `${token.symbol} · ${token.name} · ${formatTokenPrice(token.price)} · ${token.change24h.toFixed(2)}% · price from the headline`
+      : `${token.symbol} · ${token.name} · equity · open details`
+    : priced
+      ? `${token.symbol} · ${token.name} · ${formatTokenPrice(token.price)} · ${token.change24h.toFixed(2)}% 24h · open token details`
+      : `${token.symbol} · ${token.name} · open token details`;
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      title={title}
+      data-up={up}
+      className={`ticker-pill ${className}`}
+    >
+      {isStonk ? (
+        <>
+          <span className="ticker-monogram" aria-hidden="true">
+            {token.symbol.slice(0, 2)}
+          </span>
+          <span className="ticker-badge">Stock</span>
+          <span className="ticker-symbol">{token.symbol}</span>
+        </>
+      ) : (
+        <>
+          <CoinLogo hash={token.icon} symbol={token.symbol} size={16} />
+          <span className="ticker-symbol">{token.symbol}</span>
+        </>
+      )}
+
+      {priced && (
+        <>
+          <span className="ticker-price">{formatTokenPrice(token.price)}</span>
+          <span className="ticker-delta">
+            {up ? '▲' : '▼'}
+            {Math.abs(token.change24h).toFixed(2)}%
+          </span>
+        </>
+      )}
+    </button>
+  );
+}
