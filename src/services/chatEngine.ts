@@ -27,7 +27,7 @@ import { settleCall, type Receipt } from './workspaceApi';
 import { detectMarketAnalysis } from './marketAnalysis';
 import { fetchMarketAnalysis } from './workspaceApi';
 import { computeFee, type FeeBreakdown } from './fees';
-import { askClaude, SMONEY_SYSTEM_PROMPT, type ChatAttachment, type ClaudeSource, type RelatedNewsItem } from './claudeApi';
+import { askClaude, FOLDEXC_SYSTEM_PROMPT, type ChatAttachment, type ClaudeSource, type RelatedNewsItem } from './claudeApi';
 import { ALL_ASSETS } from '../data/terminalAssets';
 
 /** Phases a chat turn moves through, in order. */
@@ -62,7 +62,7 @@ export interface ChatTurnResult {
   /**
    * The fee breakdown for this call.
    *
-   * `baseUsdc` is the provider's own price, `feeUsdc` is Smoney's
+   * `baseUsdc` is the provider's own price, `feeUsdc` is FOLDEXC's
    * margin, and `totalUsdc` is what the wallet was actually debited.
    */
   fee: FeeBreakdown;
@@ -98,7 +98,7 @@ export interface ChatTurnResult {
     model: string;
     source: ClaudeSource;
   };
-  /** Top matching live headlines from Smoney Wire. */
+  /** Top matching live headlines from FOLDEXC Wire. */
   relatedNews?: RelatedNewsItem[];
   /** Terminal transcript lines, for the expandable detail view. */
   transcript: PaymentEvent[];
@@ -147,7 +147,7 @@ export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResu
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
   // ── 1.5 General conversational turn (no market/news/x402 call) ─
-  if (route.provider.slug === 'smoney/ai-assistant') {
+  if (route.provider.slug === 'foldexc/ai-assistant') {
     emit('streaming', 'Generating answer', route.provider.title);
     const composed = await askClaudeWithGrounding(
       route,
@@ -182,7 +182,7 @@ export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResu
       data: {},
       answer:
         composed?.text ??
-        "Hello! I'm **Smoney AI Assistant**. Ask me about crypto or tokenized stock prices, Hyperliquid perps, Jupiter token audits, breaking market news, or anything else on Smoney.",
+        "Hello! I'm **FOLDEXC AI Assistant**. Ask me about crypto or tokenized stock prices, Hyperliquid perps, Jupiter token audits, breaking market news, or anything else on FOLDEXC.",
       live: true,
       challengeLive: false,
       reference: true,
@@ -227,7 +227,7 @@ export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResu
   /**
    * The provider's own price for the call.
    *
-   * The 402 challenge carries the base price. Smoney adds its margin on
+   * The 402 challenge carries the base price. FOLDEXC adds its margin on
    * top, so the wallet is debited `base + fee` while the provider only
    * receives the base.
    */
@@ -347,7 +347,7 @@ function groundingFromPayload(payload: QuotePayload): string {
 /**
  * The tickers a question mentions.
  *
- * Only the assets Smoney actually trades are recognised, so a stray
+ * Only the assets FOLDEXC actually trades are recognised, so a stray
  * English word never turns into a market lookup.
  */
 const STOPWORD_TICKERS = new Set([
@@ -420,7 +420,7 @@ async function askClaudeWithGrounding(
       prompt: grounding
         ? `${prompt}\n\nThe metered payload you just bought:\n${grounding}`
         : prompt,
-      system: SMONEY_SYSTEM_PROMPT,
+      system: FOLDEXC_SYSTEM_PROMPT,
       messages: options.messages,
       address: options.address,
       signal: options.signal,
@@ -431,14 +431,14 @@ async function askClaudeWithGrounding(
       // The reader's own words decide which live blocks the gateway
       // fetches, and the symbols focus the market block.
       contextPrompt: prompt,
-      symbols: route.provider.slug === 'smoney/ai-assistant' ? [] : symbolsInPrompt(prompt),
+      symbols: route.provider.slug === 'foldexc/ai-assistant' ? [] : symbolsInPrompt(prompt),
     });
 
     if (!answer.answer?.trim()) return null;
 
     // No provenance footer.
     //
-    // The answer speaks as Smoney AI. A blockquote naming the model, the
+    // The answer speaks as FOLDEXC AI. A blockquote naming the model, the
     // vendor or the proxy host would leak the operator's plumbing into
     // the reader's transcript, so the answer carries nothing but the
     // answer — the receipt pill above it is the receipt.

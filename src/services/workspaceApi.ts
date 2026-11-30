@@ -1,14 +1,14 @@
 /**
  * Workspace API client.
  *
- * Talks to the Smoney gateway (Express, port 8787) through the Vite
+ * Talks to the FOLDEXC gateway (Express, port 8787) through the Vite
  * dev proxy. In dev the request goes to `/api/*` which Vite forwards to
  * the backend, so the browser never hits a CORS wall.
  */
 
 import { CONFIG } from './config';
 
-/** Base URL for the Smoney gateway. */
+/** Base URL for the FOLDEXC gateway. */
 export const GATEWAY_BASE = import.meta.env.DEV ? '/api' : (import.meta.env.VITE_GATEWAY_URL ?? '/api');
 
 /** A settled payment receipt issued by the gateway. */
@@ -19,9 +19,9 @@ export interface Receipt {
   providerTitle: string;
   endpoint: string;
   amountUsdc: number;
-  /** The provider's own published price, before Smoney's margin. */
+  /** The provider's own published price, before FOLDEXC's margin. */
   baseUsdc?: number;
-  /** Smoney's margin on top of the base price. */
+  /** FOLDEXC's margin on top of the base price. */
   feeUsdc?: number;
   protocol: 'x402' | 'mpp';
   scheme: string;
@@ -106,9 +106,9 @@ export async function settleCall(params: {
   address: string;
   provider: string;
   amountUsdc: number;
-  /** The provider's own published price, before Smoney's margin. */
+  /** The provider's own published price, before FOLDEXC's margin. */
   baseUsdc?: number;
-  /** Smoney's margin on top of the base price. */
+  /** FOLDEXC's margin on top of the base price. */
   feeUsdc?: number;
   elapsedMs: number;
   prompt: string;

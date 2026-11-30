@@ -1,5 +1,5 @@
 /**
- * The Smoney gateway, as a Vercel Serverless Function.
+ * The FOLDEXC gateway, as a Vercel Serverless Function.
  *
  * The Express app in `server/index.ts` is the single source of truth for
  * every backend route. Rather than rewriting it as forty-odd separate
@@ -26,7 +26,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
  * framework into this module's public surface, and the adapter only
  * needs the `listen`-free app object.
  */
-export type SmoneyApp = {
+export type FoldexcApp = {
   (req: IncomingMessage, res: ServerResponse): void;
 } & Record<string, unknown>;
 
@@ -63,7 +63,7 @@ const EDGE_CACHE_PATHS = new Set([
   '/api/terminal/assets',
 ]);
 
-export function createHandler(app: SmoneyApp) {
+export function createHandler(app: FoldexcApp) {
   return async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
     // Normalise the path to exactly one leading `/api`.
     //

@@ -1,7 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { WorkspaceStage } from './components/WorkspaceStage';
-import { SmoneyWalletProvider } from './context/WalletProvider';
+import { FoldexcWalletProvider } from './context/WalletProvider';
 import { WorkspaceProvider } from './context/WorkspaceProvider';
 import { BalanceProvider } from './context/BalanceProvider';
 import { ChatSessionProvider } from './context/ChatSessionProvider';
@@ -13,7 +13,7 @@ import NotFound from './pages/NotFound';
 export default function App() {
   return (
     <ThemeProvider>
-      <SmoneyWalletProvider>
+      <FoldexcWalletProvider>
         <BalanceProvider>
           <BrowserRouter>
             <WorkspaceProvider>
@@ -43,7 +43,7 @@ export default function App() {
             </WorkspaceProvider>
           </BrowserRouter>
         </BalanceProvider>
-      </SmoneyWalletProvider>
+      </FoldexcWalletProvider>
     </ThemeProvider>
   );
 }

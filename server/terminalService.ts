@@ -186,7 +186,7 @@ async function fetchJson(url: string, timeoutMs = 6_000): Promise<unknown> {
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
       accept: 'application/json',
-      'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+      'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
     },
   });
   if (!res.ok) throw new Error(`upstream responded ${res.status}`);
@@ -333,7 +333,7 @@ async function fetchJupiterToken(mint: string): Promise<JupiterToken | null> {
         signal: AbortSignal.timeout(6_000),
         headers: {
           accept: 'application/json',
-          'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+          'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
         },
       });
       if (res.status === 429) {

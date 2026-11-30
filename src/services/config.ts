@@ -7,7 +7,7 @@
 
 export type Network = 'mainnet-beta' | 'devnet' | 'testnet';
 
-export interface SmoneyConfig {
+export interface FoldexcConfig {
   network: Network;
   rpcUrl: string;
   /** pay.sh x402 gateway base URL */
@@ -25,7 +25,7 @@ export interface SmoneyConfig {
 const DEVNET_USDC = '4zMMC9srt3RiLCW6G2ZqA9E9hr3j5sKHwvuqUJkGArN';
 const MAINNET_USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 
-export const CONFIG: SmoneyConfig = {
+export const CONFIG: FoldexcConfig = {
   network: (import.meta.env.VITE_SOLANA_NETWORK as Network) || 'devnet',
   rpcUrl:
     (import.meta.env.VITE_RPC_URL as string) ||
@@ -34,7 +34,7 @@ export const CONFIG: SmoneyConfig = {
       : 'https://api.devnet.solana.com'),
   payshBaseUrl: (import.meta.env.VITE_PAYSH_BASE_URL as string) || 'https://api.pay.sh',
   payshReceiver: (import.meta.env.VITE_PAYSH_RECEIVER as string) || '2wHkF9kjHUbXvZQ9SDRrupQQhweGB1zvYy4YzeDFWVfZ',
-  appOrigin: (import.meta.env.VITE_APP_ORIGIN as string) || 'https://smoney.app',
+  appOrigin: (import.meta.env.VITE_APP_ORIGIN as string) || 'https://foldexc.app',
   usdcMint: import.meta.env.VITE_SOLANA_NETWORK === 'mainnet-beta' ? MAINNET_USDC : DEVNET_USDC,
   solNativeMint: 'So11111111111111111111111111111111111111112',
   jupiterBaseUrl: 'https://lite-api.jup.ag',

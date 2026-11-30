@@ -9,7 +9,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useMarketData } from '../context/MarketDataProvider';
-import { useSmoneyWallet } from '../context/WalletProvider';
+import { useFoldexcWallet } from '../context/WalletProvider';
 import { useBalance } from '../context/BalanceProvider';
 import { useWorkspace } from '../context/WorkspaceProvider';
 import {
@@ -274,7 +274,7 @@ function LivePulse() {
  */
 function QuickSwap() {
   const { bySymbol } = useMarketData();
-  const { address, connectDemo } = useSmoneyWallet();
+  const { address, connectDemo } = useFoldexcWallet();
   const { balance, setBalance } = useBalance();
   const { sendToTrade } = useWorkspace();
 
@@ -525,7 +525,7 @@ function QuickSwap() {
  * is the fast local read, the chat answer is the full audit.
  */
 function WalletCheck() {
-  const { address, connectDemo } = useSmoneyWallet();
+  const { address, connectDemo } = useFoldexcWallet();
   const { balance } = useBalance();
   const { sendToChat } = useWorkspace();
   const [input, setInput] = useState('');

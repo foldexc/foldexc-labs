@@ -9,7 +9,7 @@ import type { NewsContext } from '../services/eqnNews';
  * headline, with the handle it came from and the full text — and
  * *without* any link out to the original platform.
  *
- * There is deliberately no outbound link here. Smoney is a
+ * There is deliberately no outbound link here. FOLDEXC is a
  * self-contained desk: the card is part of the story, and clicking
  * anywhere on it opens the in-app article reader for the story it
  * belongs to. An `X ↗` affordance would take the reader off the

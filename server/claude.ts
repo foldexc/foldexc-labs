@@ -1,7 +1,7 @@
 /**
- * Claude — the language model behind Smoney's answers.
+ * Claude — the language model behind FOLDEXC's answers.
  *
- * Smoney does not talk to one vendor. It talks to whichever provider
+ * FOLDEXC does not talk to one vendor. It talks to whichever provider
  * the operator has configured, in a fixed priority order:
  *
  *   1. **Anthropic direct.** `ANTHROPIC_API_KEY` calls
@@ -16,7 +16,7 @@
  *      on. This is the path for a third-party Claude API.
  *   3. **pay.sh / BlockRun.** The metered path. BlockRun fronts 13
  *      Claude models and settles each call in Solana USDC, so the
- *      reader pays for it — which is the product model Smoney is
+ *      reader pays for it — which is the product model FOLDEXC is
  *      built on.
  *
  * The first path that answers wins. When none of them can, the
@@ -299,8 +299,8 @@ async function callAnthropic(options: ClaudeOptions): Promise<ClaudeResult | nul
         source: 'anthropic',
         model: json.model ?? model,
         // The vendor and the relay host are the operator's business.
-        // The browser only ever learns that "Smoney AI" answered.
-        provider: 'Smoney AI',
+        // The browser only ever learns that "FOLDEXC AI" answered.
+        provider: 'FOLDEXC AI',
         live: true,
         chargedUsdc: 0,
         raw: json,
@@ -398,7 +398,7 @@ async function callOpenAiCompatible(options: ClaudeOptions): Promise<ClaudeResul
       text,
       source: 'openai',
       model: json.model ?? options.model ?? openaiModel(),
-      provider: 'Smoney AI',
+      provider: 'FOLDEXC AI',
       live: true,
       chargedUsdc: 0,
       raw: json,
@@ -490,7 +490,7 @@ async function callPaid(options: ClaudeOptions): Promise<ClaudeResult | null> {
       text,
       source: 'x402',
       model: json.model ?? BLOCKRUN_MODEL,
-      provider: 'Smoney AI',
+      provider: 'FOLDEXC AI',
       live: true,
       chargedUsdc: BLOCKRUN_PRICE_USDC,
       raw: json,
@@ -552,18 +552,18 @@ export function noteFailure(reason: string): void {
    *
    * The label is deliberately vendor-neutral. The gateway logs which
    * path answered, but the label that reaches the browser only ever
-   * says "Smoney AI" — which vendor or reseller served the model is
+   * says "FOLDEXC AI" — which vendor or reseller served the model is
    * the operator's business, not the reader's.
    */
 export function claudeRouting(): { source: ClaudeSource; label: string } {
   if (hasAnthropicKey()) {
-    return { source: 'anthropic', label: 'Smoney AI' };
+    return { source: 'anthropic', label: 'FOLDEXC AI' };
   }
   if (hasOpenAiKey()) {
-    return { source: 'openai', label: 'Smoney AI' };
+    return { source: 'openai', label: 'FOLDEXC AI' };
   }
   if (hasPaidKey()) {
-    return { source: 'x402', label: 'Smoney AI' };
+    return { source: 'x402', label: 'FOLDEXC AI' };
   }
-  return { source: 'x402', label: 'Smoney AI' };
+  return { source: 'x402', label: 'FOLDEXC AI' };
 }

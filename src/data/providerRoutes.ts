@@ -61,43 +61,43 @@ const DEBUGGER_ROUTE: ProviderRoute = {
  * always exercises a real 402 handshake rather than a stub.
  */
 export const PROVIDER_ROUTES: Record<string, ProviderRoute> = {
-  /* ── Smoney's own desks ──────────────────────────────────────
-     The three Smoney-operated desks are metered through the same
+  /* ── FOLDEXC's own desks ──────────────────────────────────────
+     The three FOLDEXC-operated desks are metered through the same
      reference x402 gateway, so the handshake, the signing and the
      receipt are identical to every other provider. The payload the
-     answer is grounded on comes from Smoney's own live endpoints,
+     answer is grounded on comes from FOLDEXC's own live endpoints,
      which the gateway fetches into the model context. */
-  'smoney/hyperliquid-derivatives': {
-    slug: 'smoney/hyperliquid-derivatives',
+  'foldexc/hyperliquid-derivatives': {
+    slug: 'foldexc/hyperliquid-derivatives',
     origin: 'https://debugger.pay.sh',
     path: '/mpp/quote/BTC',
     method: 'GET',
     reference: true,
     label: 'Hyperliquid Derivatives Intelligence',
   },
-  'smoney/jupiter-spot': {
-    slug: 'smoney/jupiter-spot',
+  'foldexc/jupiter-spot': {
+    slug: 'foldexc/jupiter-spot',
     origin: 'https://debugger.pay.sh',
     path: '/mpp/quote/SOL',
     method: 'GET',
     reference: true,
     label: 'Jupiter Spot & Swap Data',
   },
-  'smoney/smoney-wire': {
-    slug: 'smoney/smoney-wire',
+  'foldexc/foldexc-wire': {
+    slug: 'foldexc/foldexc-wire',
     origin: 'https://debugger.pay.sh',
     path: '/mpp/quote/AAPL',
     method: 'GET',
     reference: true,
-    label: 'Smoney Wire News Search',
+    label: 'FOLDEXC Wire News Search',
   },
-  'smoney/ai-assistant': {
-    slug: 'smoney/ai-assistant',
+  'foldexc/ai-assistant': {
+    slug: 'foldexc/ai-assistant',
     origin: 'https://debugger.pay.sh',
     path: '/mpp/quote/SOL',
     method: 'GET',
     reference: true,
-    label: 'Smoney AI Assistant',
+    label: 'FOLDEXC AI Assistant',
   },
   'birdeye/data': {
     slug: 'birdeye/data',

@@ -2,11 +2,11 @@
  * eqn.news data client.
  *
  * The News and Markets workspaces read live data from eqn.news through
- * the Smoney gateway (port 8787), which proxies the upstream and
+ * the FOLDEXC gateway (port 8787), which proxies the upstream and
  * normalises the wire format. This module only deals with the
  * normalised shapes the gateway returns.
  */
-/** Base URL for the Smoney gateway. */
+/** Base URL for the FOLDEXC gateway. */
 const GATEWAY = import.meta.env.DEV ? '/api' : (import.meta.env.VITE_GATEWAY_URL ?? '/api');
 
 /* ────────────────────────────────────────────────────────────────────

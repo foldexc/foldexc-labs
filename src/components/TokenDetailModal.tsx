@@ -641,7 +641,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                   className="btn-primary !py-2 !text-[12.5px]"
                 >
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  Ask Smoney AI
+                  Ask FOLDEXC AI
                 </button>
                 <button
                   type="button"
@@ -973,7 +973,7 @@ function EquityModal({
 
             {/* ── Bottom split ──────────────────────────────────── */}
             <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              {/* Left · what Smoney can do with this name */}
+              {/* Left · what FOLDEXC can do with this name */}
               <div>
                 <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-quaternary)]">
                   Desk actions

@@ -115,7 +115,7 @@ export function MarketTicker() {
 
   return (
     <div className="relative shrink-0 overflow-hidden border-b border-[var(--surface-line)] bg-[var(--surface-card)]">
-      <div className="smoney-marquee-track items-center gap-4 px-3 py-1" aria-label="Market ticker tape">
+      <div className="foldexc-marquee-track items-center gap-4 px-3 py-1" aria-label="Market ticker tape">
         <div className="flex shrink-0 items-center gap-4">{renderStrip('a')}</div>
         <div className="flex shrink-0 items-center gap-4" aria-hidden="true">
           {renderStrip('b')}

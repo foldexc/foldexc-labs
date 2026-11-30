@@ -23,7 +23,7 @@
  */
 
 import { PAYSH_PROVIDERS, type PayShProvider } from '../src/data/payshCatalog';
-import { SMONEY_PROVIDERS } from '../src/data/smoneyProviders';
+import { FOLDEXC_PROVIDERS } from '../src/data/foldexcProviders';
 import { ALL_ASSETS } from '../src/data/terminalAssets';
 import { decodeCoins, fetchEqnMarket } from './marketService';
 import { hlInfo } from './hyperliquidService';
@@ -194,7 +194,7 @@ async function fetchHeadlines(): Promise<Headline[]> {
             signal: AbortSignal.timeout(6_000),
             headers: {
               accept: 'application/json',
-              'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+              'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
             },
           },
         );
@@ -209,7 +209,7 @@ async function fetchHeadlines(): Promise<Headline[]> {
             no: String(row.id ?? row.no ?? ''),
             title,
             channel: String(row.channel ?? channel),
-            source: String(row.source ?? 'Smoney Wire'),
+            source: String(row.source ?? 'FOLDEXC Wire'),
             time: Number.isFinite(time) && time > 0 ? (time < 1e11 ? time * 1000 : time) : 0,
             coins: (Array.isArray(row.coins) ? row.coins : [])
               .map((c) =>
@@ -256,7 +256,7 @@ function providerBlock(selected?: string): string {
 
   const picked = [
     ...PAYSH_PROVIDERS.filter((p) => wanted.has(p.slug)),
-    ...SMONEY_PROVIDERS.filter((p) => wanted.has(p.slug)),
+    ...FOLDEXC_PROVIDERS.filter((p) => wanted.has(p.slug)),
   ];
 
   if (picked.length === 0) return '';

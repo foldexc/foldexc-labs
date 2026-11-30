@@ -26,7 +26,7 @@ export const PAYSH_DEBUGGER_BASE = '/api/paysh-debugger';
 export const PAYSH_DEBUGGER_ORIGIN = 'https://debugger.pay.sh';
 
 /**
- * Relay path on the Smoney gateway used to call arbitrary provider origins.
+ * Relay path on the FOLDEXC gateway used to call arbitrary provider origins.
  * The gateway fetches the provider server-side and streams the response
  * back, so the browser never makes a cross-origin request.
  */
@@ -298,7 +298,7 @@ interface CallOptions {
   path: string;
   /**
    * Absolute origin to call instead of the debugger. When set, the request
-   * is routed through the Smoney gateway's relay (`/api/x402/relay`) so the
+   * is routed through the FOLDEXC gateway's relay (`/api/x402/relay`) so the
    * browser still avoids CORS walls on arbitrary provider origins.
    */
   origin?: string;
@@ -497,7 +497,7 @@ function buildSimulatedPayload(path: string, accept?: PaymentAccept) {
       realm: accept?.realm ?? 'debugger.pay.sh',
     },
     meta: {
-      source: 'smoney simulator',
+      source: 'foldexc simulator',
       settleMs: 400,
     },
   };
@@ -522,7 +522,7 @@ async function simulateCall(
   const challenge: PaymentChallenge = {
     status: 402,
     wwwAuthenticate:
-      'Payment id="smoney-sim", realm="debugger.pay.sh", method="solana", intent="charge", description="Stock quote"',
+      'Payment id="foldexc-sim", realm="debugger.pay.sh", method="solana", intent="charge", description="Stock quote"',
     paymentRequired: '',
     accepts: [accept],
     description: 'Stock quote',
@@ -580,7 +580,7 @@ export interface ComplianceScreen {
 }
 
 /**
- * Screen a wallet against the risk signals Smoney checks before an
+ * Screen a wallet against the risk signals FOLDEXC checks before an
  * agent moves funds: known-entity attribution, exposure to sanctioned
  * clusters and prior mixer interaction.
  *
@@ -628,7 +628,7 @@ export async function screenAddress(address: string): Promise<ComplianceScreen> 
     riskScore,
     verdict,
     signals,
-    providers: ['Arkham Intelligence', 'Nansen API', 'Smoney Policy Engine'],
+    providers: ['Arkham Intelligence', 'Nansen API', 'FOLDEXC Policy Engine'],
     live: false,
   };
 }
@@ -644,7 +644,7 @@ const KNOWN_ENTITIES: Record<
     risk: 12,
   },
   '2wHkF9kjHUbXvZQ9SDRrupQQhweGB1zvYy4YzeDFWVfZ': {
-    label: 'Smoney treasury',
+    label: 'FOLDEXC treasury',
     kind: 'protocol treasury',
     risk: 8,
   },

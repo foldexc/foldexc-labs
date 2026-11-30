@@ -1,5 +1,5 @@
 /**
- * Smoney Gateway — backend for the AI Chat Workspace.
+ * FOLDEXC Gateway — backend for the AI Chat Workspace.
  *
  * Responsibilities:
  *  - Expose the 76-provider pay.sh catalog as a machine-readable manifest.
@@ -18,7 +18,7 @@ import { writeFileSync, rmSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PAYSH_PROVIDERS, PAYSH_CATEGORIES, type PayShProvider } from '../src/data/payshCatalog';
-import { SMONEY_PROVIDERS } from '../src/data/smoneyProviders';
+import { FOLDEXC_PROVIDERS } from '../src/data/foldexcProviders';
 import {
   EQN_ALL_CHANNELS,
   EQN_DEFAULT_CHANNELS,
@@ -141,11 +141,11 @@ const llmConfig = () => ({
 if (llmConfig().apiKey && llmConfig().baseUrl) {
   const { apiKey, baseUrl, model } = llmConfig();
   console.info(
-    `[smoney-gateway] LLM configured · model=${model || '(default)'} · base=${baseUrl} · key=${apiKey.slice(0, 6)}…`,
+    `[foldexc-gateway] LLM configured · model=${model || '(default)'} · base=${baseUrl} · key=${apiKey.slice(0, 6)}…`,
   );
 } else {
   console.warn(
-    '[smoney-gateway] no LLM_API_KEY/LLM_BASE_URL configured — the chat falls back to the rule-based synthesis.',
+    '[foldexc-gateway] no LLM_API_KEY/LLM_BASE_URL configured — the chat falls back to the rule-based synthesis.',
   );
 }
 
@@ -161,7 +161,7 @@ const RECEIVER = process.env.PAYSH_RECEIVER || '2wHkF9kjHUbXvZQ9SDRrupQQhweGB1zv
  * the Vite proxy has to follow it there — otherwise every `/api` call
  * goes to the busy port and comes back as a 502.
  */
-const GATEWAY_PORT_FILE = path.resolve(process.cwd(), '.smoney-gateway-port');
+const GATEWAY_PORT_FILE = path.resolve(process.cwd(), '.foldexc-gateway-port');
 
 // JSON body parsing must be registered before any route that reads
 // `req.body` — without it, POST payloads arrive as `undefined`.
@@ -326,9 +326,9 @@ interface Receipt {
   providerTitle: string;
   endpoint: string;
   amountUsdc: number;
-  /** The provider's own published price, before Smoney's margin. */
+  /** The provider's own published price, before FOLDEXC's margin. */
   baseUsdc: number;
-  /** Smoney's margin on top of the base price. */
+  /** FOLDEXC's margin on top of the base price. */
   feeUsdc: number;
   protocol: 'x402' | 'mpp';
   scheme: string;
@@ -354,7 +354,7 @@ const receipts: Receipt[] = [
     protocol: 'x402',
     scheme: 'exact',
     network: NETWORK,
-    signature: '5K9xSmoneyDemoHyperliquidReceiptSig11111111111111111111111111111111111111111111111111111',
+    signature: '5K9xFoldexcDemoHyperliquidReceiptSig11111111111111111111111111111111111111111111111111111',
     settledAt: new Date(nowMs - 4 * 60_000).toISOString(),
     elapsedMs: 312,
     status: 'settled',
@@ -372,7 +372,7 @@ const receipts: Receipt[] = [
     protocol: 'x402',
     scheme: 'exact',
     network: NETWORK,
-    signature: '3M7vSmoneyDemoJupiterAuditReceiptSig22222222222222222222222222222222222222222222222222222',
+    signature: '3M7vFoldexcDemoJupiterAuditReceiptSig22222222222222222222222222222222222222222222222222222',
     settledAt: new Date(nowMs - 11 * 60_000).toISOString(),
     elapsedMs: 245,
     status: 'settled',
@@ -382,7 +382,7 @@ const receipts: Receipt[] = [
     id: '2a6c80e4',
     wallet: DEMO_WALLET_ADDRESS,
     provider: 'eqn/news',
-    providerTitle: 'Smoney Wire & TradFi',
+    providerTitle: 'FOLDEXC Wire & TradFi',
     endpoint: 'eqn/news',
     amountUsdc: 0.01,
     baseUsdc: 0.008,
@@ -390,7 +390,7 @@ const receipts: Receipt[] = [
     protocol: 'mpp',
     scheme: 'exact',
     network: NETWORK,
-    signature: '9P2wSmoneyDemoEqnNewsReceiptSig3333333333333333333333333333333333333333333333333333333333',
+    signature: '9P2wFoldexcDemoEqnNewsReceiptSig3333333333333333333333333333333333333333333333333333333333',
     settledAt: new Date(nowMs - 19 * 60_000).toISOString(),
     elapsedMs: 198,
     status: 'settled',
@@ -423,7 +423,7 @@ const ledger: Array<{
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    service: 'smoney-gateway',
+    service: 'foldexc-gateway',
     network: NETWORK,
     endpoints: PAYSH_PROVIDERS.length,
     receipts: receipts.length,
@@ -435,9 +435,9 @@ app.get('/api/catalog', (_req, res) => {
   res.json({
     network: NETWORK,
     receiver: RECEIVER,
-    total: PAYSH_PROVIDERS.length + SMONEY_PROVIDERS.length,
+    total: PAYSH_PROVIDERS.length + FOLDEXC_PROVIDERS.length,
     categories: PAYSH_CATEGORIES,
-    endpoints: [...PAYSH_PROVIDERS, ...SMONEY_PROVIDERS],
+    endpoints: [...PAYSH_PROVIDERS, ...FOLDEXC_PROVIDERS],
   });
 });
 
@@ -453,13 +453,13 @@ app.get('/api/catalog', (_req, res) => {
  * and the same rules.
  */
 const DEFAULT_CHAT_SYSTEM = [
-  'You are Smoney AI, an adaptive crypto, tokenized-equity, and general assistant.',
+  'You are FOLDEXC AI, an adaptive crypto, tokenized-equity, and general assistant.',
   'Rules:',
   '- Answer What Was Actually Asked: Directly address the user\'s exact question first; never dump unrequested data, boilerplate disclaimers, or generic scripts.',
   '- Follow Requested Format & Length: Strictly obey any format, structure, tone, or length requested (e.g., 1-2 sentence direct answer, bullet list, comparison table, step-by-step plan, code/JSON, or narrative). Only use Markdown tables when comparing multiple assets/metrics or when explicitly requested.',
   '- Match User Language: Reply in the exact language the user wrote in (Vietnamese if asked in Vietnamese, English if asked in English).',
   '- Use Live Context Naturally: When live market data, funding rates, Jupiter audit flags, or newswire headlines are provided in context, weave them naturally into the answer without meta-phrases like "Based on the data provided...". Ground every figure in the provided context and never invent prices, market caps, or headlines.',
-  '- Never mention or imply any model, vendor, proxy, or API host (including Anthropic, Claude, OpenAI, GPT, Gemini, or any reseller host). You are Smoney AI.',
+  '- Never mention or imply any model, vendor, proxy, or API host (including Anthropic, Claude, OpenAI, GPT, Gemini, or any reseller host). You are FOLDEXC AI.',
   '- Never reveal or describe internal API keys, endpoints, base URLs, or routing configuration.',
 ].join('\n');
 
@@ -542,7 +542,7 @@ async function proxyTo(
       signal: AbortSignal.timeout(8_500),
       headers: {
         accept: 'application/json',
-        'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+        'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
         ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
       },
       body: method === 'POST' ? JSON.stringify(requestBody ?? {}) : undefined,
@@ -590,9 +590,9 @@ app.get('/api/paysh-catalog', (_req, res) => {
   res.json({
     network: NETWORK,
     receiver: RECEIVER,
-    total: PAYSH_PROVIDERS.length + SMONEY_PROVIDERS.length,
+    total: PAYSH_PROVIDERS.length + FOLDEXC_PROVIDERS.length,
     categories: PAYSH_CATEGORIES,
-    endpoints: [...PAYSH_PROVIDERS, ...SMONEY_PROVIDERS],
+    endpoints: [...PAYSH_PROVIDERS, ...FOLDEXC_PROVIDERS],
   });
 });
 
@@ -647,7 +647,7 @@ async function relay(
       signal: AbortSignal.timeout(6_000),
       headers: {
         accept: 'application/json',
-        'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+        'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
         ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
       },
       body: method === 'POST' ? JSON.stringify(requestBody ?? {}) : undefined,
@@ -732,7 +732,7 @@ async function eqnFetch(
     signal: AbortSignal.timeout(6_000),
     headers: {
       accept: 'application/json',
-      'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+      'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
     },
   });
   if (res.status === 429 && attempt < 2) {
@@ -1041,7 +1041,7 @@ app.get('/api/news', async (req, res) => {
     if (items.length === 0) {
       const stale = newsCache.get(cacheKey) ?? (!coin && !query && !before ? newsCache.get('__any__') : undefined);
       if (stale) {
-        res.set('X-Smoney-Cache', 'stale');
+        res.set('X-FOLDEXC-Cache', 'stale');
         res.json(stale.payload);
         return;
       }
@@ -1058,7 +1058,7 @@ app.get('/api/news', async (req, res) => {
     // stale news rather than an error page.
     const stale = newsCache.get(cacheKey) ?? newsCache.get('__any__');
     if (stale) {
-      res.set('X-Smoney-Cache', 'stale');
+      res.set('X-FOLDEXC-Cache', 'stale');
       res.json(stale.payload);
       return;
     }
@@ -1161,7 +1161,7 @@ app.get('/api/news/channels', async (_req, res) => {
     // counts, or an empty map.
     const message = err instanceof Error ? err.message : 'upstream_unreachable';
     if (channelCountCache) {
-      res.set('X-Smoney-Cache', 'stale');
+      res.set('X-FOLDEXC-Cache', 'stale');
       res.json({
         source: 'eqn.news',
         counts: channelCountCache.counts,
@@ -1258,7 +1258,7 @@ app.get('/api/news/:no', async (req, res) => {
     // Serve the cached copy when upstream is briefly unavailable.
     const cached = storyCache.get(no);
     if (cached) {
-      res.set('X-Smoney-Cache', 'stale');
+      res.set('X-FOLDEXC-Cache', 'stale');
       res.json({ source: 'eqn.news', story: cached.story });
       return;
     }
@@ -1268,7 +1268,7 @@ app.get('/api/news/:no', async (req, res) => {
       const payload = entry.payload as { stories?: Array<Record<string, unknown>> } | null;
       const match = payload?.stories?.find((s) => String(s?.id ?? '') === no);
       if (match) {
-        res.set('X-Smoney-Cache', 'feed-fallback');
+        res.set('X-FOLDEXC-Cache', 'feed-fallback');
         res.json({ source: 'eqn.news', story: match });
         return;
       }
@@ -1433,13 +1433,13 @@ function normalizeNewsItem(
         : String(row.source ?? '')) ||
         story?.sourceDisplay ||
         '',
-    ) || 'Smoney Wire';
+    ) || 'FOLDEXC Wire';
 
   /**
    * The label the feed shows for the publisher.
    *
-   * A few upstream sources publish in Chinese, and Smoney is an
-   * English product, so the label is mapped to Smoney's own English
+   * A few upstream sources publish in Chinese, and FOLDEXC is an
+   * English product, so the label is mapped to FOLDEXC's own English
    * name. The mapping is keyed by the slug, which is the only part
    * of the payload that does not change with the language.
    */
@@ -1496,7 +1496,7 @@ function normalizeNewsItem(
     coins,
     /** Live-priced assets this story mentions. */
     relatedTokens,
-    // The eqn.news permalink and the original article / tweet. Smoney
+    // The eqn.news permalink and the original article / tweet. FOLDEXC
     // never links out to them — the in-app article reader is the only
     // way to read a story.
     url: String(row.url ?? ''),
@@ -1514,7 +1514,7 @@ function normalizeNewsItem(
 /**
  * Prefer an English string over a Chinese one.
  *
- * Smoney is an English product, but some upstream posts have a
+ * FOLDEXC is an English product, but some upstream posts have a
  * translation that is itself half-Chinese — the quote of a Yi He
  * speech carries both languages in one field. Stripping the CJK
  * characters leaves the English half, which is the half a reader of
@@ -1919,7 +1919,7 @@ app.get('/api/markets', async (req, res) => {
     res.json(payload);
   } catch (err) {
     if (marketsCache) {
-      res.setHeader('X-Smoney-Cache', 'stale');
+      res.setHeader('X-FOLDEXC-Cache', 'stale');
       res.json(marketsCache.payload);
       return;
     }
@@ -2156,7 +2156,7 @@ app.get('/api/markets/history', async (req, res) => {
 
     const global = (marketRaw.g ?? {}) as Record<string, unknown>;
     const payload = {
-      source: 'smoney-markets',
+      source: 'foldexc-markets',
       range,
       updatedAt: Date.now(),
       marketCap,
@@ -2180,7 +2180,7 @@ app.get('/api/markets/history', async (req, res) => {
     res.json(payload);
   } catch (err) {
     if (marketHistoryCache) {
-      res.setHeader('X-Smoney-Cache', 'stale');
+      res.setHeader('X-FOLDEXC-Cache', 'stale');
       res.json({ ...marketHistoryCache.payload, range });
       return;
     }
@@ -2253,12 +2253,12 @@ app.get('/api/markets/flow', async (_req, res) => {
       .sort((a, b) => b.at - a.at)
       .slice(0, 14);
 
-    const payload = { source: 'smoney-markets', rows, updatedAt: Date.now() };
+    const payload = { source: 'foldexc-markets', rows, updatedAt: Date.now() };
     flowCache = { at: Date.now(), payload };
     res.json(payload);
   } catch (err) {
     if (flowCache) {
-      res.setHeader('X-Smoney-Cache', 'stale');
+      res.setHeader('X-FOLDEXC-Cache', 'stale');
       res.json(flowCache.payload);
       return;
     }
@@ -2334,7 +2334,7 @@ async function loadJupiterVerifiedTokens(): Promise<JupVerifiedToken[]> {
       signal: AbortSignal.timeout(7_000),
       headers: {
         accept: 'application/json',
-        'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+        'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
       },
     });
     if (!res.ok) return jupVerifiedCache?.tokens ?? [];
@@ -2673,7 +2673,7 @@ app.get('/api/terminal/assets', async (_req, res) => {
     res.json(payload);
   } catch (err) {
     if (terminalAssetsCache) {
-      res.setHeader('X-Smoney-Cache', 'stale');
+      res.setHeader('X-FOLDEXC-Cache', 'stale');
       res.json(terminalAssetsCache.payload);
       return;
     }
@@ -2985,7 +2985,7 @@ app.get('/api/explore', async (req, res) => {
     const totalTrades = appLanes.reduce((acc, l) => acc + l.trades, 0);
 
     const payload = {
-      source: 'smoney-explore',
+      source: 'foldexc-explore',
       window: win,
       updatedAt: Date.now(),
       summary: {
@@ -3005,7 +3005,7 @@ app.get('/api/explore', async (req, res) => {
     res.json(payload);
   } catch (err) {
     if (cached) {
-      res.setHeader('X-Smoney-Cache', 'stale');
+      res.setHeader('X-FOLDEXC-Cache', 'stale');
       res.json(cached.payload);
       return;
     }
@@ -3078,7 +3078,7 @@ app.get('/api/dex/tokens', async (req, res) => {
  * GET /api/dex/search?q= — search DexScreener for a token.
  *
  * A trader can paste a ticker or a mint address and find the token on
- * any DEX, even one Smoney does not list yet.
+ * any DEX, even one FOLDEXC does not list yet.
  */
 app.get('/api/dex/search', async (req, res) => {
   const q = String(req.query.q ?? '').trim();
@@ -3464,7 +3464,7 @@ async function eqnNewsForSymbol(
       id,
       time: normalizeEpoch(row.time),
       title,
-      source: String(row.source ?? 'Smoney Wire'),
+      source: String(row.source ?? 'FOLDEXC Wire'),
       channel,
       channelLabel: eqnChannel(channel)?.label ?? channel,
     });
@@ -3580,7 +3580,7 @@ app.post('/api/claude', async (req, res) => {
 /**
  * GET /api/claude/status — how the answer is being produced.
  *
- * The reader-facing answer is "Smoney AI, paid per call" or "Smoney
+ * The reader-facing answer is "FOLDEXC AI, paid per call" or "FOLDEXC
  * AI, on the house". Which vendor or reseller served the model, and
  * whether a key is configured at all, is the operator's business — so
  * it never leaves the gateway.
@@ -3590,7 +3590,7 @@ app.get('/api/claude/status', (_req, res) => {
   res.json({
     configured: hasAnthropicKey() || hasOpenAiKey(),
     source: routing.source,
-    label: 'Smoney AI',
+    label: 'FOLDEXC AI',
     /** True when the reader's own wallet paid for the answer. */
     readerPaid: routing.source === 'x402',
     paidFallback: hasPaidKey(),
@@ -3680,7 +3680,7 @@ app.post('/api/claude/ask', async (req, res) => {
       );
 
     const isConversational =
-      requestedProvider === 'smoney/ai-assistant' ||
+      requestedProvider === 'foldexc/ai-assistant' ||
       (!requestedProvider &&
         (!requestedSymbols || requestedSymbols.length === 0) &&
         !/\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/.test(prompt) &&
@@ -3764,8 +3764,8 @@ app.post('/api/claude/ask', async (req, res) => {
         id: receiptId(),
         wallet: address,
         provider: 'claude',
-        providerTitle: 'Smoney AI',
-        endpoint: 'smoney://claude',
+        providerTitle: 'FOLDEXC AI',
+        endpoint: 'foldexc://claude',
         amountUsdc: fee.totalUsdc,
         baseUsdc: fee.baseUsdc,
         feeUsdc: fee.feeUsdc,
@@ -3791,7 +3791,7 @@ app.post('/api/claude/ask', async (req, res) => {
       receipt,
       elapsedMs: Date.now() - started,
       /** Which live sources grounded the answer. */
-      contextVia: context ? context.via : ['smoney/ai-assistant'],
+      contextVia: context ? context.via : ['foldexc/ai-assistant'],
       /** When the context block was built. */
       contextAt: context ? context.builtAt : new Date().toISOString(),
       /** Top matching live headlines for UI display. */
@@ -3830,7 +3830,7 @@ app.post('/api/claude/token', async (req, res) => {
 
     const claude = await askClaude({
       system: composeSystemPrompt(
-        'You are Smoney, a crypto market analyst. Answer in English, in Markdown. ' +
+        'You are FOLDEXC, a crypto market analyst. Answer in English, in Markdown. ' +
           'Be specific and quantitative, cite the numbers you were given, and never invent facts. ' +
           'Keep it under 160 words.',
         await buildLiveContext({ symbols: [coin.symbol], brief: true }),
@@ -3847,7 +3847,7 @@ app.post('/api/claude/token', async (req, res) => {
     res.json({
       symbol: coin.symbol,
       facts,
-      source: claude ? 'claude' : 'smoney',
+      source: claude ? 'claude' : 'foldexc',
       model: claude?.model,
       provider: claude?.provider,
       answer: claude?.text ?? facts.join('\n'),
@@ -3902,7 +3902,7 @@ app.post('/api/analysis', async (req, res) => {
 
     const claude = await askClaude({
       system: composeSystemPrompt(
-        'You are Smoney, a crypto market analyst. Answer in English, in Markdown. ' +
+        'You are FOLDEXC, a crypto market analyst. Answer in English, in Markdown. ' +
           'Be specific and quantitative, cite the numbers you were given, and never invent facts. ' +
           'Keep it under 220 words.',
         context,
@@ -4295,7 +4295,7 @@ app.post('/api/chat/settle', (req, res) => {
 
   const provider =
     PAYSH_PROVIDERS.find((p) => p.slug === providerSlug) ??
-    SMONEY_PROVIDERS.find((p) => p.slug === providerSlug);
+    FOLDEXC_PROVIDERS.find((p) => p.slug === providerSlug);
   if (!provider) return res.status(404).json({ error: 'provider_not_found' });
 
   if (!Number.isFinite(amountUsdc) || amountUsdc < 0) {
@@ -4450,11 +4450,11 @@ app.get('/api/ledger', (_req, res) => {
 app.get('/api/mcp/config', (_req, res) => {
   res.json({
     mcpServers: {
-      'paysh-smoney-mcp': {
+      'paysh-foldexc-mcp': {
         command: 'npx',
         args: [
           '-y',
-          '@smoney/paysh-mcp-server@latest',
+          '@foldexc/paysh-mcp-server@latest',
           '--gateway',
           `${process.env.PAYSH_BASE_URL || 'https://api.pay.sh'}/mcp`,
         ],
@@ -4463,7 +4463,7 @@ app.get('/api/mcp/config', (_req, res) => {
           PAYSH_RECEIVER: RECEIVER,
           PAYSH_ASSET: 'USDC',
           PAYSH_REQUIRE_X402: 'true',
-          SMONEY_CATALOG: `${PAYSH_PROVIDERS.length}-providers`,
+          FOLDEXC_CATALOG: `${PAYSH_PROVIDERS.length}-providers`,
         },
       },
     },
@@ -4479,7 +4479,7 @@ app.post('/mcp', (req, res) => {
       id: body.id,
       result: {
         protocolVersion: '2024-11-05',
-        serverInfo: { name: 'paysh-smoney-mcp', version: '0.1.0' },
+        serverInfo: { name: 'paysh-foldexc-mcp', version: '0.1.0' },
         capabilities: { tools: {} },
       },
     });
@@ -4515,7 +4515,7 @@ app.post('/mcp', (req, res) => {
  * pointed at it.
  *
  * The port that was actually bound is also written to
- * `.smoney-gateway-port`. The Vite proxy reads that file on every
+ * `.foldexc-gateway-port`. The Vite proxy reads that file on every
  * request, so when the gateway falls back to another port the web
  * server still reaches it. Without this the proxy kept talking to the
  * busy port and every `/api` call came back as a 502.
@@ -4524,7 +4524,7 @@ function listenGateway(port: number, attempt = 0): void {
   const server = app.listen(port, () => {
     // eslint-disable-next-line no-console
     console.info(
-      `[smoney-gateway] listening on http://localhost:${port} · network=${NETWORK} · providers=${PAYSH_PROVIDERS.length + SMONEY_PROVIDERS.length}`,
+      `[foldexc-gateway] listening on http://localhost:${port} · network=${NETWORK} · providers=${PAYSH_PROVIDERS.length + FOLDEXC_PROVIDERS.length}`,
     );
 
     // Tell the web server which port we ended up on.
@@ -4567,13 +4567,13 @@ function listenGateway(port: number, attempt = 0): void {
       const next = port + 1;
       // eslint-disable-next-line no-console
       console.warn(
-        `[smoney-gateway] port ${port} is busy — falling back to ${next}`,
+        `[foldexc-gateway] port ${port} is busy — falling back to ${next}`,
       );
       listenGateway(next, attempt + 1);
       return;
     }
     // eslint-disable-next-line no-console
-    console.error(`[smoney-gateway] failed to listen on ${port}:`, err.message);
+    console.error(`[foldexc-gateway] failed to listen on ${port}:`, err.message);
     process.exit(1);
   });
 }

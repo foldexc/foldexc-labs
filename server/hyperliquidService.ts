@@ -48,7 +48,7 @@ export async function hlInfo(body: Record<string, unknown>): Promise<unknown | n
         headers: {
           'content-type': 'application/json',
           accept: 'application/json',
-          'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+          'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
         },
         body: JSON.stringify(body),
       });

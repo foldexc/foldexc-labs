@@ -24,7 +24,7 @@ import {
 } from '../services/tradingTerminal';
 import { analyzeToken, SWAP_BLOCK_THRESHOLD } from '../services/riskGuard';
 import { useWorkspace } from '../context/WorkspaceProvider';
-import { useSmoneyWallet } from '../context/WalletProvider';
+import { useFoldexcWallet } from '../context/WalletProvider';
 import { fetchTradeHistory } from '../services/workspaceApi';
 import { AssetList } from '../components/terminal/AssetList';
 import { ChartPanel, type TerminalNewsEvent } from '../components/terminal/ChartPanel';
@@ -82,7 +82,7 @@ const PERP_REFRESH_MS = 6_000;
 
 export default function TradeWorkspace() {
   const { handoffSymbol, clearSymbolHandoff, sendToChat } = useWorkspace();
-  const { address } = useSmoneyWallet();
+  const { address } = useFoldexcWallet();
 
   /* ── Pair ────────────────────────────────────────────────────── */
   const [symbol, setSymbol] = useState('SOL');
@@ -502,12 +502,12 @@ export default function TradeWorkspace() {
       {
         time: now - 1000 * 60 * 60 * 6,
         title: `${root} market update — volume and flow summary`,
-        source: 'Smoney Desk',
+        source: 'FOLDEXC Desk',
       },
       {
         time: now - 1000 * 60 * 60 * 21,
         title: `${root} liquidity deepens on Solana venues`,
-        source: 'Smoney Desk',
+        source: 'FOLDEXC Desk',
       },
     ];
   }, [asset.symbol]);

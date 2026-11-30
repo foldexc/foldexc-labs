@@ -164,7 +164,7 @@ export function RouteBadge({
               </div>
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="text-[11px] text-[var(--text-tertiary)]">
-                  Smoney fee
+                  FOLDEXC fee
                   <span className="ml-1 font-mono text-[9.5px] text-[var(--text-quaternary)]">
                     +{feePct > 0 ? feePct.toFixed(0) : (PLATFORM_FEE_RATE * 100).toFixed(0)}%
                   </span>

@@ -2,7 +2,7 @@
  * Teaches the client about the equities it sees in the feed.
  *
  * eqn's US-equity move feed names hundreds of listed companies in the
- * "MU (Micron Technology, Inc.)" form. Smoney ships a table of the
+ * "MU (Micron Technology, Inc.)" form. FOLDEXC ships a table of the
  * companies it is built around, but the feed names far more — and a
  * pill for one of them must still open the TradFi modal rather than
  * the crypto one.

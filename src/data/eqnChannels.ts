@@ -43,8 +43,8 @@ export interface EqnChannel {
 }
 
 export const EQN_CHANNELS: EqnChannel[] = [
-  { key: 'main', label: 'Smoney Wire', description: 'Main headlines from the Smoney news desk', group: 'main', kind: 'news', logo: 'ch/main.webp' },
-  { key: 'tradfi', label: 'Smoney TradFi', description: 'Stocks and macroeconomics', group: 'main', kind: 'macro', logo: 'ch/tradfi.webp' },
+  { key: 'main', label: 'FOLDEXC Wire', description: 'Main headlines from the FOLDEXC news desk', group: 'main', kind: 'news', logo: 'ch/main.webp' },
+  { key: 'tradfi', label: 'FOLDEXC TradFi', description: 'Stocks and macroeconomics', group: 'main', kind: 'macro', logo: 'ch/tradfi.webp' },
   { key: 'binance', label: 'Binance', description: 'Binance exchange announcements', group: 'list', kind: 'listing', logo: 'src/binance.webp' },
   { key: 'tier2', label: 'Tier-2', description: 'Tier-2 exchanges — new listings', group: 'list', kind: 'listing', logo: 'src/okx.webp' },
   { key: 'tier3', label: 'Tier-3', description: 'Tier-3 exchanges', group: 'list', kind: 'listing', logo: 'src/gate.webp' },
@@ -93,7 +93,7 @@ export const EQN_DEFAULT_CHANNELS: string[] = [
  *   mkt   — market-move monitors (price, big moves, open interest)
  *   feed  — social posts and earn alerts
  *
- * The labels are Smoney's English names for eqn's Chinese ones, and
+ * The labels are FOLDEXC's English names for eqn's Chinese ones, and
  * the `logo` is eqn's own mark for the channel so the rail is
  * visually identical to the reference page.
  */
@@ -117,8 +117,8 @@ export const EQN_CHANNEL_RAIL: EqnChannelRailGroup[] = [
   {
     title: 'Main channel',
     entries: [
-      { key: 'main', label: 'Smoney Wire', logo: 'ch/main.webp' },
-      { key: 'tradfi', label: 'Smoney TradFi', logo: 'ch/tradfi.webp' },
+      { key: 'main', label: 'FOLDEXC Wire', logo: 'ch/main.webp' },
+      { key: 'tradfi', label: 'FOLDEXC TradFi', logo: 'ch/tradfi.webp' },
     ],
   },
   {
@@ -206,7 +206,7 @@ export function eqnSourceLogo(source: string | undefined): string | undefined {
 }
 
 /**
- * Smoney's own English name for an upstream source.
+ * FOLDEXC's own English name for an upstream source.
  *
  * A few upstream sources publish in Chinese — the price-move
  * monitors are the worst offenders — and a Chinese label in an
@@ -222,7 +222,7 @@ const SOURCE_LABELS: Record<string, string> = {
   phoenix_important: 'PhoenixNews',
   tree_news: 'Tree News',
   aggrnews: 'AggrNews',
-  tradfin: 'Smoney TradFi',
+  tradfin: 'FOLDEXC TradFi',
   upbit_listing: 'Upbit listing',
   upbit_monitor: 'Upbit',
   bithumb_listing: 'Bithumb listing',

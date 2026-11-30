@@ -15,7 +15,7 @@ import { formatTokenPrice, type MarketCoin } from '../services/eqnNews';
  */
 
 /** Where the selection is kept. */
-const STORAGE_KEY = 'smoney.watchlist';
+const STORAGE_KEY = 'foldexc.watchlist';
 
 /** The assets the list starts with. */
 const DEFAULTS = ['BTC', 'ETH', 'SOL'];

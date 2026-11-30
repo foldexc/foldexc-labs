@@ -21,7 +21,7 @@ import { eqnChannel, eqnSourceLogo } from '../data/eqnChannels';
 /**
  * The in-app article reader.
  *
- * Smoney is a self-contained intelligence desk: a story is read here,
+ * FOLDEXC is a self-contained intelligence desk: a story is read here,
  * never on the site it came from. The reader is therefore a drawer
  * rather than a link — there is no "read the rest on the original site"
  * affordance anywhere, by design.

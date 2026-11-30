@@ -17,7 +17,7 @@ import type { Kline } from '../services/tokenDetail';
 
 /**
  * TradingView-grade Interactive Candlestick + Volume Histogram Chart
- * powered by `lightweight-charts` v5, styled for Smoney's Retro OS
+ * powered by `lightweight-charts` v5, styled for FOLDEXC's Retro OS
  * Paper & Ink theme in both Light and Dark modes.
  */
 

@@ -1,5 +1,5 @@
 /**
- * The Smoney backend, as a Vercel Serverless Function.
+ * The FOLDEXC backend, as a Vercel Serverless Function.
  *
  * Vercel discovers every file under `api/` and turns it into a
  * function. This catch-all handles every `/api/*` route the product

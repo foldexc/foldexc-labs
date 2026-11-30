@@ -1,7 +1,7 @@
 /**
  * The TradFi equity universe.
  *
- * Smoney covers two asset classes and they must never be confused:
+ * FOLDEXC covers two asset classes and they must never be confused:
  *
  *   - **Crypto tokens** are priced from the live crypto market snapshot.
  *     They have a real price, a real 24h move and a real logo.
@@ -64,7 +64,7 @@ export interface EquitySpec {
   private?: boolean;
 }
 
-/** The equities Smoney recognises. */
+/** The equities FOLDEXC recognises. */
 export const EQUITIES: Record<string, EquitySpec> = {
   // ── Technology ──────────────────────────────────────────────────────
   NVDA: { name: 'NVIDIA', words: ['nvidia'], context: [], instrument: 'equity', exchange: 'NASDAQ' },
@@ -380,7 +380,7 @@ export const AMBIGUOUS_TICKERS = new Set([
  * Equities discovered at runtime.
  *
  * eqn's US-equity move feed names hundreds of listed companies in the
- * "TICKER (Legal Name)" form. The table above covers the ones Smoney
+ * "TICKER (Legal Name)" form. The table above covers the ones FOLDEXC
  * is built around, but the feed names far more, and a pill for `MU`
  * must still open the TradFi modal rather than the crypto one.
  *

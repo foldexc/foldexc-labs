@@ -14,7 +14,7 @@ import { Sparkline } from './Sparkline';
  *  - Breadcrumb bar (`24/7 Newswire / {Channel} / #{id}` + `← Back to Newswire`)
  *  - Left metadata rail (Date, UTC offset badge, local & UTC clocks, Channel, Source, No.)
  *  - Center article body (pills, headline, Orig/EN lines, Monitor data 3-col grid,
- *    Ask Smoney AI / Trade / Copy Link actions, and Assets mentioned cards)
+ *    Ask FOLDEXC AI / Trade / Copy Link actions, and Assets mentioned cards)
  *  - Right rail (`Latest in channel` with `All →` link)
  */
 
@@ -102,7 +102,7 @@ export function NewsStoryView({
   }, [story.channel]);
 
   const channelMeta = eqnChannel(story.channel);
-  const channelName = channelMeta?.label ?? story.channelLabel ?? 'Smoney Wire';
+  const channelName = channelMeta?.label ?? story.channelLabel ?? 'FOLDEXC Wire';
   const logo = story.sourceIcon ?? eqnSourceLogo(story.source) ?? channelMeta?.logo;
 
   const dt = new Date(story.time);
@@ -191,7 +191,7 @@ export function NewsStoryView({
                 Source
               </dt>
               <dd className="mt-0.5 font-semibold text-[var(--text-primary)]">
-                {story.source || 'Smoney Wire'}
+                {story.source || 'FOLDEXC Wire'}
               </dd>
             </div>
             <div>
@@ -298,7 +298,7 @@ export function NewsStoryView({
               className="btn-primary !py-2 text-xs"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Ask Smoney AI
+              Ask FOLDEXC AI
             </button>
 
             {primarySym && (

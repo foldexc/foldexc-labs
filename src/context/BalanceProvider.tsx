@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { fetchBalance, topUpBalance, type Balance } from '../services/workspaceApi';
-import { useSmoneyWallet } from './WalletProvider';
+import { useFoldexcWallet } from './WalletProvider';
 
 interface BalanceContextValue {
   /** Current USDC balance. */
@@ -40,7 +40,7 @@ export function useBalance(): BalanceContextValue {
 }
 
 export function BalanceProvider({ children }: { children: ReactNode }) {
-  const { address, state } = useSmoneyWallet();
+  const { address, state } = useFoldexcWallet();
   const [balance, setBalance] = useState<Balance | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

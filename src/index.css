@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* ═══════════════════════════════════════════════════════════════════════
-   Smoney — Equation-inspired design tokens
+   FOLDEXC — Equation-inspired design tokens
 
    The typography and colour system follows eqn.news closely, because
    that is the visual language the product speaks:
@@ -17,7 +17,7 @@
    hairline #E4E8EF) with its signature steel-blue accent #406282,
    plus the green/red pair used for market direction.
 
-   Smoney keeps two Solana-flavoured accents on top of eqn's system:
+   FOLDEXC keeps two Solana-flavoured accents on top of eqn's system:
      · emerald (#10B981) — live state and settled payments
      · violet  (#7C3AED) — Solana ecosystem
    ═══════════════════════════════════════════════════════════════════════ */
@@ -171,7 +171,7 @@
     /* The market page is a 1:1 structural clone of eqn.news, and
        these are the tokens that page's own stylesheet resolves to.
        They are kept separate from the app-wide surfaces so the
-       clone can be adjusted without touching the rest of Smoney. */
+       clone can be adjusted without touching the rest of FOLDEXC. */
     --mkt-card-bg: #f4f3ee;
     --mkt-card-line: #181818;
     --mkt-seg-bg: #dfddd4;
@@ -342,7 +342,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    *:not(.smoney-marquee-track),
+    *:not(.foldexc-marquee-track),
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
@@ -819,7 +819,7 @@
      Every dimension here was measured off the live page over CDP:
 
        · the page grid is  232px · 1fr · 344px  with a 20px gutter
-       · the left rail is sticky and 220px wide in Smoney's shell
+       · the left rail is sticky and 220px wide in FOLDEXC's shell
        · a row is 76px · 24px · 28px · 14px · 1fr
        · the timestamp is 13px mono, tabular
        · the headline is 16px semibold on a 24px line height
@@ -1667,7 +1667,7 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   }
 }
 
-@keyframes smoney-marquee {
+@keyframes foldexc-marquee {
   0% {
     transform: translate3d(0, 0, 0);
   }
@@ -1676,13 +1676,13 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   }
 }
 
-.smoney-marquee-track {
+.foldexc-marquee-track {
   display: flex;
   width: max-content;
-  animation: smoney-marquee 42s linear infinite;
+  animation: foldexc-marquee 42s linear infinite;
   will-change: transform;
 }
 
-.smoney-marquee-track:hover {
+.foldexc-marquee-track:hover {
   animation-play-state: paused;
 }

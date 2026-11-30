@@ -1,5 +1,5 @@
 /**
- * Smoney design system — a financial terminal, not a consumer app.
+ * FOLDEXC design system — a financial terminal, not a consumer app.
  *
  * The system is deliberately blunt:
  *

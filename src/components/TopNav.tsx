@@ -16,7 +16,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useWorkspace, WORKSPACES, type WorkspaceId } from '../context/WorkspaceProvider';
 import { useChatSession } from '../context/ChatSessionProvider';
 import { useTheme } from '../hooks/useTheme';
-import { SmoneyMascot } from './SmoneyMascot';
+import { FoldexcMascot } from './FoldexcMascot';
 import { WalletPopover } from './WalletPopover';
 import { SearchDialog } from './SearchDialog';
 
@@ -97,11 +97,11 @@ export function TopNav() {
       <a
         href="/"
         className="flex shrink-0 items-center gap-2 rounded-md pr-1"
-        aria-label="Smoney home"
+        aria-label="FOLDEXC home"
       >
-        <SmoneyMascot size={22} />
+        <FoldexcMascot size={22} />
         <span className="font-display text-[15px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-          Smoney
+          FOLDEXC
         </span>
       </a>
 

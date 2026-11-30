@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useWalletModal } from '@solana/wallet-adapter-react-ui';
-import { useSmoneyWallet } from '../context/WalletProvider';
+import { useFoldexcWallet } from '../context/WalletProvider';
 import { useBalance } from '../context/BalanceProvider';
 import { fetchReceipts, receiptExplorerUrl, type Receipt } from '../services/workspaceApi';
 import { shortAddr, CONFIG } from '../services/config';
@@ -27,7 +27,7 @@ import { shortAddr, CONFIG } from '../services/config';
 export function WalletPopover() {
   const navigate = useNavigate();
   const { setVisible: openWalletModal } = useWalletModal();
-  const { address, demo, demoBalances, connectDemo } = useSmoneyWallet();
+  const { address, demo, demoBalances, connectDemo } = useFoldexcWallet();
   const { balance, loading, topUp } = useBalance();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);

@@ -29,7 +29,7 @@ import { loadPerpCandles } from './hyperliquidService';
 
 /** Keep the eqn market snapshot fresh (2.5s) while falling back to stale cache on 429s. */
 const MARKET_TTL_MS = 2_500;
-const MARKET_DISK_CACHE = path.join(os.tmpdir(), 'smoney-eqn-market-cache.json');
+const MARKET_DISK_CACHE = path.join(os.tmpdir(), 'foldexc-eqn-market-cache.json');
 let marketCache: { at: number; raw: Record<string, unknown> } | null = null;
 let marketInFlight: Promise<Record<string, unknown>> | null = null;
 
@@ -131,7 +131,7 @@ async function fetchJson(url: string, timeoutMs = 6_000): Promise<unknown> {
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
       accept: 'application/json',
-      'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+      'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
     },
   });
   if (!res.ok) throw new Error(`upstream responded ${res.status}`);
@@ -561,7 +561,7 @@ export async function fetchRelatedNews(symbol: string, coinName = ''): Promise<R
       id: String(row.no ?? row.id ?? ''),
       time: normalizeEpoch(row.time ?? row.published_ts),
       title,
-      source: String(row.source ?? 'Smoney Wire'),
+      source: String(row.source ?? 'FOLDEXC Wire'),
       channel,
       channelLabel: CHANNEL_LABELS[channel] ?? channel,
       coins,

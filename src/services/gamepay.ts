@@ -1,7 +1,7 @@
 /**
  * GamePay SDK — merchant checkout primitives.
  *
- * The SDK exposes a single embeddable component (`<SmoneyCheckoutButton />`)
+ * The SDK exposes a single embeddable component (`<FoldexcCheckoutButton />`)
  * so game developers can sell in-game items for USDC on Solana without
  * writing a single line of smart contract.
  */
@@ -89,7 +89,7 @@ export async function createCheckoutSession(itemId: string, wallet?: string): Pr
   const payTo = wallet ?? '2wHkF9kjHUbXvZQ9SDRrupQQhweGB1zvYy4YzeDFWVfZ';
   const params = new URLSearchParams();
   params.set('label', item.name);
-  params.set('message', `Smoney GamePay — ${item.name}`);
+  params.set('message', `FOLDEXC GamePay — ${item.name}`);
   params.set('amount', String(item.priceUsdc));
   params.set('spl-token', CONFIG.usdcMint);
   params.set('reference', reference);
@@ -125,8 +125,8 @@ export async function completeCheckout(session: CheckoutSession): Promise<Checko
 
 /** The 5-line embed snippet surfaced in the GamePay docs page. */
 export function embedSnippet(itemId = 'diamond-pack'): string {
-  return `import { SmoneyCheckoutButton } from '@smoney/gamepay-sdk';
+  return `import { FoldexcCheckoutButton } from '@foldexc/gamepay-sdk';
 
-<SmoneyCheckoutButton item="${itemId}" amount={9.99} asset="USDC"
+<FoldexcCheckoutButton item="${itemId}" amount={9.99} asset="USDC"
   onPaid={(grant) => grant.entitlements} />`;
 }

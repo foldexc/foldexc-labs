@@ -10,7 +10,7 @@ import {
 
 export type Theme = 'dark' | 'light';
 
-const STORAGE_KEY = 'smoney-theme';
+const STORAGE_KEY = 'foldexc-theme';
 
 interface ThemeContextValue {
   theme: Theme;

@@ -1,7 +1,7 @@
 /**
- * The Smoney fee model.
+ * The FOLDEXC fee model.
  *
- * Every metered API has a *base price* published by its provider. Smoney
+ * Every metered API has a *base price* published by its provider. FOLDEXC
  * resells that call for a little more, and the difference is the fee the
  * platform keeps. The split is deliberately explicit so it can be shown
  * honestly:

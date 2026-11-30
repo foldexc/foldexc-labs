@@ -20,7 +20,7 @@ import {
 import { CONFIG, DEMO_WALLET } from '../services/config';
 import { SolanaPayQr } from '../components/SolanaPayQr';
 import { Avatar } from '../components/Avatar';
-import { useSmoneyWallet } from '../context/WalletProvider';
+import { useFoldexcWallet } from '../context/WalletProvider';
 
 const PROFILES: Record<
   string,
@@ -33,7 +33,7 @@ const PROFILES: Record<
 > = {
   minh_nguyen: {
     name: 'Minh Nguyen',
-    bio: 'Solana builder. Building Smoney — the payment & AI super-app for the Solana ecosystem.',
+    bio: 'Solana builder. Building FOLDEXC — the payment & AI super-app for the Solana ecosystem.',
     address: DEMO_WALLET.address,
     perks: [
       { label: 'A cup of coffee', amount: 2 },
@@ -69,12 +69,12 @@ export default function PublicPayPage() {
   const username = (params.username ?? 'minh_nguyen').replace(/^@/, '');
   const profile = PROFILES[username] ?? {
     name: `@${username}`,
-    bio: 'A Solana payment address powered by Smoney.',
+    bio: 'A Solana payment address powered by FOLDEXC.',
     address: DEMO_WALLET.address,
     perks: [{ label: 'Support', amount: 5 }],
   };
 
-  const { state, address, demo, connectDemo, signAndSend } = useSmoneyWallet();
+  const { state, address, demo, connectDemo, signAndSend } = useFoldexcWallet();
 
   const [selected, setSelected] = useState(profile.perks[1] ?? profile.perks[0]);
   const [customAmount, setCustomAmount] = useState('');
@@ -96,7 +96,7 @@ export default function PublicPayPage() {
         amount,
         asset,
         mint: asset === 'USDC' ? CONFIG.usdcMint : undefined,
-        reference: `smoney-${username}-${Date.now().toString(36)}`,
+        reference: `foldexc-${username}-${Date.now().toString(36)}`,
       }),
     [profile, validAddress, message, amount, asset, username],
   );
@@ -333,9 +333,9 @@ export default function PublicPayPage() {
 
       <div className="mt-6 text-center text-xs text-gray-500 dark:text-gray-400">
         Supported by{' '}
-        <span className="font-semibold text-gray-800 dark:text-gray-200">Smoney</span> ·{' '}
+        <span className="font-semibold text-gray-800 dark:text-gray-200">FOLDEXC</span> ·{' '}
         <Link to="/" className="text-emerald-700 hover:underline dark:text-emerald-400">
-          Open Smoney
+          Open FOLDEXC
         </Link>
       </div>
     </div>

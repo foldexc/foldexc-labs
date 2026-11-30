@@ -15,25 +15,25 @@ import {
   formatUsd,
 } from '../data/payshCatalog';
 import {
-  SMONEY_PROVIDERS,
-  SMONEY_PROVIDER_SLUGS,
+  FOLDEXC_PROVIDERS,
+  FOLDEXC_PROVIDER_SLUGS,
   HYPERLIQUID_PROVIDER,
   JUPITER_PROVIDER,
   JUPITER_SHIELD_PROVIDER,
-  SMONEY_WIRE_PROVIDER,
-  SMONEY_ASSISTANT_PROVIDER,
-} from '../data/smoneyProviders';
+  FOLDEXC_WIRE_PROVIDER,
+  FOLDEXC_ASSISTANT_PROVIDER,
+} from '../data/foldexcProviders';
 import { ALL_ASSETS } from '../data/terminalAssets';
 
 /**
  * Every provider the router can pick.
  *
- * The 76 pay.sh catalog entries plus the three Smoney-operated desks
- * (the Hyperliquid perps desk, the Jupiter spot desk and the Smoney
+ * The 76 pay.sh catalog entries plus the three FOLDEXC-operated desks
+ * (the Hyperliquid perps desk, the Jupiter spot desk and the FOLDEXC
  * wire). They are one pool: the routing rules below address them by
  * slug and the badge names whichever one won.
  */
-const ALL_PROVIDERS: PayShProvider[] = [...PAYSH_PROVIDERS, ...SMONEY_PROVIDERS];
+const ALL_PROVIDERS: PayShProvider[] = [...PAYSH_PROVIDERS, ...FOLDEXC_PROVIDERS];
 
 /** A routed provider plus the reasoning behind the choice. */
 export interface RouteResult {
@@ -183,7 +183,7 @@ export function findTaskCommand(token: string): TaskCommand | undefined {
    question is the one a reader actually asked.
 
    The rules are matched in English and in Vietnamese, because the
-   Smoney audience reads both. They carry a much higher weight than
+   FOLDEXC audience reads both. They carry a much higher weight than
    the generic buckets, so a question like
 
      "hiển thị 10 lệnh long short vol to nhất"
@@ -195,7 +195,7 @@ export function findTaskCommand(token: string): TaskCommand | undefined {
 const HYPERLIQUID_SLUG = HYPERLIQUID_PROVIDER.slug;
 const JUPITER_SLUG = JUPITER_PROVIDER.slug;
 const JUPITER_SHIELD_SLUG = JUPITER_SHIELD_PROVIDER.slug;
-const WIRE_SLUG = SMONEY_WIRE_PROVIDER.slug;
+const WIRE_SLUG = FOLDEXC_WIRE_PROVIDER.slug;
 
 /**
  * A domain rule.
@@ -525,10 +525,10 @@ export function routePrompt(prompt: string, preferredSlug?: string): RouteResult
   // 2.5 General / conversational greetings & non-market questions.
   if (isGeneralConversationalPrompt(text)) {
     return {
-      provider: SMONEY_ASSISTANT_PROVIDER,
+      provider: FOLDEXC_ASSISTANT_PROVIDER,
       estimatedUsdc: 0,
       rationale:
-        'General conversation — routed directly to Smoney AI Assistant without market or news lookups.',
+        'General conversation — routed directly to FOLDEXC AI Assistant without market or news lookups.',
       confidence: 0.98,
     };
   }
@@ -587,15 +587,15 @@ export function routePrompt(prompt: string, preferredSlug?: string): RouteResult
   }
 
   if (scored.size === 0) {
-    // Nothing matched — fall back to the Smoney wire, which can answer
+    // Nothing matched — fall back to the FOLDEXC wire, which can answer
     // a general question with live headlines rather than a stale
     // recollection.
-    const fallback = SMONEY_WIRE_PROVIDER;
+    const fallback = FOLDEXC_WIRE_PROVIDER;
     return {
       provider: fallback,
       estimatedUsdc: estimateCost(fallback),
       rationale:
-        'No provider matched the prompt, so the router fell back to the Smoney wire for live headlines.',
+        'No provider matched the prompt, so the router fell back to the FOLDEXC wire for live headlines.',
       confidence: 0.2,
     };
   }
@@ -640,4 +640,4 @@ export function estimateLabel(result: RouteResult): string {
     : `Est. ~${formatCost(result.estimatedUsdc)} USDC via pay.sh`;
 }
 
-export { formatUsd, SMONEY_PROVIDER_SLUGS };
+export { formatUsd, FOLDEXC_PROVIDER_SLUGS };

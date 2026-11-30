@@ -1,4 +1,4 @@
-# Smoney — AI-Native Solana Financial Super-App & Execution Terminal
+# FOLDEXC — AI-Native Solana Financial Super-App & Execution Terminal
 
 > **Superteam Vietnam Hackathon Submission**  
 > **AI-powered market intelligence, `pay.sh` MCP / x402 micro-payments, and hybrid Spot + Perps execution in one unified terminal.**
@@ -7,9 +7,9 @@
 
 ## 1. Overview & Value Proposition
 
-**Smoney** is an **AI-Native Solana Financial Super-App & Execution Terminal** built for traders, researchers, and autonomous agents.
+**FOLDEXC** is an **AI-Native Solana Financial Super-App & Execution Terminal** built for traders, researchers, and autonomous agents.
 
-Instead of juggling separate subscriptions, API keys, news aggregators, DEX scanners, and perp terminals, Smoney unifies **79 metered intelligence & market data providers** (`Hyperliquid`, `Jupiter`, `Smoney Wire`, `Arkham`, `Nansen`, `Birdeye`, `Exa`, `DexScreener`, and the `pay.sh` catalog) with **instant Spot & Perps execution** on Solana and Hyperliquid:
+Instead of juggling separate subscriptions, API keys, news aggregators, DEX scanners, and perp terminals, FOLDEXC unifies **79 metered intelligence & market data providers** (`Hyperliquid`, `Jupiter`, `FOLDEXC Wire`, `Arkham`, `Nansen`, `Birdeye`, `Exa`, `DexScreener`, and the `pay.sh` catalog) with **instant Spot & Perps execution** on Solana and Hyperliquid:
 
 - **Zero API Keys, Zero Subscriptions:** Every AI query is routed through an **Auto-Intent Router** and settled per call in **Solana USDC** via **`pay.sh` MCP / x402 micro-payments** with verifiable on-chain-style settlement receipts.
 - **Live Market Grounding:** The AI gateway (`server/liveContext.ts`) injects live prices, 24h movers, liquidations, Hyperliquid funding rates, and breaking headlines before answering—eliminating stale or hallucinated numbers.
@@ -66,7 +66,7 @@ flowchart LR
   - **Tokens:** Live Solana DEX pools from DexScreener with volume, liquidity, and price-change sorting.
   - **Assets:** All terminal-routable crypto and tokenized equity pairs with live Jupiter prices.
   - **Channels:** Real-time `eqn.news` feed directory with daily story counts.
-  - **APIs:** Complete **79-provider `pay.sh` + Smoney** catalog with per-call USDC pricing and instant **Ask AI** launch.
+  - **APIs:** Complete **79-provider `pay.sh` + FOLDEXC** catalog with per-call USDC pricing and instant **Ask AI** launch.
 - **Market Flow & App Attribution:** Tracks live Solana DEX & trading app activity (`GMGN`, `Axiom`, `Photon`, `Trojan`, `Phantom`, `Jupiter`).
 
 ### 5. Hybrid Execution Terminal (`src/pages/TradeWorkspace.tsx`, `server/terminalService.ts`, `server/hyperliquidService.ts`)
@@ -79,7 +79,7 @@ flowchart LR
 ## 4. Repository Structure
 
 ```text
-smoney-hackathon/
+foldexc-hackathon/
 ├── api/
 │   └── [...route].ts          # Vercel Serverless catch-all entry point
 ├── server/
@@ -97,7 +97,7 @@ smoney-hackathon/
 │   ├── components/            # AppShell, TopNav, WalletPopover, Composer, RightRail, terminal/*
 │   ├── context/               # WalletProvider, BalanceProvider, ChatSessionProvider, MarketDataProvider, WorkspaceProvider
 │   ├── services/              # aiRouter, workspaceApi, tradingTerminal, hyperliquid, jupiterSwap, x402, config
-│   └── data/                  # payshCatalog (76+), smoneyProviders, terminalAssets, eqnChannels
+│   └── data/                  # payshCatalog (76+), foldexcProviders, terminalAssets, eqnChannels
 ├── scripts/
 │   ├── vercel-check.ts        # Verifies all API routes through the Vercel adapter
 │   ├── rewrite-check.ts       # Verifies vercel.json API & SPA rewrites

@@ -42,7 +42,7 @@ import { useMarketData } from '../context/MarketDataProvider';
  *     16px semibold on a 24px line height, and the asset pills are
  *     26px tall with a 16px round logo
  *
- * Smoney is an English product, so every label here is English — the
+ * FOLDEXC is an English product, so every label here is English — the
  * reference page is Chinese and its structure, not its copy, is what
  * is being cloned.
  *

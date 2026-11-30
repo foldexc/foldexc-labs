@@ -14,7 +14,7 @@ export default function NotFound() {
         Page not found
       </h1>
       <p className="mt-2 max-w-md text-sm leading-relaxed text-gray-600 dark:text-gray-400">
-        This route does not exist in Smoney. Head back home to keep exploring.
+        This route does not exist in FOLDEXC. Head back home to keep exploring.
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
         <Link to="/" className="btn-primary">

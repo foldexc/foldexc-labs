@@ -16,7 +16,7 @@ import { CoinLogo } from './CoinLogo';
 /** Coins the watchlist tracks by default. */
 const DEFAULT_WATCHLIST = ['SOL', 'BTC', 'ETH', 'HYPE', 'JUP'];
 
-const WATCHLIST_KEY = 'smoney-watchlist';
+const WATCHLIST_KEY = 'foldexc-watchlist';
 
 /** Read the user's watchlist, falling back to the defaults. */
 function useWatchlist(): [string[], (next: string[]) => void] {

@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useSmoneyWallet } from './WalletProvider';
+import { useFoldexcWallet } from './WalletProvider';
 import { useBalance } from './BalanceProvider';
 import { runChatTurn, type TurnStatus } from '../services/chatEngine';
 import type { ChatAttachment, ClaudeSource, RelatedNewsItem } from '../services/claudeApi';
@@ -98,7 +98,7 @@ function nextId(): string {
 }
 
 export function ChatSessionProvider({ children }: { children: ReactNode }) {
-  const { address, connectDemo } = useSmoneyWallet();
+  const { address, connectDemo } = useFoldexcWallet();
   const { refresh: refreshBalance } = useBalance();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);

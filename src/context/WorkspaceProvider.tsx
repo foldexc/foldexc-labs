@@ -10,7 +10,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 
 /**
- * Workspace state — the four surfaces of the Smoney trading station.
+ * Workspace state — the four surfaces of the FOLDEXC trading station.
  *
  * The switcher lives at the top of the shell so switching context never
  * requires a page navigation. Each workspace also has its own route, so
@@ -125,7 +125,7 @@ export function useWorkspace(): WorkspaceContextValue {
   return ctx;
 }
 
-const RECENTS_KEY = 'smoney-recents';
+const RECENTS_KEY = 'foldexc-recents';
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();

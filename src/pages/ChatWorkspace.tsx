@@ -3,12 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Compass, FileText, Flame, Newspaper, ShieldCheck, StickyNote, Trash2 } from 'lucide-react';
 import { Composer } from '../components/Composer';
 import { RouteBadge } from '../components/RouteBadge';
-import { SmoneyMascot } from '../components/SmoneyMascot';
+import { FoldexcMascot } from '../components/FoldexcMascot';
 import { ChatMarkdown } from '../components/ChatMarkdown';
 import { CoinLogo } from '../components/CoinLogo';
 import { useWorkspace } from '../context/WorkspaceProvider';
 import { useMarketData } from '../context/MarketDataProvider';
-import { useSmoneyWallet } from '../context/WalletProvider';
+import { useFoldexcWallet } from '../context/WalletProvider';
 import { useChatSession } from '../context/ChatSessionProvider';
 import { TOTAL_PROVIDERS } from '../data/payshCatalog';
 
@@ -81,7 +81,7 @@ export default function ChatWorkspace() {
   const { bySymbol } = useMarketData();
   const { handoffPrompt, clearHandoff, pushRecent, recentPrompts, clearRecents, sendToChat } =
     useWorkspace();
-  const { address, state, connectDemo } = useSmoneyWallet();
+  const { address, state, connectDemo } = useFoldexcWallet();
   const { messages, busy, send, stop, reset } = useChatSession();
   const [input, setInput] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -126,7 +126,7 @@ export default function ChatWorkspace() {
           /* ── Empty state ──────────────────────────────────────── */
           <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center px-4 py-10">
             <div className="flex h-14 w-14 items-center justify-center rounded-[6px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] shadow-[2px_2px_0px_#181818] dark:shadow-[2px_2px_0px_#000000]">
-              <SmoneyMascot size={36} />
+              <FoldexcMascot size={36} />
             </div>
 
             <h1 className="mt-6 text-center font-display text-[28px] font-semibold leading-tight text-[var(--text-primary)]">
@@ -268,7 +268,7 @@ export default function ChatWorkspace() {
                 ) : (
                   <li key={m.id} className="flex items-start gap-3">
                     <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] shadow-[1px_1px_0px_#181818] dark:shadow-[1px_1px_0px_#000000]">
-                      <SmoneyMascot size={20} />
+                      <FoldexcMascot size={20} />
                     </span>
 
                     <div className="min-w-0 flex-1 space-y-2.5">

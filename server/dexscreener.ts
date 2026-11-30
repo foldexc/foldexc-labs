@@ -165,7 +165,7 @@ async function dexFetch(path: string): Promise<unknown> {
         signal: AbortSignal.timeout(6_000),
         headers: {
           accept: 'application/json',
-          'user-agent': 'smoney-gateway/1.0 (+https://smoney.app)',
+          'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
         },
       });
       if (res.status === 429) throw new RateLimited();

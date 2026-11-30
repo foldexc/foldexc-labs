@@ -31,7 +31,7 @@ import { MarketHistoryModal, type MarketHistoryTab } from '../components/MarketH
  *     gainers on the left and losers on the right with a 32px gutter
  *   - row four is the full coin list
  *
- * The copy is English throughout, because Smoney is an English
+ * The copy is English throughout, because FOLDEXC is an English
  * product and a bilingual market screen is worse than either.
  */
 
@@ -959,7 +959,7 @@ export default function MarketsWorkspace() {
         {/* ── Row 1 — three overview cards ───────────────────── */}
         {/*
           eqn's first band is 476 / 476 / 400 out of 1392 — a 34.2 /
-          34.2 / 28.7 split. Smoney's canvas is narrower than eqn's,
+          34.2 / 28.7 split. FOLDEXC's canvas is narrower than eqn's,
           so the columns are fractions rather than fixed pixels: the
           proportions survive, the absolute width follows the shell.
         */}

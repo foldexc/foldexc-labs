@@ -1,17 +1,17 @@
 /**
- * 1-Bit Retro OS Pixel Folder/Document Mascot for Smoney AI.
+ * 1-Bit Retro OS Pixel Folder/Document Mascot for FOLDEXC AI.
  *
  * Rendered on a crisp 16x16 pixel grid with `shape-rendering="crispEdges"`
  * so every pixel edge stays razor-sharp at any scale.
  */
 
-export interface SmoneyMascotProps {
+export interface FoldexcMascotProps {
   /** Rendered width & height in pixels. */
   size?: number;
   className?: string;
 }
 
-export function SmoneyMascot({ size = 24, className = '' }: SmoneyMascotProps) {
+export function FoldexcMascot({ size = 24, className = '' }: FoldexcMascotProps) {
   return (
     <svg
       viewBox="0 0 16 16"

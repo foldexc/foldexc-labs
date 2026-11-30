@@ -7,7 +7,7 @@
  * states one — a price and the move.
  */
 
-/** Base URL for the Smoney gateway. */
+/** Base URL for the FOLDEXC gateway. */
 const GATEWAY = import.meta.env.DEV ? '/api' : (import.meta.env.VITE_GATEWAY_URL ?? '/api');
 
 /** What kind of instrument an equity is. */

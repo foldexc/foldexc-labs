@@ -9,13 +9,13 @@ import path from 'node:path';
  * The port the gateway is actually listening on.
  *
  * The gateway falls back to the next free port when its configured one
- * is taken, and writes the port it bound to `.smoney-gateway-port`.
+ * is taken, and writes the port it bound to `.foldexc-gateway-port`.
  * The proxy reads that file on every request so it always reaches the
  * live gateway — a fixed target would talk to the busy port and every
  * `/api` call would come back as a 502.
  */
 function gatewayPort(fallback: number): number {
-  const file = path.resolve(__dirname, '.smoney-gateway-port');
+  const file = path.resolve(__dirname, '.foldexc-gateway-port');
   try {
     if (!existsSync(file)) return fallback;
     const port = Number(readFileSync(file, 'utf8').trim());
@@ -45,7 +45,7 @@ function gatewayPort(fallback: number): number {
  */
 function gatewayProxy(fallbackPort: number): Plugin {
   return {
-    name: 'smoney:gateway-proxy',
+    name: 'foldexc:gateway-proxy',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const url = req.url ?? '';
@@ -111,7 +111,7 @@ function gatewayProxy(fallbackPort: number): Plugin {
 
         upstream.on('error', (err) => {
           server.config.logger.error(
-            `[smoney] gateway unreachable on ${port}: ${err.message}`,
+            `[foldexc] gateway unreachable on ${port}: ${err.message}`,
           );
           if (!res.headersSent) {
             res.statusCode = 502;
@@ -120,7 +120,7 @@ function gatewayProxy(fallbackPort: number): Plugin {
           res.end(
             JSON.stringify({
               error: 'gateway_unreachable',
-              message: `The Smoney gateway is not responding on port ${port}.`,
+              message: `The FOLDEXC gateway is not responding on port ${port}.`,
             }),
           );
         });
@@ -183,7 +183,7 @@ export default defineConfig(({ mode }) => {
         // in insertion order. The specific upstream routes below must
         // therefore stay ABOVE the catch-all `/api` backend route.
         //
-        // The catch-all `/api` route is handled by the `smoney:gateway-proxy`
+        // The catch-all `/api` route is handled by the `foldexc:gateway-proxy`
         // plugin above, which resolves the live gateway port per request.
         // ═══════════════════════════════════════════════════════════════
 

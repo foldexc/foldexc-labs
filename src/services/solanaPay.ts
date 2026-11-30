@@ -44,7 +44,7 @@ export function buildSolanaPayUrl(p: PayLinkPayload): string {
   return `solana:${p.recipient}?${params.toString()}`;
 }
 
-/** Build the public shareable Smoney link. */
+/** Build the public shareable FOLDEXC link. */
 export function buildPayLink(username: string, origin = CONFIG.appOrigin): string {
   const base = origin.replace(/\/$/, '');
   return `${base}/u/${encodeURIComponent(username.replace(/^@/, ''))}`;

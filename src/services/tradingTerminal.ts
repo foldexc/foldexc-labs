@@ -12,7 +12,7 @@ import { USDC_MINT, assetBySymbol, type TerminalAsset } from '../data/terminalAs
 
 export { USDC_MINT };
 
-/** Base URL for the Smoney gateway. */
+/** Base URL for the FOLDEXC gateway. */
 const GATEWAY = import.meta.env.DEV ? '/api' : (import.meta.env.VITE_GATEWAY_URL ?? '/api');
 
 /** Timeframes the chart offers. */

@@ -1,10 +1,10 @@
 /**
- * The Smoney brand mark.
+ * The FOLDEXC brand mark.
  *
  * A geometric "S" built from a single angular stroke: the horizontal
  * cap on the right, a diagonal down to the left, a vertical spine, and
  * a diagonal back out to the right. It reads as a stylised S and as a
- * market chart at the same time, which is the point — Smoney is a
+ * market chart at the same time, which is the point — FOLDEXC is a
  * trading desk, not a chat app.
  *
  * The mark is deliberately *not* a sparkle or a robot. Those read as
@@ -12,7 +12,7 @@
  */
 
 /** Rendered size in pixels. */
-export interface SmoneyMarkProps {
+export interface FoldexcMarkProps {
   /** Box size in pixels. */
   size?: number;
   /** The stroke colour. Defaults to `currentColor`. */
@@ -21,7 +21,7 @@ export interface SmoneyMarkProps {
   weight?: number;
 }
 
-export function SmoneyMark({ size = 20, className = '', weight = 2.25 }: SmoneyMarkProps) {
+export function FoldexcMark({ size = 20, className = '', weight = 2.25 }: FoldexcMarkProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -56,7 +56,7 @@ export function SmoneyMark({ size = 20, className = '', weight = 2.25 }: SmoneyM
  *
  * Used in the top bar and the left rail.
  */
-export function SmoneyLockup({
+export function FoldexcLockup({
   size = 20,
   className = '',
   showWordmark = true,
@@ -67,10 +67,10 @@ export function SmoneyLockup({
 }) {
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
-      <SmoneyMark size={size} />
+      <FoldexcMark size={size} />
       {showWordmark && (
         <span className="font-display text-[15px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-          Smoney
+          FOLDEXC
         </span>
       )}
     </span>

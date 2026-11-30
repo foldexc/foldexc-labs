@@ -2,12 +2,12 @@
  * DexScreener client.
  *
  * The Explore page's "Tokens" lens reads live DEX data through the
- * Smoney gateway, which owns the upstream rate limit and the cache.
+ * FOLDEXC gateway, which owns the upstream rate limit and the cache.
  * This module only deals with the normalised shapes the gateway
  * returns.
  */
 
-/** Base URL for the Smoney gateway. */
+/** Base URL for the FOLDEXC gateway. */
 const GATEWAY = import.meta.env.DEV
   ? '/api'
   : (import.meta.env.VITE_GATEWAY_URL ?? '/api');

@@ -13,7 +13,7 @@ import { CONFIG, DEMO_WALLET } from '../services/config';
 
 export type WalletState = 'demo' | 'connected' | 'disconnected';
 
-interface SmoneyWalletContextValue {
+interface FoldexcWalletContextValue {
   state: WalletState;
   address: string | null;
   demo: boolean;
@@ -23,25 +23,25 @@ interface SmoneyWalletContextValue {
   signAndSend: (tx: Transaction) => Promise<string>;
   connection: Connection;
 }
-const Ctx = createContext<SmoneyWalletContextValue | null>(null);
+const Ctx = createContext<FoldexcWalletContextValue | null>(null);
 
-export function useSmoneyWallet(): SmoneyWalletContextValue {
+export function useFoldexcWallet(): FoldexcWalletContextValue {
   const ctx = useContext(Ctx);
-  if (!ctx) throw new Error('useSmoneyWallet must be used inside <WalletProvider>');
+  if (!ctx) throw new Error('useFoldexcWallet must be used inside <WalletProvider>');
   return ctx;
 }
 
 function WalletBridge({ children }: { children: React.ReactNode }) {
   const { publicKey, signTransaction, sendTransaction, connected, disconnect } = useWallet();
   const [demo, setDemo] = useState<boolean>(() => {
-    const forced = localStorage.getItem('smoney-demo');
+    const forced = localStorage.getItem('foldexc-demo');
     if (forced === 'true') return true;
     if (forced === 'false') return false;
     return CONFIG.demoMode;
   });
 
   useEffect(() => {
-    localStorage.setItem('smoney-demo', String(demo));
+    localStorage.setItem('foldexc-demo', String(demo));
   }, [demo]);
 
   // If the user connects an external Phantom/Solflare wallet, switch out of demo mode automatically.
@@ -65,7 +65,7 @@ function WalletBridge({ children }: { children: React.ReactNode }) {
     [demo, signTransaction],
   );
 
-  const value = useMemo<SmoneyWalletContextValue>(() => {
+  const value = useMemo<FoldexcWalletContextValue>(() => {
     const isConnected = connected && !!publicKey;
     const address = demo ? DEMO_WALLET.address : isConnected ? publicKey!.toBase58() : null;
     return {
@@ -90,7 +90,7 @@ function WalletBridge({ children }: { children: React.ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-export function SmoneyWalletProvider({ children }: { children: React.ReactNode }) {
+export function FoldexcWalletProvider({ children }: { children: React.ReactNode }) {
   const network = CONFIG.network === 'mainnet-beta' ? WalletAdapterNetwork.Mainnet : WalletAdapterNetwork.Devnet;
 
   const wallets = useMemo(

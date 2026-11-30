@@ -10,10 +10,10 @@
  * bundled snapshot drifts from the live catalog.
  */
 
-// The Smoney-operated desks (the Hyperliquid perps desk, the Jupiter
-// spot desk and the Smoney wire) live in their own module, but they are
+// The FOLDEXC-operated desks (the Hyperliquid perps desk, the Jupiter
+// spot desk and the FOLDEXC wire) live in their own module, but they are
 // part of the same pool the router picks from.
-import { SMONEY_PROVIDERS } from './smoneyProviders';
+import { FOLDEXC_PROVIDERS } from './foldexcProviders';
 
 export interface PayShProvider {
   /** Fully-qualified provider name, e.g. `quicknode/rpc`. */
@@ -1441,10 +1441,10 @@ export const PAYSH_CATEGORIES: PayShCategory[] = [
   }
 ];
 
-export const TOTAL_PROVIDERS = PAYSH_PROVIDERS.length + SMONEY_PROVIDERS.length;
+export const TOTAL_PROVIDERS = PAYSH_PROVIDERS.length + FOLDEXC_PROVIDERS.length;
 
 /** Total metered endpoints across the whole catalog. */
-export const TOTAL_ENDPOINTS = [...PAYSH_PROVIDERS, ...SMONEY_PROVIDERS].reduce(
+export const TOTAL_ENDPOINTS = [...PAYSH_PROVIDERS, ...FOLDEXC_PROVIDERS].reduce(
   (sum, p) => sum + p.endpointCount,
   0,
 );

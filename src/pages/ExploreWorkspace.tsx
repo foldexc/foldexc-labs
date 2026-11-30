@@ -13,14 +13,14 @@ import { useWorkspace } from '../context/WorkspaceProvider';
 import { CoinLogo } from '../components/CoinLogo';
 import { Sparkline } from '../components/Sparkline';
 import { PAYSH_CATEGORIES, PAYSH_PROVIDERS } from '../data/payshCatalog';
-import { SMONEY_PROVIDERS } from '../data/smoneyProviders';
+import { FOLDEXC_PROVIDERS } from '../data/foldexcProviders';
 import { formatUsdCompact } from '../services/eqnNews';
 
 /**
  * Explore Workspace — Live App Flow Radar & Token Momentum.
  *
  * Clones the high-density app.jtx.com/explore?view=live structure in
- * Smoney's 1-Bit Retro OS Paper & Ink aesthetic:
+ * FOLDEXC's 1-Bit Retro OS Paper & Ink aesthetic:
  *   1. View mode switcher (Live, 1h, 24h, 7d) + category pills + search
  *   2. Live summary strip (Net flow, Inflow/Outflow, Trades, Assets, Traders)
  *   3. App Flow Lanes with diverging horizontal inflow/outflow bars
@@ -207,7 +207,7 @@ export default function ExploreWorkspace() {
     return Math.max(1, ...visibleTokens.map((t) => Math.max(t.inflowUsd, t.outflowUsd)));
   }, [visibleTokens]);
 
-  const allProviders = useMemo(() => [...SMONEY_PROVIDERS, ...PAYSH_PROVIDERS], []);
+  const allProviders = useMemo(() => [...FOLDEXC_PROVIDERS, ...PAYSH_PROVIDERS], []);
   const visibleApis = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allProviders.filter((p) => {

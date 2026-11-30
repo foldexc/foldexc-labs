@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Boxes, Search as SearchIcon } from 'lucide-react';
 import { PAYSH_PROVIDERS, TOTAL_PROVIDERS } from '../data/payshCatalog';
-import { SMONEY_PROVIDERS } from '../data/smoneyProviders';
+import { FOLDEXC_PROVIDERS } from '../data/foldexcProviders';
 import { useWorkspace } from '../context/WorkspaceProvider';
 
 /**
@@ -53,7 +53,7 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const providers = [...PAYSH_PROVIDERS, ...SMONEY_PROVIDERS].map((p) => ({
+    const providers = [...PAYSH_PROVIDERS, ...FOLDEXC_PROVIDERS].map((p) => ({
       kind: 'provider' as const,
       title: p.title,
       detail: p.useCase,
