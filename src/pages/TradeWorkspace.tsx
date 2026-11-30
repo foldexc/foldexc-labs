@@ -74,6 +74,9 @@ const DEMO_SOL = 12.5;
 /** How often the market data is refreshed. */
 const REFRESH_MS = 20_000;
 
+/** How often the full asset feed ticks. */
+const ASSETS_REFRESH_MS = 3_000;
+
 /** How often the perp book and tape are refreshed — they move fast. */
 const PERP_REFRESH_MS = 6_000;
 
@@ -90,6 +93,8 @@ export default function TradeWorkspace() {
 
   /* ── Asset list ─────────────────────────────────────────────── */
   const [stats, setStats] = useState<Record<string, TokenStats>>({});
+  const [liveAssets, setLiveAssets] = useState<TerminalAsset[]>(ALL_ASSETS);
+  const [customAsset, setCustomAsset] = useState<TerminalAsset | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | AssetCategory | 'watchlist'>('all');
   const [starred, setStarred] = useState<string[]>([]);
@@ -117,8 +122,50 @@ export default function TradeWorkspace() {
    * in this workspace.
    */
   const [ledgerHistory, setLedgerHistory] = useState<TradeRecord[]>([]);
-  const [openOrders] = useState<OpenOrder[]>([]);
-  const [positions, setPositions] = useState<OpenPosition[]>([]);
+  const [openOrders, setOpenOrders] = useState<OpenOrder[]>([
+    {
+      id: 'demo-limit-btc',
+      symbol: 'BTC',
+      side: 'buy',
+      type: 'limit',
+      price: 57_500,
+      size: 0.025,
+      filled: 0,
+      time: Date.now() - 420_000,
+    },
+  ]);
+  const [positions, setPositions] = useState<OpenPosition[]>([
+    {
+      id: 'demo-pos-sol',
+      symbol: 'SOL',
+      side: 'long',
+      entryPrice: 68.4,
+      markPrice: 69.7,
+      size: 12,
+      margin: 164.16,
+      leverage: 5,
+      liquidationPrice: 55.2,
+      pnl: 15.6,
+      pnlPct: 9.5,
+      breakevenArmed: false,
+      openedAt: Date.now() - 1_800_000,
+    },
+    {
+      id: 'demo-pos-nvdax',
+      symbol: 'NVDAx',
+      side: 'long',
+      entryPrice: 138.2,
+      markPrice: 139.5,
+      size: 4,
+      margin: 184.27,
+      leverage: 3,
+      liquidationPrice: 93.1,
+      pnl: 5.2,
+      pnlPct: 2.82,
+      breakevenArmed: false,
+      openedAt: Date.now() - 3_600_000,
+    },
+  ]);
   const [usdcBalance, setUsdcBalance] = useState(DEMO_USDC);
   const [tokenBalances, setTokenBalances] = useState<Record<string, number>>({
     SOL: DEMO_SOL,
@@ -128,7 +175,23 @@ export default function TradeWorkspace() {
   const [riskScore, setRiskScore] = useState(0);
   const [riskBlocked, setRiskBlocked] = useState(false);
 
-  const asset = useMemo(() => assetBySymbol(symbol) ?? ALL_ASSETS[0], [symbol]);
+  const allKnownAssets = useMemo(() => {
+    if (!customAsset) return liveAssets;
+    const exists = liveAssets.some(
+      (a) => a.symbol.toUpperCase() === customAsset.symbol.toUpperCase() || a.mint === customAsset.mint,
+    );
+    return exists ? liveAssets : [customAsset, ...liveAssets];
+  }, [liveAssets, customAsset]);
+
+  const asset = useMemo(
+    () =>
+      allKnownAssets.find(
+        (a) => a.symbol.toUpperCase() === symbol.toUpperCase() || a.mint === symbol,
+      ) ??
+      assetBySymbol(symbol) ??
+      ALL_ASSETS[0],
+    [allKnownAssets, symbol],
+  );
   const quoteAsset = useMemo(() => USDC_ASSET, []);
 
   /** Whether the active pair has a perpetual listing on Hyperliquid. */
@@ -139,8 +202,31 @@ export default function TradeWorkspace() {
     const list = await fetchTerminalAssets();
     if (list.length === 0) return;
     const map: Record<string, TokenStats> = {};
-    for (const s of list) map[s.symbol] = s;
+    const built: TerminalAsset[] = [];
+    for (const s of list) {
+      map[s.symbol] = s;
+      const seed = assetBySymbol(s.symbol);
+      if (seed) {
+        built.push(seed);
+      } else {
+        built.push({
+          symbol: s.symbol,
+          name: s.name,
+          underlying: s.underlying ?? s.name,
+          mint: s.mint,
+          decimals: s.decimals ?? 6,
+          venue: s.venue ?? 'native',
+          binancePair: s.binancePair,
+          perpCoin: s.perpCoin,
+          maxLeverage: s.maxLeverage,
+          category: s.category ?? 'crypto',
+          logoUri: s.logoUri,
+          fallbackPrice: s.price,
+        });
+      }
+    }
     setStats((prev) => ({ ...prev, ...map }));
+    setLiveAssets(built);
   }, []);
 
   /* ── Load the active pair ───────────────────────────────────── */
@@ -192,10 +278,16 @@ export default function TradeWorkspace() {
   useEffect(() => {
     const timer = window.setInterval(() => {
       void loadMarket(symbol, timeframe);
-      void loadAssets();
     }, REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [symbol, timeframe, loadMarket, loadAssets]);
+  }, [symbol, timeframe, loadMarket]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void loadAssets();
+    }, ASSETS_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [loadAssets]);
 
   useEffect(() => {
     if (mode !== 'perps' || !perpAvailable) return;
@@ -420,9 +512,40 @@ export default function TradeWorkspace() {
     ];
   }, [asset.symbol]);
 
+  /* ── Sync live mark prices & PnL on all open positions ──────── */
+  useEffect(() => {
+    setPositions((prev) =>
+      prev.map((p) => {
+        const liveMark = stats[p.symbol]?.price;
+        if (!liveMark || liveMark <= 0 || liveMark === p.markPrice) return p;
+        const delta = p.side === 'long' ? liveMark - p.entryPrice : p.entryPrice - liveMark;
+        const pnl = delta * p.size;
+        const pnlPct = p.margin > 0 ? (pnl / p.margin) * 100 : 0;
+        return { ...p, markPrice: liveMark, pnl, pnlPct };
+      }),
+    );
+  }, [stats]);
+
   /* ── Executing a trade ──────────────────────────────────────── */
   function handleExecuted(record: TradeRecord) {
     setHistory((prev) => [record, ...prev]);
+
+    if (record.orderType === 'limit') {
+      setOpenOrders((prev) => [
+        {
+          id: record.id,
+          symbol: record.symbol,
+          side: record.side,
+          type: 'limit',
+          price: record.price,
+          size: record.size,
+          filled: 0,
+          time: record.time,
+        },
+        ...prev,
+      ]);
+      return;
+    }
 
     if (record.mode === 'perps') {
       /**
@@ -478,6 +601,10 @@ export default function TradeWorkspace() {
     );
   }
 
+  function handleCancelOrder(id: string) {
+    setOpenOrders((prev) => prev.filter((o) => o.id !== id));
+  }
+
   function handleFlatten(id: string) {
     const position = positions.find((p) => p.id === id);
     if (!position) return;
@@ -514,9 +641,10 @@ export default function TradeWorkspace() {
   useEffect(() => {
     setPositions((prev) =>
       prev.map((p) => {
+        if (p.symbol !== symbol) return p;
         const mark =
           (mode === 'perps' && perp?.context?.markPx) ||
-          (p.symbol === symbol ? livePrice : 0) ||
+          livePrice ||
           p.markPrice;
         const diff = mark - p.entryPrice;
         const pnl = p.side === 'long' ? diff * p.size : -diff * p.size;
@@ -527,10 +655,15 @@ export default function TradeWorkspace() {
   }, [livePrice, mode, perp, symbol]);
 
   function handleSelect(next: TerminalAsset) {
+    setCustomAsset(next);
     setSymbol(next.symbol);
     setLimitPrice('');
-    // A pair without a perp listing cannot stay in perps mode.
-    if (!next.perpCoin) setMode('spot');
+    // A Hyperliquid-only perp switches to perps mode; a spot-only token switches to spot.
+    if (next.mint.startsWith('hl:') && next.perpCoin) {
+      setMode('perps');
+    } else if (!next.perpCoin) {
+      setMode('spot');
+    }
   }
 
   /**
@@ -575,6 +708,7 @@ export default function TradeWorkspace() {
       <div className="flex min-h-0 flex-1">
         {/* Zone 1 — asset list */}
         <AssetList
+          assets={allKnownAssets}
           stats={stats}
           activeSymbol={symbol}
           query={query}
@@ -592,6 +726,7 @@ export default function TradeWorkspace() {
         <div className="flex min-w-0 flex-1 flex-col">
           <ChartPanel
             symbol={asset.symbol}
+            mode={mode}
             candles={candles}
             livePrice={livePrice}
             timeframe={timeframe}
@@ -608,6 +743,7 @@ export default function TradeWorkspace() {
             positions={positions}
             onBreakeven={handleBreakeven}
             onFlatten={handleFlatten}
+            onCancelOrder={handleCancelOrder}
             history={mergedHistory}
             audit={audit}
             stats={stats}
@@ -649,7 +785,7 @@ export default function TradeWorkspace() {
       >
         <span className="inline-flex items-center gap-1">
           <RefreshCw className="h-[10px] w-[10px]" aria-hidden="true" />
-          {loading ? 'Loading…' : 'Live'} · refreshes every {REFRESH_MS / 1000}s
+          {loading ? 'Loading…' : 'Live'} · assets tick every {ASSETS_REFRESH_MS / 1000}s
         </span>
         <span className="inline-flex items-center gap-1">
           <ArrowLeftRight className="h-[10px] w-[10px]" aria-hidden="true" />
@@ -660,7 +796,8 @@ export default function TradeWorkspace() {
             </>
           ) : (
             <>
-              {STONK_ASSETS.length} tokenized equities · {CRYPTO_ASSETS.length} Solana pairs
+              {allKnownAssets.filter((a) => a.category === 'stonk').length} tokenized equities ·{' '}
+              {allKnownAssets.filter((a) => a.category === 'crypto').length} crypto pairs
             </>
           )}
         </span>

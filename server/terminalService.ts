@@ -26,6 +26,22 @@ import {
   assetBySymbol,
   type TerminalAsset,
 } from '../src/data/terminalAssets';
+import { loadPerpCandles, loadPerpContext } from './hyperliquidService';
+
+/** In-memory registry for dynamically discovered Hyperliquid & Jupiter pairs. */
+const dynamicAssetRegistry = new Map<string, TerminalAsset>();
+
+export function registerDynamicAssets(assets: TerminalAsset[]): void {
+  for (const a of assets) {
+    if (a.symbol) dynamicAssetRegistry.set(a.symbol.toUpperCase(), a);
+    if (a.mint) dynamicAssetRegistry.set(a.mint, a);
+  }
+}
+
+export function resolveDynamicAsset(symbolOrMint: string): TerminalAsset | undefined {
+  const key = symbolOrMint.trim();
+  return dynamicAssetRegistry.get(key.toUpperCase()) ?? dynamicAssetRegistry.get(key);
+}
 
 /**
  * Stable pseudo-random generator.
@@ -388,9 +404,42 @@ function toStats(asset: TerminalAsset, token: JupiterToken | null): TokenStats {
   };
 }
 
+/** Resolve an asset from static registry, dynamic registry, or live Jupiter mint lookup. */
+async function resolveOrLookupAsset(symbolOrMint: string): Promise<TerminalAsset | undefined> {
+  const known = assetBySymbol(symbolOrMint) ?? resolveDynamicAsset(symbolOrMint);
+  if (known) return known;
+
+  const clean = symbolOrMint.trim();
+  if (clean.length >= 32 && clean.length <= 48 && !clean.includes(':')) {
+    try {
+      const token = await fetchJupiterToken(clean);
+      if (token && token.id) {
+        const sym = String(token.symbol ?? clean.slice(0, 6)).trim();
+        const dynamic: TerminalAsset = {
+          symbol: sym,
+          name: String(token.name ?? sym),
+          underlying: String(token.name ?? sym),
+          mint: token.id,
+          decimals: Number((token as { decimals?: number }).decimals ?? 6),
+          venue: 'native',
+          binancePair: `${sym.toUpperCase()}USDT`,
+          category: 'crypto',
+          logoUri: token.icon,
+          fallbackPrice: Number(token.usdPrice ?? 0),
+        };
+        registerDynamicAssets([dynamic]);
+        return dynamic;
+      }
+    } catch {
+      /* ignore mint lookup failure */
+    }
+  }
+  return undefined;
+}
+
 /** Live stats for one asset, cached for 20 seconds. */
 export async function loadStats(symbol: string): Promise<TokenStats> {
-  const asset = assetBySymbol(symbol);
+  const asset = await resolveOrLookupAsset(symbol);
   if (!asset) {
     return {
       symbol,
@@ -412,8 +461,43 @@ export async function loadStats(symbol: string): Promise<TokenStats> {
   const cached = statsCache.get(asset.mint);
   if (cached && Date.now() - cached.at < STATS_TTL_MS) return cached.stats;
 
+  if (asset.mint.startsWith('hl:') && asset.perpCoin) {
+    try {
+      const [coinName, venue] = asset.perpCoin.includes(':')
+        ? [asset.perpCoin, asset.perpCoin.split(':')[0]]
+        : [asset.perpCoin, undefined];
+      const ctx = (await loadPerpContext(coinName, venue)) as {
+        markPx: number;
+        change24h: number;
+        dayNtlVlm: number;
+      } | null;
+      if (ctx) {
+        const stats: TokenStats = {
+          symbol: asset.symbol,
+          mint: asset.mint,
+          price: ctx.markPx > 0 ? ctx.markPx : asset.fallbackPrice,
+          change1h: 0,
+          change24h: ctx.change24h,
+          volume24h: ctx.dayNtlVlm,
+          marketCap: 0,
+          fdv: 0,
+          liquidity: 0,
+          logoUri: asset.logoUri,
+          name: asset.name,
+          audit: EMPTY_AUDIT,
+          source: ctx.markPx > 0 ? 'live' : 'fallback',
+          updatedAt: Date.now(),
+        };
+        statsCache.set(asset.mint, { at: Date.now(), stats });
+        return stats;
+      }
+    } catch {
+      /* fall through to fallback */
+    }
+  }
+
   try {
-    const token = await fetchJupiterToken(asset.mint);
+    const token = asset.mint.startsWith('hl:') ? null : await fetchJupiterToken(asset.mint);
     const stats = toStats(asset, token);
     statsCache.set(asset.mint, { at: Date.now(), stats });
     return stats;
@@ -607,15 +691,32 @@ export async function loadTerminalMarket(
   symbol: string,
   timeframe: TerminalTimeframe = '1h',
 ): Promise<TerminalMarket | null> {
-  const asset = assetBySymbol(symbol);
+  const asset = await resolveOrLookupAsset(symbol);
   if (!asset) return null;
 
-  const [stats, candles] = await Promise.all([
-    loadStats(symbol),
+  const [stats, binanceCandles] = await Promise.all([
+    loadStats(asset.symbol),
     asset.binancePair
       ? loadCandles(asset.binancePair, timeframe).catch(() => [] as Candle[])
       : Promise.resolve([] as Candle[]),
   ]);
+
+  let candles = binanceCandles;
+  if (candles.length === 0 && asset.perpCoin) {
+    const endTime = Date.now();
+    const spanMs =
+      timeframe === '15m'
+        ? 15 * 60_000 * 96
+        : timeframe === '4h'
+          ? 4 * 60 * 60_000 * 180
+          : timeframe === '1d'
+            ? 24 * 60 * 60_000 * 120
+            : 60 * 60_000 * 168;
+    const hlRaw = await loadPerpCandles(asset.perpCoin, timeframe, endTime - spanMs, endTime).catch(
+      () => null,
+    );
+    candles = Array.isArray(hlRaw) ? (hlRaw as Candle[]) : [];
+  }
 
   const mid = stats.price > 0 ? stats.price : asset.fallbackPrice;
 

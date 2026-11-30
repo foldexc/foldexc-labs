@@ -47,8 +47,8 @@ export function useMarketData(): MarketDataContextValue {
   return ctx;
 }
 
-/** Poll interval for the shared snapshot. */
-const REFRESH_MS = 45_000;
+/** Poll interval for the shared snapshot (3s live cadence). */
+const REFRESH_MS = 3_000;
 
 export function MarketDataProvider({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<MarketSnapshot | null>(null);

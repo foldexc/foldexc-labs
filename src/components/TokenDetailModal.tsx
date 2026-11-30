@@ -26,6 +26,7 @@ import {
 } from '../services/tokenDetail';
 import { formatUsdCompact } from '../services/eqnNews';
 import { useWorkspace } from '../context/WorkspaceProvider';
+import { useMarketData } from '../context/MarketDataProvider';
 import { fetchEquityDetail, type EquityDetail } from '../services/equityDetail';
 import { isEquitySymbol } from '../data/equities';
 
@@ -79,6 +80,7 @@ interface MarketHistoryPayload {
 
 export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
   const { sendToChat, sendToTrade, filterNewsBySymbol } = useWorkspace();
+  const { snapshot } = useMarketData();
   const [detail, setDetail] = useState<TokenDetail | null>(null);
   const [timeframe, setTimeframe] = useState<Timeframe>('1h');
   /** Which curve the chart is showing. */
@@ -102,6 +104,11 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
 
   /** Is the open symbol a TradFi equity rather than a crypto token? */
   const isStonk = symbol ? isEquitySymbol(symbol) : false;
+
+  /** Always default to the Price tab when opening a new token. */
+  useEffect(() => {
+    setChartTab('price');
+  }, [symbol]);
 
   /* ── Load the equity payload for a stonk ─────────────────────────── */
   useEffect(() => {
@@ -309,33 +316,35 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
         tabIndex={-1}
       />
 
-      <div className="relative z-10 my-auto w-full max-w-4xl overflow-hidden rounded-lg border border-[var(--surface-line)] bg-[var(--surface-card)] shadow-pop animate-fade-in">
+      <div className="relative z-10 my-auto w-full max-w-4xl overflow-hidden rounded-[6px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] shadow-[4px_4px_0px_#181818] dark:shadow-[4px_4px_0px_#000000] animate-fade-in">
         {/* ── Header ────────────────────────────────────────────── */}
-        <div className="flex items-start gap-3 border-b border-[var(--surface-line)] px-5 py-4">
-          {coin && <CoinLogo hash={coin.icon} symbol={coin.symbol} size={28} />}
+        <div className="flex items-center gap-3 border-b-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-5 py-3.5">
+          {coin && <CoinLogo hash={coin.icon} symbol={coin.symbol} size={36} />}
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-[19px] font-semibold leading-tight tracking-[-0.015em] text-[var(--text-primary)]">
+              <h2 className="font-display text-[20px] font-bold leading-tight tracking-[-0.015em] text-[var(--text-primary)]">
                 {coin?.symbol ?? symbol}
               </h2>
+              {coin?.name && (
+                <span className="text-[13.5px] font-medium text-[var(--text-tertiary)]">
+                  {coin.name}
+                </span>
+              )}
               {rank > 0 && (
-                <span className="rounded border border-[var(--surface-line)] px-1.5 py-[2px] font-mono text-[10.5px] font-medium tabular-nums text-[var(--text-tertiary)]">
+                <span className="rounded-[3px] border border-[var(--ink-border)] bg-[var(--surface-card)] px-1.5 py-[2px] font-mono text-[10.5px] font-bold tabular-nums text-[var(--text-primary)]">
                   #{rank}
                 </span>
               )}
               {venues.map((v) => (
                 <span
                   key={v}
-                  className="inline-flex items-center gap-1 rounded border border-[var(--surface-line)] bg-[var(--surface-sunken)] px-1.5 py-[2px] font-mono text-[10px] font-medium uppercase tracking-[0.05em] text-[var(--text-secondary)]"
+                  className="inline-flex items-center gap-1 rounded-[3px] border border-[var(--ink-border)] bg-[var(--surface-card)] px-1.5 py-[2px] font-mono text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)]"
                 >
                   {v}
                 </span>
               ))}
             </div>
-            {coin?.name && (
-              <p className="mt-0.5 text-[13px] text-[var(--text-tertiary)]">{coin.name}</p>
-            )}
           </div>
 
           <button
@@ -363,40 +372,95 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
           </div>
         ) : (
           <>
-            {/* ── Price & timeframe row ────────────────────────── */}
-            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--surface-line)] px-5 py-4">
+            {/* ── Price & 7-Day Range Row ──────────────────────── */}
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--surface-line)] px-5 py-4">
               <div>
-                <div className="flex items-baseline gap-2.5">
-                  <span className="font-mono text-[30px] font-semibold leading-none tabular-nums tracking-[-0.02em] text-[var(--text-primary)]">
+                <div className="flex flex-wrap items-baseline gap-2.5">
+                  <span className="font-mono text-[30px] font-bold leading-none tabular-nums tracking-[-0.02em] text-[var(--text-primary)]">
                     {formatPriceFull(coin?.price ?? 0)}
                   </span>
                   <span
-                    className={`flex items-center gap-1 font-mono text-[14px] font-semibold tabular-nums ${
-                      up ? 'text-[var(--up)]' : 'text-[var(--down)]'
+                    className={`inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 font-mono text-[12.5px] font-bold tabular-nums ${
+                      up
+                        ? 'border-[var(--up)] bg-[var(--accent-emerald-soft)] text-[var(--up)]'
+                        : 'border-[var(--down)] bg-red-500/10 text-[var(--down)]'
                     }`}
                   >
-                    {up ? (
-                      <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    {Math.abs(coin?.change24h ?? 0).toFixed(2)}%
+                    {up ? '▲' : '▼'}
+                    {Math.abs(coin?.change24h ?? 0).toFixed(2)}% 24h
                   </span>
-                  <span className="font-mono text-[12px] text-[var(--text-quaternary)]">24h</span>
                 </div>
 
-                {/* 1h / 24h / 7d metrics */}
-                <div className="mt-2 flex items-center gap-4">
+                {/* 1h / 7d pills */}
+                <div className="mt-2.5 flex items-center gap-4">
                   <Metric label="1h" value={coin?.change1h ?? 0} />
-                  <Metric label="24h" value={coin?.change24h ?? 0} />
                   <Metric label="7d" value={coin?.change7d ?? 0} />
                 </div>
               </div>
 
-              {/* Timeframe pills + event legend */}
-              <div className="flex flex-col items-end gap-2">
+              {/* Horizontal 7-Day Range Slider Bar */}
+              {coin && coin.high7d > coin.low7d && (
+                <div className="w-full max-w-[260px]">
+                  <div className="flex items-center justify-between font-mono text-[10.5px] text-[var(--text-tertiary)]">
+                    <span>7d low</span>
+                    <span>7d range</span>
+                    <span>7d high</span>
+                  </div>
+                  <div className="relative mt-1.5 h-2 w-full rounded-[2px] border border-[var(--ink-border)] bg-[var(--surface-sunken)]">
+                    <div
+                      className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-[var(--ink-border)] bg-[var(--eq-accent)] shadow-[1px_1px_0px_#181818]"
+                      style={{
+                        left: `${Math.max(
+                          4,
+                          Math.min(
+                            96,
+                            ((coin.price - coin.low7d) / (coin.high7d - coin.low7d)) * 100,
+                          ),
+                        )}%`,
+                      }}
+                      title={`Current: ${formatPriceFull(coin.price)}`}
+                    />
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] font-semibold tabular-nums text-[var(--text-primary)]">
+                    <span>{formatPriceFull(coin.low7d)}</span>
+                    <span>{formatPriceFull(coin.high7d)}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* ── Chart Controls (Tabs + Timeframes + Legend) ──── */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-line)] px-5 py-2.5">
+              <div className="flex items-center gap-1" role="tablist" aria-label="Token chart view">
+                {CHART_TABS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={chartTab === t.id}
+                    onClick={() => setChartTab(t.id)}
+                    className={`rounded-[4px] border px-2.5 py-1 text-[12px] font-semibold transition-colors ${
+                      chartTab === t.id
+                        ? 'border-[var(--ink-border)] bg-[var(--eq-accent)] text-[var(--surface-card)]'
+                        : 'border-transparent text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-tertiary)]">
+                  <span className="h-2 w-2 rounded-full bg-[#2563eb]" aria-hidden="true" />
+                  News published
+                  {detail?.chartSource && (
+                    <span className="text-[var(--text-quaternary)]">· {detail.chartSource}</span>
+                  )}
+                </span>
+
                 <div
-                  className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--surface-line)] bg-[var(--surface-sunken)] p-0.5"
+                  className="inline-flex items-center gap-0.5 rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] p-0.5"
                   role="group"
                   aria-label="Chart timeframe"
                 >
@@ -406,9 +470,9 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                       type="button"
                       onClick={() => setTimeframe(tf)}
                       aria-pressed={timeframe === tf}
-                      className={`rounded-[6px] px-2.5 py-1 font-mono text-[11.5px] font-medium transition ${
+                      className={`rounded-[3px] px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
                         timeframe === tf
-                          ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
+                          ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-[1px_1px_0px_#181818]'
                           : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -416,202 +480,180 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                     </button>
                   ))}
                 </div>
-
-                <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-quaternary)]">
-                  <span className="h-2 w-2 rounded-full bg-[#3b82f6]" aria-hidden="true" />
-                  News published
-                  {detail?.chartSource && (
-                    <span className="text-[var(--text-quaternary)]">· {detail.chartSource}</span>
-                  )}
-                </span>
               </div>
             </div>
 
-            {/* ── Chart ─────────────────────────────────────────── */}
-            {/* The tab strip mirrors eqn's own token dialog: the price
-                curve, the volume, the market cap and the Fear & Greed
-                index are four views of the same asset. */}
-            <div
-              className="flex items-center gap-0.5 border-b border-[var(--surface-line)] px-5 py-2"
-              role="tablist"
-              aria-label="Token chart view"
-            >
-              {CHART_TABS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={chartTab === t.id}
-                  onClick={() => setChartTab(t.id)}
-                  className={`rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors ${
-                    chartTab === t.id
-                      ? 'bg-[var(--surface-sunken)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-
-            {/* ── Chart + side panel ────────────────────────────── */}
-            {/* eqn puts the curve on the left and the token's facts
-                on the right, in one row. The facts stay visible while
-                the chart is being read, which is the whole point of
-                the layout. */}
-            <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_250px]">
-              {/* Left · the curve */}
-              <div className="min-w-0">
-                {detail && detail.series.length > 1 ? (
-                  <PriceChart
-                    series={detail.series}
-                    eventTimes={detail.eventTimes}
-                    up={up}
-                    showVolume={chartTab === 'price'}
-                    showPrice={chartTab !== 'volume'}
-                    onEventClick={(time) => {
-                      const match = detail.news.find(
-                        (n) => Math.abs(n.time - time) < 30 * 60 * 1000,
-                      );
-                      if (match) setHighlight(match.id);
-                    }}
-                  />
-                ) : (
-                  <div className="flex h-[220px] items-center justify-center rounded-lg border border-dashed border-[var(--surface-line)] text-xs text-[var(--text-quaternary)]">
-                    No chart data available for this token.
+            {/* ── Candlestick Chart + 4-Card Stats Grid ────────── */}
+            <div className="space-y-4 p-5">
+              <div className="min-w-0 relative">
+                {loading && detail && (
+                  <div className="pointer-events-none absolute right-2.5 top-2 z-20 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--text-tertiary)]">
+                    Loading {TIMEFRAME_LABEL[timeframe]}…
                   </div>
                 )}
+                {(chartTab === 'price' || chartTab === 'volume') && (
+                  detail && detail.series.length > 1 ? (
+                    <PriceChart
+                      series={detail.series}
+                      eventTimes={detail.eventTimes}
+                      eventTitles={
+                        new Map(
+                          detail.news.map((n) => [n.time, n.title]),
+                        )
+                      }
+                      up={up}
+                      height={260}
+                      showVolume={true}
+                      showPrice={chartTab === 'price'}
+                      onEventClick={(time) => {
+                        const match = detail.news.find(
+                          (n) => Math.abs(n.time - time) < 30 * 60 * 1000,
+                        );
+                        if (match) setHighlight(match.id);
+                      }}
+                    />
+                  ) : (
+                    <div className="flex h-[240px] items-center justify-center rounded-[4px] border border-dashed border-[var(--surface-line)] text-xs text-[var(--text-quaternary)]">
+                      No chart data available for this token.
+                    </div>
+                  )
+                )}
 
-                {/* The market-cap and Fear & Greed tabs draw the
-                    market-wide series instead of the token's own
-                    curve — the same curves the Markets page shows. */}
-                {(chartTab === 'marketCap' || chartTab === 'fearGreed') && history && (
-                  <div className="mt-3">
+                {chartTab === 'marketCap' && (() => {
+                  const mcapPoints =
+                    coin && detail && detail.series.length > 1 && coin.marketCap > 0 && coin.price > 0
+                      ? detail.series.map((k) => ({
+                          t: k.t,
+                          v: k.c * (coin.marketCap / coin.price),
+                        }))
+                      : (history?.marketCap ?? []);
+                  return mcapPoints.length > 1 ? (
                     <HistoryChart
-                      points={
-                        chartTab === 'marketCap' ? history.marketCap : history.fearGreed
-                      }
-                      color={chartTab === 'marketCap' ? 'var(--accent-blue)' : 'var(--accent-amber)'}
-                      format={(v) =>
-                        chartTab === 'marketCap' ? formatUsdCompact(v) : String(Math.round(v))
-                      }
+                      points={mcapPoints}
+                      color="var(--accent-blue)"
+                      format={(v) => formatUsdCompact(v)}
                       formatTime={(t) =>
                         new Date(t).toLocaleDateString('en-GB', {
                           day: 'numeric',
                           month: 'short',
                         })
                       }
-                      height={200}
-                      label={chartTab === 'marketCap' ? 'Market cap' : 'Fear & Greed'}
+                      height={240}
+                      label={coin ? `${coin.symbol} Market Cap Trajectory` : 'Market Cap'}
                     />
-                  </div>
+                  ) : (
+                    <div className="flex h-[240px] items-center justify-center rounded-[4px] border border-dashed border-[var(--surface-line)] text-xs text-[var(--text-quaternary)]">
+                      No market cap history available for this token.
+                    </div>
+                  );
+                })()}
+
+                {chartTab === 'fearGreed' && history && (
+                  <HistoryChart
+                    points={history.fearGreed}
+                    color="var(--accent-amber)"
+                    yRange={[0, 100]}
+                    format={(v) => String(Math.round(v))}
+                    formatTime={(t) =>
+                      new Date(t).toLocaleDateString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                      })
+                    }
+                    height={240}
+                    label="Global Crypto Fear & Greed Index (0–100)"
+                  />
                 )}
               </div>
 
-              {/* Right · the token's facts */}
-              <aside className="min-w-0">
-                <dl className="space-y-2.5">
-                  {metrics.map((m) => (
-                    <div key={m.label}>
-                      <dt className="text-[10.5px] uppercase tracking-[0.06em] text-[var(--text-quaternary)]">
-                        {m.label}
-                      </dt>
-                      <dd className="mt-0.5 font-mono text-[13px] font-medium tabular-nums text-[var(--text-primary)]">
-                        {m.value}
-                      </dd>
+              {/* 4-Card Market Stats Grid */}
+              {coin && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-3 py-2.5">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                      Market cap
                     </div>
-                  ))}
-                </dl>
-
-                {/* The venue and the supply, as eqn lists them. */}
-                {venues.length > 0 && (
-                  <div className="mt-4">
-                    <h3 className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--text-quaternary)]">
-                      Exchanges
-                    </h3>
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      {venues.map((v) => (
-                        <span
-                          key={v}
-                          className="rounded border border-[var(--surface-line)] px-1.5 py-[2px] font-mono text-[10px] uppercase tracking-[0.04em] text-[var(--text-secondary)]"
-                        >
-                          {v}
-                        </span>
-                      ))}
+                    <div className="mt-1 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                      {formatUsdCompact(coin.marketCap)}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[10.5px] tabular-nums text-[var(--text-tertiary)]">
+                      {snapshot?.global?.totalMarketCap
+                        ? `${((coin.marketCap / snapshot.global.totalMarketCap) * 100).toFixed(2)}% of total`
+                        : 'Global share'}
                     </div>
                   </div>
-                )}
 
-                {/* The actions live in the side panel, where the
-                    facts do. */}
+                  <div className="rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-3 py-2.5">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                      FDV
+                    </div>
+                    <div className="mt-1 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                      {formatUsdCompact(coin.fdv)}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[10.5px] text-[var(--text-tertiary)]">
+                      Fully diluted
+                    </div>
+                  </div>
+
+                  <div className="rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-3 py-2.5">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                      24h volume
+                    </div>
+                    <div className="mt-1 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                      {formatUsdCompact(coin.volume24h)}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[10.5px] text-[var(--text-tertiary)]">
+                      Spot &amp; derivatives
+                    </div>
+                  </div>
+
+                  <div className="rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-3 py-2.5">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                      Circulating
+                    </div>
+                    <div className="mt-1 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                      {formatCompactNumber(coin.circulating)}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[10.5px] text-[var(--text-tertiary)]">
+                      {coin.symbol}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Quick Actions Bar */}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => sendToTrade(coin?.symbol ?? symbol)}
+                  className="btn-emerald !py-2 !text-[12.5px]"
+                >
+                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  Trade {coin?.symbol ?? symbol}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    sendToChat(
+                      `Analyze the market impact of ${coin?.symbol ?? symbol} right now: price ${formatPriceFull(coin?.price ?? 0)} (${(coin?.change24h ?? 0).toFixed(2)}% 24h, ${(coin?.change7d ?? 0).toFixed(2)}% 7d). Use on-chain and market data to identify the price catalysts and risks.`,
+                    )
+                  }
+                  className="btn-primary !py-2 !text-[12.5px]"
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  Ask Smoney AI
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     filterNewsBySymbol(coin?.symbol ?? symbol);
                     onClose();
                   }}
-                  className="btn-primary mt-4 w-full !py-2.5 !text-[13px]"
+                  className="btn-ghost ml-auto !py-2 !text-[12.5px]"
                 >
-                  Filter the newswire by {coin?.symbol ?? symbol} →
+                  Filter newswire by {coin?.symbol ?? symbol} →
                 </button>
-
-                <div className="mt-2 grid grid-cols-1 gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      sendToChat(
-                        `Analyze the market impact of ${coin?.symbol ?? symbol} right now: price ${formatPriceFull(coin?.price ?? 0)} (${(coin?.change24h ?? 0).toFixed(2)}% 24h, ${(coin?.change7d ?? 0).toFixed(2)}% 7d). Use on-chain and market data to identify the price catalysts and risks.`,
-                      )
-                    }
-                    className="btn-ghost !py-2 !text-[12.5px]"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-[var(--accent-blue)]" aria-hidden="true" />
-                    Ask AI about {coin?.symbol ?? symbol}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => sendToTrade(coin?.symbol ?? symbol)}
-                    className="btn-emerald !py-2 !text-[12.5px]"
-                  >
-                    <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-                    Trade {coin?.symbol ?? symbol}
-                  </button>
-                </div>
-
-                {/* ── Claude's desk read ─────────────────────────────
-                    The model's own read on the token, grounded on the
-                    live metrics above. It appears only when a model
-                    actually answered — the panel never fakes one. */}
-                {(deskRead || deskReadLoading) && (
-                  <div className="mt-4 rounded-lg border border-[var(--surface-line)] bg-[var(--surface-sunken)] p-3">
-                    <div className="flex items-center gap-1.5">
-                      <Sparkles
-                        className="h-3 w-3 text-[var(--accent-violet)]"
-                        aria-hidden="true"
-                      />
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-tertiary)]">
-                        Claude&apos;s desk read
-                      </span>
-                      {deskRead?.model && (
-                        <span className="ml-auto font-mono text-[10px] text-[var(--text-quaternary)]">
-                          {deskRead.model}
-                        </span>
-                      )}
-                    </div>
-
-                    {deskReadLoading ? (
-                      <p className="mt-2 flex items-center gap-1.5 text-[12px] text-[var(--text-quaternary)]">
-                        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                        Reading the tape…
-                      </p>
-                    ) : (
-                      <p className="mt-2 whitespace-pre-wrap text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                        {deskRead?.answer}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </aside>
+              </div>
             </div>
 
             {/* ── Related news ──────────────────────────────────── */}
@@ -833,7 +875,7 @@ function EquityModal({
         tabIndex={-1}
       />
 
-      <div className="relative z-10 my-auto w-full max-w-3xl overflow-hidden rounded-lg border border-[var(--surface-line-strong)] bg-[var(--surface-card)] shadow-pop animate-fade-in">
+      <div className="os-card relative z-10 my-auto w-full max-w-3xl overflow-hidden animate-fade-in">
         {/* ── Header ────────────────────────────────────────────── */}
         <div className="flex items-start gap-3 border-b border-[var(--surface-line)] px-5 py-4">
           <span

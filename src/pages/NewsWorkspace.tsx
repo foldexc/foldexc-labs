@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Search, Sparkles, Zap } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Loader2, Search, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
 import {
   fetchChannelCounts,
   fetchNews,
@@ -16,7 +17,9 @@ import { ArticleReader } from '../components/ArticleReader';
 import { ChannelRail } from '../components/ChannelRail';
 import { NewsAssetPill } from '../components/NewsAssetPill';
 import { NewsContextCard } from '../components/NewsContextCard';
-import { NewsMarketRail } from '../components/NewsMarketRail';import { useWorkspace } from '../context/WorkspaceProvider';
+import { NewsMarketRail } from '../components/NewsMarketRail';
+import { NewsStoryView } from '../components/NewsStoryView';
+import { useWorkspace } from '../context/WorkspaceProvider';
 import { useMarketData } from '../context/MarketDataProvider';
 
 /**
@@ -48,8 +51,8 @@ import { useMarketData } from '../context/MarketDataProvider';
  * action buttons hand the story to the AI chat or the trade ticket.
  */
 
-/** The live-feed poll interval. */
-const POLL_MS = 30_000;
+/** The live-feed poll interval (4s live cadence). */
+const POLL_MS = 4_000;
 
 /** One date group in the timeline. */
 interface DateGroup {
@@ -75,6 +78,7 @@ export default function NewsWorkspace() {
   const [symbol, setSymbol] = useState('');
   /** The free-text headline filter. */
   const [query, setQuery] = useState('');
+  const [soundOn, setSoundOn] = useState(false);
   /** Active channel filter — empty means "the default set". */
   const [channel, setChannel] = useState('');
   /** The per-channel counts for the left rail. */
@@ -85,6 +89,18 @@ export default function NewsWorkspace() {
   const [channelTotal, setChannelTotal] = useState(0);
   /** The story open in the in-app article reader. */
   const [reading, setReading] = useState<NewsStory | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const storyParam = searchParams.get('story');
+  const [activeStory, setActiveStory] = useState<NewsStory | null>(null);
+  /** 1-second ticking clock for Live HH:MM:SS and Xs ago counter. */
+  const [now, setNow] = useState(() => Date.now());
+  const seenIdsRef = useRef<Set<string>>(new Set());
+  const [flashIds, setFlashIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   /**
    * Open the in-app reader for a story.
@@ -102,13 +118,33 @@ export default function NewsWorkspace() {
     });
   }
 
+  // Load full single-article view whenever `?story=` changes in the URL.
+  useEffect(() => {
+    if (!storyParam) {
+      setActiveStory(null);
+      return;
+    }
+    const fromFeed = (feed?.items ?? []).find((s) => String(s.id) === storyParam);
+    if (fromFeed) setActiveStory(fromFeed);
+
+    let cancelled = false;
+    void fetchNewsStory(storyParam).then((full) => {
+      if (!cancelled && full) setActiveStory(full);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [storyParam, feed?.items]);
+
   // The left rail's Quick Channels link into a specific channel with
   // `?ch=key`. Read it once on mount so the deep link lands on the
   // right filter instead of the default feed.
   useEffect(() => {
-    const ch = new URLSearchParams(window.location.search).get('ch');
+    const ch = searchParams.get('ch');
     if (ch && ch.trim()) setChannel(ch.trim());
-  }, []);
+    const qParam = searchParams.get('q');
+    if (qParam && qParam.trim()) setQuery(qParam.trim());
+  }, [searchParams]);
 
   /**
    * The token modal can push a symbol filter onto this page — the
@@ -124,8 +160,27 @@ export default function NewsWorkspace() {
     try {
       const channels = channel ? [channel] : undefined;
       const next = await fetchNews({ limit: 60, channels });
-      setFeed(next);
-      registerFeedEquities(next);
+      const sorted = [...(next.items ?? [])].sort((a, b) => b.time - a.time);
+
+      if (seenIdsRef.current.size > 0) {
+        const arrived = sorted
+          .filter((item) => !seenIdsRef.current.has(String(item.id)))
+          .map((item) => String(item.id));
+        if (arrived.length > 0) {
+          setFlashIds((prev) => new Set([...prev, ...arrived]));
+          window.setTimeout(() => {
+            setFlashIds((prev) => {
+              const copy = new Set(prev);
+              for (const id of arrived) copy.delete(id);
+              return copy;
+            });
+          }, 2_400);
+        }
+      }
+      for (const item of sorted) seenIdsRef.current.add(String(item.id));
+
+      setFeed({ ...next, items: sorted });
+      registerFeedEquities({ ...next, items: sorted });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -226,20 +281,42 @@ export default function NewsWorkspace() {
      * below its content height so `flex-1` resolves against the
      * *viewport* rather than the content, and `overflow-y-auto` turns
      * the leftover into the scroll range.
-     *
-     * `pb-24` clears the floating AI command bar that sits over the
-     * bottom of the centre column.
      */
-    <div className="min-h-0 flex-1 overflow-y-auto pb-24">
-      {/*
-        The three-column grid.
-
-        eqn's own is `232px 776px 344px` with a 20px gutter, and the
-        whole thing is capped at 1440px. The centre column is the one
-        that flexes; the two rails keep their width so the feed's line
-        length never changes.
-      */}
-      <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-5 px-6 py-5 xl:grid-cols-[220px_minmax(0,1fr)_290px]">
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      {storyParam && activeStory ? (
+        <NewsStoryView
+          story={activeStory}
+          coinBySymbol={bySymbol}
+          onBack={() => {
+            const next = new URLSearchParams(searchParams);
+            next.delete('story');
+            setSearchParams(next);
+          }}
+          onSelectStory={(s) => {
+            setActiveStory(s);
+            const next = new URLSearchParams(searchParams);
+            next.set('story', String(s.id));
+            setSearchParams(next);
+          }}
+          onSelectChannel={(ch) => {
+            setChannel(ch);
+            const next = new URLSearchParams(searchParams);
+            next.delete('story');
+            if (ch) next.set('ch', ch);
+            setSearchParams(next);
+          }}
+          onOpenToken={openTokenModal}
+          onFilterSymbol={(sym) => {
+            setNewsFilterSymbol(sym);
+            const next = new URLSearchParams(searchParams);
+            next.delete('story');
+            setSearchParams(next);
+          }}
+          onAsk={sendToChat}
+          onTrade={sendToTrade}
+        />
+      ) : (
+      <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-5 px-6 py-5 xl:grid-cols-[256px_minmax(0,1fr)_290px]">
         {/* ── Left · the channels rail ──────────────────────── */}
         <ChannelRail
           active={channel}
@@ -251,95 +328,117 @@ export default function NewsWorkspace() {
 
         {/* ── Centre · the newswire ─────────────────────────── */}
         <section className="news-feed min-w-0" aria-label="24/7 newswire">
-          {/* The feed header. */}
-          <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="text-[19px] font-semibold leading-[1.3] tracking-[-0.015em] text-[var(--text-primary)]">
-              24/7 Newswire
-            </h1>
+          <div className="news-feed-card px-5 pb-3 pt-3.5">
+            {/* The unified feed header inside the card. */}
+            <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--border-subtle)] pb-3">
+              <h1 className="text-[17px] font-bold leading-none tracking-[-0.015em] text-[var(--text-primary)]">
+                24/7 Newswire
+              </h1>
 
-            {latest && (
-              <span className="text-[12.5px] text-[var(--text-tertiary)]">
-                Latest{' '}
-                <span className="font-mono tabular-nums text-[var(--text-primary)]">
-                  {clockOf(latest)}
+              {/* The filter field. */}
+              <div className="relative ml-auto">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-[13px] w-[13px] -translate-y-1/2 text-[var(--text-quaternary)]"
+                  aria-hidden="true"
+                />
+                <input
+                  className="news-feed-search"
+                  placeholder="Filter headlines or ticker..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  aria-label="Filter headlines"
+                />
+              </div>
+
+              {latest && (
+                <span className="hidden items-center gap-1 text-[11.5px] text-[var(--text-tertiary)] sm:inline-flex">
+                  <span>Latest</span>
+                  <span className="font-mono tabular-nums text-[var(--text-primary)]">
+                    {clockOf(latest)}
+                  </span>
+                  <span className="font-mono text-[11px] text-[var(--text-quaternary)]">
+                    ({new Date(latest).toLocaleDateString('en-CA')})
+                  </span>
                 </span>
+              )}
+
+              {/* The live pill with 1s ticking clock. */}
+              <span className="news-live-pill font-mono tabular-nums">
+                <span className="live-dot" aria-hidden="true" />
+                Live · {clockOf(now)}
               </span>
-            )}
 
-            {/* The filter field. */}
-            <div className="relative ml-auto">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-[14px] w-[14px] -translate-y-1/2 text-[var(--text-quaternary)]"
-                aria-hidden="true"
-              />
-              <input
-                className="news-feed-search"
-                placeholder="Filter headlines or ticker..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                aria-label="Filter headlines"
-              />
-            </div>
-
-            {/* The live pill. */}
-            <span className="news-live-pill">
-              <span className="live-dot" aria-hidden="true" />
-              Live
-            </span>
-          </header>
-
-          {/* The timeline. */}
-          {loading && items.length === 0 ? (
-            <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-[var(--text-tertiary)]">
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              Loading the newswire…
-            </div>
-          ) : error && items.length === 0 ? (
-            <div className="news-feed-card mt-4 px-5 py-6 text-center">
-              <p className="text-[13px] text-[var(--text-secondary)]">{error}</p>
               <button
                 type="button"
-                onClick={() => void load()}
-                className="btn-ghost mt-3 !py-1.5 text-[12px]"
+                onClick={() => setSoundOn((v) => !v)}
+                className="flex h-7 w-7 items-center justify-center rounded-[4px] border border-[var(--surface-line)] text-[var(--text-tertiary)] transition-colors hover:bg-[var(--surface-sunken)] hover:text-[var(--text-primary)]"
+                aria-label={soundOn ? 'Mute alert chime' : 'Enable alert chime'}
+                title={soundOn ? 'Alert sound on' : 'Alert sound off'}
               >
-                Try again
+                {soundOn ? (
+                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
               </button>
-            </div>
-          ) : groups.length === 0 ? (
-            <div className="py-24 text-center">
-              <p className="text-[13px] text-[var(--text-tertiary)]">
-                No stories match this filter.
-              </p>
-            </div>
-          ) : (
-            <div className="news-feed-card mt-4 px-5 pb-3 pt-1">
-              {groups.map((group) => (
-                <section key={group.day}>
-                  {/* The date divider. */}
-                  <div className="news-date-head">
-                    <span className="news-date-label">{group.label}</span>
-                    <span className="news-date-caption">{group.caption}</span>
-                    <span className="news-date-count">
-                      {group.items.length} {group.items.length === 1 ? 'item' : 'items'}
-                    </span>
-                  </div>
+            </header>
 
-                  {group.items.map((item, i) => (
-                    <NewsRow
-                      key={item.id}
-                      item={item}
-                      fresh={i === 0 && group === groups[0]}
-                      onAsk={sendToChat}
-                      onTrade={sendToTrade}
-                      onOpenToken={openTokenModal}
-                      onOpenArticle={() => openArticle(item)}
-                      coinBySymbol={bySymbol}
-                    />
-                  ))}
-                </section>
-              ))}
-            </div>
-          )}
+            {/* The timeline. */}
+            {loading && items.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-[var(--text-tertiary)]">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                Loading the newswire…
+              </div>
+            ) : error && items.length === 0 ? (
+              <div className="px-5 py-10 text-center">
+                <p className="text-[13px] text-[var(--text-secondary)]">{error}</p>
+                <button
+                  type="button"
+                  onClick={() => void load()}
+                  className="btn-ghost mt-3 !py-1.5 text-[12px]"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : groups.length === 0 ? (
+              <div className="py-24 text-center">
+                <p className="text-[13px] text-[var(--text-tertiary)]">
+                  No stories match this filter.
+                </p>
+              </div>
+            ) : (
+              <div>
+                {groups.map((group) => (
+                  <section key={group.day} className="news-date-group">
+                    {/* The date divider. */}
+                    <div className="news-date-head">
+                      <span className="news-date-label">{group.label}</span>
+                      <span className="news-date-caption">{group.caption}</span>
+                      <span className="news-date-count">
+                        {group.items.length} {group.items.length === 1 ? 'item' : 'items'}
+                      </span>
+                    </div>
+
+                    <div className="news-group-rows">
+                      {group.items.map((item, i) => (
+                        <NewsRow
+                          key={item.id}
+                          item={item}
+                          fresh={i === 0 && group === groups[0]}
+                          highlighted={flashIds.has(String(item.id))}
+                          onAsk={sendToChat}
+                          onTrade={sendToTrade}
+                          onOpenToken={openTokenModal}
+                          onOpenArticle={() => openArticle(item)}
+                          coinBySymbol={bySymbol}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
 
         {/* ── Right · the market rail ───────────────────────── */}
@@ -350,6 +449,7 @@ export default function NewsWorkspace() {
           onOpenMarkets={() => setWorkspace('markets')}
         />
       </div>
+      )}
 
       {/* ── In-app article reader ─────────────────────────────── */}
       <ArticleReader
@@ -370,6 +470,7 @@ export default function NewsWorkspace() {
 function NewsRow({
   item,
   fresh,
+  highlighted,
   onAsk,
   onTrade,
   onOpenToken,
@@ -379,6 +480,8 @@ function NewsRow({
   item: NewsStory;
   /** True for the very first row of the feed. */
   fresh: boolean;
+  /** True briefly when a newly polled headline arrives. */
+  highlighted: boolean;
   onAsk: (prompt: string) => void;
   onTrade: (symbol: string) => void;
   onOpenToken: (symbol: string) => void;
@@ -400,7 +503,18 @@ function NewsRow({
    */
   const pills = useMemo<RelatedToken[]>(() => {
     const resolved = item.relatedTokens ?? [];
-    if (resolved.length > 0) return resolved;
+    if (resolved.length > 0) {
+      return resolved.map((t) => {
+        const live = coinBySymbol.get(t.symbol.toUpperCase());
+        if (!live || t.priceFromHeadline) return t;
+        return {
+          ...t,
+          price: live.price > 0 ? live.price : t.price,
+          change24h: live.change24h,
+          icon: t.icon || live.icon || '',
+        };
+      });
+    }
 
     return item.coins
       .map((symbol) => {
@@ -424,7 +538,11 @@ function NewsRow({
     item.sourceIcon ?? eqnSourceLogo(item.source) ?? eqnChannel(item.channel)?.logo;
 
   return (
-    <article className="news-row">
+    <article
+      className={`news-row group transition-colors duration-500 ${
+        highlighted ? 'rounded-[4px] bg-[var(--accent-emerald-soft)]' : ''
+      }`}
+    >
       {/* ── The timestamp ────────────────────────────────────── */}
       <div className="news-row-when">
         <time
@@ -445,18 +563,13 @@ function NewsRow({
 
       {/* ── The channel mark ─────────────────────────────────── */}
       <div className="news-row-tags">
-        <ChannelLogo path={logo} size={18} className="rounded-[4px]" />
+        <ChannelLogo path={logo} channel={item.channel} size={20} className="rounded-[4px]" />
       </div>
 
       {/* ── The gap ──────────────────────────────────────────── */}
       <div className="news-row-gap" aria-hidden="true" />
 
       {/* ── The body ─────────────────────────────────────────── */}
-      {/*
-        The whole body is clickable and opens the in-app reader. The
-        asset pills and the action buttons stop the click so they keep
-        their own behaviour.
-      */}
       <div
         className="news-row-body"
         onClick={onOpenArticle}
@@ -470,13 +583,10 @@ function NewsRow({
           }
         }}
       >
-        {/* The headline and the two actions share a row: the text
-            takes the space it needs and the actions sit at the right
-            edge of the column. */}
-        <div className="news-row-head">
-          <h2 className="news-row-title">{item.title}</h2>
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="news-row-title min-w-0 flex-1">{item.title}</h2>
 
-          <div className="news-row-actions">
+          <div className="news-row-actions opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
             <button
               type="button"
               onClick={(e) => {
@@ -532,10 +642,6 @@ function NewsRow({
             ))}
           </div>
         )}
-
-        <div className="mt-1.5 truncate text-[11.5px] text-[var(--text-quaternary)]">
-          {item.source}
-        </div>
       </div>
     </article>
   );
@@ -544,6 +650,16 @@ function NewsRow({
 /* ────────────────────────────────────────────────────────────────────
    Helpers
    ──────────────────────────────────────────────────────────────────── */
+
+/** Relative age label from an elapsed millisecond delta (`4s ago`, `2m ago`). */
+function formatAgo(deltaMs: number): string {
+  const sec = Math.max(0, Math.floor(deltaMs / 1000));
+  if (sec < 60) return `${sec}s ago`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  return `${hr}h ago`;
+}
 
 /** `HH:MM:SS` from an epoch timestamp. */
 function clockOf(epochMs: number): string {
@@ -561,10 +677,11 @@ function clockOf(epochMs: number): string {
  * instead, which is how eqn dates its back-dated groups.
  */
 function groupByDate(items: NewsStory[]): DateGroup[] {
+  const sorted = [...items].sort((a, b) => b.time - a.time);
   const groups: DateGroup[] = [];
   const today = startOfDay(Date.now());
 
-  for (const item of items) {
+  for (const item of sorted) {
     const day = startOfDay(item.time);
     const label = new Date(day).toLocaleDateString('en-US', {
       month: 'short',
@@ -582,7 +699,7 @@ function groupByDate(items: NewsStory[]): DateGroup[] {
             ? 'Today'
             : diffDays === 1
               ? 'Yesterday'
-              : new Date(day).toLocaleDateString('en-US', { weekday: 'long' }),
+              : new Date(day).toLocaleDateString('en-US', { weekday: 'short' }),
         items: [],
       };
       groups.push(group);
@@ -590,7 +707,7 @@ function groupByDate(items: NewsStory[]): DateGroup[] {
     group.items.push(item);
   }
 
-  return groups;
+  return groups.sort((a, b) => b.day - a.day);
 }
 
 /** Midnight of the day an epoch timestamp falls in. */

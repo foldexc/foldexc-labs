@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import { CoinLogo as SharedCoinLogo } from '../CoinLogo';
 
 /**
  * Small shared primitives for the trading terminal.
@@ -71,45 +72,27 @@ export function MintPill({ mint, className = '' }: { mint: string; className?: s
   );
 }
 
-/** A circular token logo that falls back to the ticker's initial. */
+/** A circular token logo with full crypto, k-prefix, and equity resolution. */
 export function CoinLogo({
   src,
   symbol,
+  category,
   size = 22,
   className = '',
 }: {
   src?: string;
   symbol: string;
+  category?: 'crypto' | 'stonk';
   size?: number;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  const dim = Math.round(size * 0.82);
-
-  if (!src || failed) {
-    return (
-      <span
-        className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold
-          [background:var(--term-sunken)] [color:var(--term-fg-2)] ${className}`}
-        style={{ width: size, height: size, fontSize: dim }}
-        aria-hidden="true"
-      >
-        {symbol.slice(0, 1).toUpperCase()}
-      </span>
-    );
-  }
-
   return (
-    <img
+    <SharedCoinLogo
       src={src}
-      alt=""
-      width={size}
-      height={size}
-      loading="lazy"
-      onError={() => setFailed(true)}
-      className={`shrink-0 rounded-full object-cover ${className}`}
-      style={{ width: size, height: size }}
-      aria-hidden="true"
+      symbol={symbol}
+      category={category}
+      size={size}
+      className={className}
     />
   );
 }

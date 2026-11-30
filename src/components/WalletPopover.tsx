@@ -81,7 +81,7 @@ export function WalletPopover() {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label="Wallet and USDC balance"
-        className="flex items-center gap-2 rounded-full border border-[var(--surface-line)] bg-[var(--surface-card)] py-1 pl-2.5 pr-3 transition hover:bg-[var(--surface-sunken)]"
+        className="flex h-[30px] items-center gap-2 rounded-[4px] border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 transition hover:bg-[var(--bg-subtle)]"
       >
         <span
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${demo ? 'bg-amber-500' : 'bg-[var(--accent-emerald)]'}`}
@@ -98,18 +98,18 @@ export function WalletPopover() {
         <div
           role="dialog"
           aria-label="Wallet and payment history"
-          className="absolute right-0 top-full z-50 mt-2 w-[22rem] overflow-hidden rounded-xl border border-[var(--surface-line)] bg-[var(--surface-card)] shadow-pop"
+          className="os-card absolute right-0 top-full z-50 mt-2 w-[22rem] overflow-hidden"
         >
           {/* Header */}
-          <div className="flex items-center gap-2 border-b border-[var(--surface-line)] px-4 py-3">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--accent-emerald-soft)]">
+          <div className="os-header">
+            <span className="flex h-5 w-5 items-center justify-center rounded-[4px] border border-[var(--border-strong)] bg-[var(--accent-emerald-soft)]">
               <WalletIcon
-                className="h-3.5 w-3.5 text-[var(--accent-emerald)]"
+                className="h-3 w-3 text-[var(--accent-emerald)]"
                 aria-hidden="true"
               />
             </span>
-            <span className="text-sm font-semibold text-[var(--text-primary)]">Wallet</span>
-            <span className="text-[11px] capitalize text-[var(--text-quaternary)]">
+            <span className="os-title">Wallet</span>
+            <span className="font-mono text-[10.5px] capitalize text-[var(--text-muted)]">
               · {CONFIG.network}
             </span>
             <button

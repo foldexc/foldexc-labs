@@ -145,11 +145,11 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
       aria-label="Search"
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-xl border border-[var(--surface-line)] bg-white shadow-pop dark:bg-ink-900"
+        className="os-card w-full max-w-lg overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 border-b border-[var(--surface-line)] px-3.5 py-3">
-          <SearchIcon className="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+        <div className="os-header !h-11">
+          <SearchIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
           <input
             ref={inputRef}
             value={query}
@@ -157,7 +157,7 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
             onKeyDown={onKeyDown}
             placeholder={`Search ${TOTAL_PROVIDERS} APIs or recent queries…`}
             aria-label="Search services"
-            className="w-full bg-transparent text-sm text-gray-900 outline-none placeholder:text-gray-400 dark:text-gray-100 dark:placeholder:text-gray-600"
+            className="w-full bg-transparent text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
           />
         </div>
 

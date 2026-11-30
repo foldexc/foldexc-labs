@@ -3,30 +3,36 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Plus, ArrowUp, ChevronDown, CornerDownLeft } from 'lucide-react';
 import {
-  SLASH_COMMANDS,
-  TASK_COMMANDS,
-  routePrompt,
-  routeableProviders,
-} from '../services/aiRouter';
+  ArrowUp,
+  CornerDownLeft,
+  FileText,
+  Image as ImageIcon,
+  Plus,
+  Square,
+  StickyNote,
+  X,
+  Zap,
+} from 'lucide-react';
+import { SLASH_COMMANDS, TASK_COMMANDS, routePrompt } from '../services/aiRouter';
 import { formatPriceRange, TOTAL_PROVIDERS } from '../data/payshCatalog';
-import { computeFee } from '../services/fees';
+import type { ChatAttachment } from '../services/claudeApi';
 
 export interface ComposerProps {
   /** Current text. */
   value: string;
   onChange: (v: string) => void;
-  /** Send the message. */
-  onSubmit: () => void;
+  /** Send the message with optional attachments. */
+  onSubmit: (attachments?: ChatAttachment[]) => void;
   /** True while a turn is running — the send button becomes a stop button. */
   busy?: boolean;
   /** Stop the running turn. */
   onStop?: () => void;
-  /** Explicit provider pin (undefined = auto-route). */
+  /** Explicit provider pin (kept for backwards compatibility). */
   providerPin?: string;
   onProviderPinChange?: (slug: string | undefined) => void;
   /** Placeholder text. */
@@ -42,22 +48,20 @@ interface SlashItem {
   provider: string;
   hint: string;
   price: string;
-  /** Task commands carry a template that fills the input. */
   template?: string;
 }
 
+function makeAttachmentId(): string {
+  return `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
 /**
- * The chat composer.
+ * The AI Chat Composer.
  *
- * Mirrors Claude.ai: a large rounded input, a slash-command menu that
- * opens when the user types `/`, a left toolbar with an attach button and
- * an Auto-Route dropdown, and a right toolbar that shows the estimated
- * call cost next to a round send button.
- *
- * The slash menu leads with task-oriented commands — "scan a wallet",
- * "trace the whales", "summarise the news" — because the user thinks in
- * tasks, not vendor names. Raw provider commands stay available further
- * down the list for when a specific vendor is wanted.
+ * Features a Retro OS `+` attachment menu (Upload Image or Video,
+ * Upload File CSV/JSON/TXT/PDF/MD, Add Text Note), removable preview
+ * chips above the textarea, unclipped padding, a smart Auto-Route
+ * pill, and a high-contrast Send (↑) / Stop (■) button.
  */
 export function Composer({
   value,
@@ -65,19 +69,24 @@ export function Composer({
   onSubmit,
   busy = false,
   onStop,
-  providerPin,
-  onProviderPinChange,
-  placeholder = 'Ask any model. Pay per call in USDC.',
+  placeholder = 'Ask anything about Solana, Hyperliquid, news, or drop a chart...',
   children,
   hideHint = false,
 }: ComposerProps) {
   const [slashOpen, setSlashOpen] = useState(false);
   const [slashQuery, setSlashQuery] = useState('');
   const [slashIndex, setSlashIndex] = useState(0);
-  const [routeOpen, setRouteOpen] = useState(false);
+
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteText, setNoteText] = useState('');
+  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const slashMenuRef = useRef<HTMLDivElement>(null);
-  const routeMenuRef = useRef<HTMLDivElement>(null);
+  const plusMenuRef = useRef<HTMLDivElement>(null);
+  const mediaInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   /* ── Slash-command detection ─────────────────────────────────── */
   const slashItems = useMemo<SlashItem[]>(() => {
@@ -121,7 +130,6 @@ export function Composer({
     setSlashIndex(0);
   }, [slashQuery]);
 
-  // Close the slash menu when clicking outside it.
   useEffect(() => {
     if (!slashOpen) return;
     const onPointer = (e: PointerEvent) => {
@@ -131,29 +139,118 @@ export function Composer({
     return () => window.removeEventListener('pointerdown', onPointer);
   }, [slashOpen]);
 
-  // Close the route dropdown when clicking outside it.
   useEffect(() => {
-    if (!routeOpen) return;
+    if (!plusOpen) return;
     const onPointer = (e: PointerEvent) => {
-      if (!routeMenuRef.current?.contains(e.target as Node)) setRouteOpen(false);
+      if (!plusMenuRef.current?.contains(e.target as Node)) setPlusOpen(false);
     };
     window.addEventListener('pointerdown', onPointer);
     return () => window.removeEventListener('pointerdown', onPointer);
-  }, [routeOpen]);
+  }, [plusOpen]);
 
-  /* ── Auto-route estimate ─────────────────────────────────────── */
-  const estimate = useMemo(() => {
-    if (!value.trim()) return null;
-    return routePrompt(value, providerPin);
-  }, [value, providerPin]);
+  /* ── Attachment handlers ─────────────────────────────────────── */
+  async function handleMediaFiles(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    setPlusOpen(false);
+    for (const file of files) {
+      if (file.type.startsWith('image/')) {
+        const dataUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result ?? ''));
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+        });
+        if (dataUrl) {
+          setAttachments((prev) => [
+            ...prev,
+            {
+              id: makeAttachmentId(),
+              kind: 'image',
+              name: file.name,
+              mimeType: file.type,
+              data: dataUrl,
+              size: file.size,
+            },
+          ]);
+        }
+      } else {
+        setAttachments((prev) => [
+          ...prev,
+          {
+            id: makeAttachmentId(),
+            kind: 'video',
+            name: file.name,
+            mimeType: file.type || 'video/mp4',
+            data: `Video file (${Math.round(file.size / 1024)} KB)`,
+            size: file.size,
+          },
+        ]);
+      }
+    }
+  }
 
-  const routeProviders = useMemo(() => routeableProviders(), []);
+  async function handleTextFiles(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    setPlusOpen(false);
+    for (const file of files) {
+      let text = '';
+      try {
+        text = (await file.text()).slice(0, 50_000);
+      } catch {
+        text = `[Binary file: ${file.name}, ${file.size} bytes]`;
+      }
+      setAttachments((prev) => [
+        ...prev,
+        {
+          id: makeAttachmentId(),
+          kind: 'file',
+          name: file.name,
+          mimeType: file.type || 'text/plain',
+          data: text,
+          size: file.size,
+        },
+      ]);
+    }
+  }
 
-  /* ── Behaviour ───────────────────────────────────────────────── */
+  function handleAttachNote() {
+    const clean = noteText.trim();
+    if (!clean) return;
+    setAttachments((prev) => [
+      ...prev,
+      {
+        id: makeAttachmentId(),
+        kind: 'note',
+        name: `Note (${clean.length} chars)`,
+        mimeType: 'text/plain',
+        data: clean.slice(0, 50_000),
+        size: clean.length,
+      },
+    ]);
+    setNoteText('');
+    setNoteOpen(false);
+  }
+
+  function removeAttachment(id: string) {
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+  }
+
+  /* ── Submit & Keyboard ───────────────────────────────────────── */
+  const hasContent = Boolean(value.trim() || attachments.length > 0);
+
+  function triggerSubmit() {
+    if (busy || !hasContent) return;
+    const outgoing = attachments.length > 0 ? attachments : undefined;
+    setAttachments([]);
+    setNoteOpen(false);
+    setPlusOpen(false);
+    onSubmit(outgoing);
+  }
 
   function applySlash(command: string, template?: string) {
     const rest = value.includes(' ') ? value.slice(value.indexOf(' ') + 1) : '';
-    // Task commands expand into a ready-to-run prompt template.
     const next = template ? `${template}${rest}` : rest ? `/${command} ${rest}` : `/${command}`;
     onChange(next);
     setSlashOpen(false);
@@ -187,7 +284,7 @@ export function Composer({
 
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (!busy && value.trim()) onSubmit();
+      triggerSubmit();
       return;
     }
 
@@ -209,35 +306,46 @@ export function Composer({
     }
   }
 
-  // Auto-grow the textarea up to a cap.
+  // Auto-grow textarea up to 200px without clipping placeholder.
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+    el.style.height = `${Math.max(44, Math.min(el.scrollHeight, 200))}px`;
   }, [value]);
-
-  const estimateText = estimate
-    ? estimate.estimatedUsdc === 0
-      ? 'Est. FREE via pay.sh'
-      : (() => {
-          const f = computeFee(estimate.estimatedUsdc);
-          return `Est. $${f.baseUsdc.toFixed(3)} + ${f.feePercent.toFixed(0)}% fee = $${f.totalUsdc.toFixed(3)} USDC`;
-        })()
-    : 'Est. ~$0.001 USDC via pay.sh';
 
   return (
     <div className="relative">
+      {/* Hidden file inputs */}
+      <input
+        ref={mediaInputRef}
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        onChange={(e) => void handleMediaFiles(e)}
+        className="hidden"
+        aria-hidden="true"
+      />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv,.json,.txt,.pdf,.md,text/*"
+        multiple
+        onChange={(e) => void handleTextFiles(e)}
+        className="hidden"
+        aria-hidden="true"
+      />
+
       {/* ── Slash-command menu ─────────────────────────────────── */}
       {slashOpen && slashItems.length > 0 && (
         <div
           ref={slashMenuRef}
           role="listbox"
           aria-label="Quick API picker"
-          className="absolute bottom-full left-0 z-40 mb-2 max-h-80 w-full overflow-y-auto rounded-xl border border-[var(--surface-line)] bg-[var(--surface-card)] shadow-pop sm:max-w-md"
+          className="absolute bottom-full left-0 z-40 mb-2 max-h-80 w-full overflow-y-auto rounded-[6px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] shadow-[var(--sh-2)] sm:max-w-md"
         >
           <div className="border-b border-[var(--surface-line)] px-3 py-2">
-            <span className="text-[12.5px] font-semibold text-[var(--text-tertiary)] text-[var(--text-quaternary)]">
+            <span className="text-[12px] font-semibold text-[var(--text-tertiary)]">
               Quick actions · {TOTAL_PROVIDERS} metered APIs
             </span>
           </div>
@@ -249,11 +357,11 @@ export function Composer({
                   aria-selected={i === slashIndex}
                   onMouseEnter={() => setSlashIndex(i)}
                   onClick={() => applySlash(item.command, item.template)}
-                  className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${
+                  className={`flex w-full items-center gap-3 rounded-[4px] px-2.5 py-2 text-left transition ${
                     i === slashIndex ? 'bg-[var(--surface-sunken)]' : ''
                   }`}
                 >
-                  <code className="shrink-0 rounded-md bg-[var(--surface-sunken)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                  <code className="shrink-0 rounded bg-[var(--surface-sunken)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
                     /{item.command}
                   </code>
                   <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-tertiary)]">
@@ -273,6 +381,75 @@ export function Composer({
       <div className="composer">
         {children}
 
+        {/* Attached preview chips */}
+        {attachments.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--surface-line)] px-3.5 pb-2 pt-2.5">
+            {attachments.map((att) => (
+              <span
+                key={att.id}
+                className="inline-flex max-w-[220px] items-center gap-1.5 rounded-[4px] border border-[var(--ink-border)] bg-[var(--surface-sunken)] px-2 py-1 text-[11.5px] font-medium text-[var(--text-primary)]"
+              >
+                {att.kind === 'image' ? (
+                  <img
+                    src={att.data}
+                    alt=""
+                    className="h-4 w-4 shrink-0 rounded-[2px] border border-[var(--surface-line-strong)] object-cover"
+                  />
+                ) : att.kind === 'note' ? (
+                  <StickyNote className="h-3.5 w-3.5 shrink-0 text-[var(--accent-blue)]" aria-hidden="true" />
+                ) : (
+                  <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
+                )}
+                <span className="truncate font-mono text-[11px]">{att.name}</span>
+                <button
+                  type="button"
+                  onClick={() => removeAttachment(att.id)}
+                  aria-label={`Remove ${att.name}`}
+                  className="ml-0.5 rounded p-0.5 text-[var(--text-tertiary)] transition hover:bg-[var(--surface-card)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Inline Add Text Note drawer */}
+        {noteOpen && (
+          <div className="border-b border-[var(--surface-line)] bg-[var(--surface-sunken)] px-3.5 py-2.5">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                <StickyNote className="h-3.5 w-3.5 text-[var(--accent-blue)]" aria-hidden="true" />
+                Add Text Note
+              </span>
+              <button
+                type="button"
+                onClick={() => setNoteOpen(false)}
+                className="text-[11px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+              >
+                Cancel
+              </button>
+            </div>
+            <textarea
+              value={noteText}
+              onChange={(e) => setNoteText(e.target.value)}
+              rows={3}
+              placeholder="Paste wallet addresses, trade logs, or research notes..."
+              className="w-full resize-y rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] px-2.5 py-2 font-mono text-[12px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]"
+            />
+            <div className="mt-1.5 flex justify-end">
+              <button
+                type="button"
+                onClick={handleAttachNote}
+                disabled={!noteText.trim()}
+                className="rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[#141414] px-2.5 py-1 text-[11.5px] font-semibold text-[#F4F3EE] shadow-[1px_1px_0px_var(--ink-border)] transition disabled:opacity-40 dark:bg-[#ECEAE2] dark:text-[#111110]"
+              >
+                Attach Note
+              </button>
+            </div>
+          </div>
+        )}
+
         <textarea
           ref={textareaRef}
           value={value}
@@ -281,117 +458,100 @@ export function Composer({
           rows={1}
           placeholder={placeholder}
           aria-label="Ask a question or type a /api command"
-          className="block max-h-[200px] w-full resize-none bg-transparent px-4 pb-2 pt-3.5 text-[15px] leading-relaxed text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]"
+          className="block min-h-[44px] max-h-[200px] w-full resize-none bg-transparent px-4 py-2.5 text-[15px] leading-normal text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]"
         />
 
         {/* ── Toolbar ───────────────────────────────────────────── */}
-        <div className="flex items-center gap-1.5 px-2.5 pb-2.5">
-          <button
-            type="button"
-            className="btn-icon !h-8 !w-8"
-            aria-label="Attach a file, wallet address or contract"
-            title="Attach"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-          </button>
-
-          {/* Auto-Route dropdown */}
-          <div className="relative" ref={routeMenuRef}>
+        <div className="flex items-center gap-2 px-3 pb-2.5 pt-0.5">
+          {/* + Attachment menu */}
+          <div className="relative" ref={plusMenuRef}>
             <button
               type="button"
-              onClick={() => setRouteOpen((v) => !v)}
-              aria-expanded={routeOpen}
-              aria-haspopup="listbox"
-              className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--surface-sunken)]"
+              onClick={() => setPlusOpen((v) => !v)}
+              aria-expanded={plusOpen}
+              aria-haspopup="menu"
+              aria-label="Attach image, file, or note"
+              title="Attach image, file, or note"
+              className="flex h-8 w-8 items-center justify-center rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] text-[var(--text-primary)] transition hover:bg-[var(--surface-card)]"
             >
-              <span className="max-w-[9rem] truncate">
-                {providerPin
-                  ? routeProviders.find((p) => p.slug === providerPin)?.title ?? 'Auto-Route'
-                  : 'Auto-Route API'}
-              </span>
-              <ChevronDown
-                className={`h-3 w-3 text-[var(--text-quaternary)] transition ${routeOpen ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
+              <Plus className={`h-4 w-4 transition-transform ${plusOpen ? 'rotate-45' : ''}`} aria-hidden="true" />
             </button>
 
-            {routeOpen && (
+            {plusOpen && (
               <div
-                role="listbox"
-                aria-label="Select provider"
-                className="absolute bottom-full left-0 z-40 mb-2 max-h-80 w-80 overflow-y-auto rounded-xl border border-[var(--surface-line)] bg-[var(--surface-card)] shadow-pop"
+                role="menu"
+                aria-label="Attachment options"
+                className="os-card absolute bottom-full left-0 z-40 mb-2 w-64 rounded-[6px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] p-1 shadow-[var(--sh-2)]"
               >
                 <button
-                  role="option"
-                  aria-selected={!providerPin}
-                  onClick={() => {
-                    onProviderPinChange?.(undefined);
-                    setRouteOpen(false);
-                  }}
-                  className={`flex w-full items-center gap-2 border-b border-[var(--surface-line)] px-3 py-2.5 text-left transition hover:bg-[var(--surface-sunken)] ${
-                    !providerPin ? 'bg-[var(--surface-sunken)]' : ''
-                  }`}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => mediaInputRef.current?.click()}
+                  className="flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-sunken)]"
                 >
-                  <span className="text-xs font-medium text-[var(--text-primary)]">
-                    Auto-Route
-                  </span>
-                  <span className="ml-auto text-[10px] text-[var(--text-quaternary)]">
-                    smart
-                  </span>
+                  <ImageIcon className="h-4 w-4 shrink-0 text-[var(--accent-blue)]" aria-hidden="true" />
+                  <span>Upload Image or Video</span>
                 </button>
-                <ul className="p-1">
-                  {routeProviders.map((p) => (
-                    <li key={p.slug}>
-                      <button
-                        role="option"
-                        aria-selected={providerPin === p.slug}
-                        onClick={() => {
-                          onProviderPinChange?.(p.slug);
-                          setRouteOpen(false);
-                        }}
-                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[var(--surface-sunken)] ${
-                          providerPin === p.slug ? 'bg-[var(--surface-sunken)]' : ''
-                        }`}
-                      >
-                        <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-secondary)]">
-                          {p.title}
-                        </span>
-                        <span className="shrink-0 font-mono text-[10px] text-[var(--text-quaternary)]">
-                          {formatPriceRange(p)}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-sunken)]"
+                >
+                  <FileText className="h-4 w-4 shrink-0 text-[var(--accent-emerald)]" aria-hidden="true" />
+                  <span>Upload File (CSV, JSON, TXT, PDF, MD)</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setPlusOpen(false);
+                    setNoteOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-sunken)]"
+                >
+                  <StickyNote className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                  <span>Add Text Note</span>
+                </button>
               </div>
             )}
           </div>
 
-          {/* Right side: estimate + send */}
+          {/* Smart Auto-Route pill (non-dropdown) */}
+          <span
+            className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--ink-border)] bg-[var(--surface-sunken)] px-2 py-1 text-[11.5px] font-medium text-[var(--text-secondary)]"
+            title={`Queries are automatically routed across ${TOTAL_PROVIDERS} intelligence & market data providers`}
+          >
+            <Zap className="h-3 w-3 text-[var(--accent-emerald)]" aria-hidden="true" />
+            Auto-Route
+          </span>
+
+          {/* Right side: Send (↑) / Stop (■) button */}
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden font-mono text-[11px] text-[var(--text-tertiary)] sm:block">
-              {estimateText}
-            </span>
             {busy ? (
               <button
                 type="button"
                 onClick={onStop}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-blue)] text-white transition hover:bg-[var(--accent-blue-hover)]"
-                aria-label="Stop generating the answer"
-                title="Stop"
+                className="flex h-8 w-8 items-center justify-center rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[#141414] text-[#F4F3EE] shadow-[2px_2px_0px_var(--ink-border)] transition hover:opacity-90 dark:bg-[#ECEAE2] dark:text-[#111110]"
+                aria-label="Stop generating"
+                title="Stop generating"
               >
-                <span className="h-2.5 w-2.5 rounded-sm bg-current" aria-hidden="true" />
+                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
               </button>
             ) : (
               <button
                 type="button"
-                onClick={onSubmit}
-                disabled={!value.trim()}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-blue)] text-white transition hover:bg-[var(--accent-blue-hover)] disabled:opacity-30"
-                aria-label="Send"
+                onClick={triggerSubmit}
+                disabled={!hasContent}
+                className={`flex h-8 w-8 items-center justify-center rounded-[4px] border-[1.5px] border-[var(--ink-border)] transition ${
+                  hasContent
+                    ? 'bg-[#141414] text-[#F4F3EE] shadow-[2px_2px_0px_var(--ink-border)] hover:opacity-90 dark:bg-[#ECEAE2] dark:text-[#111110]'
+                    : 'bg-[var(--surface-sunken)] text-[var(--text-tertiary)]'
+                }`}
+                aria-label="Send message"
                 title="Send (Enter)"
               >
-                <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                <ArrowUp className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -401,7 +561,7 @@ export function Composer({
       {!hideHint && (
         <p className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-center text-[11px] text-[var(--text-quaternary)]">
           <CornerDownLeft className="h-3 w-3" aria-hidden="true" />
-          Enter to send · Shift+Enter for a new line · type <code className="font-mono">/</code> to pick an API
+          Enter to send · Shift+Enter for new line · + to attach image, file, or note
         </p>
       )}
     </div>

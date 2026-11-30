@@ -117,6 +117,7 @@ const CHANNEL_ICONS: Record<string, ChannelIconSpec> = {
   /* ── Monitors · posts & earn ────────────────────────────── */
   cz: { icon: AtSign, tint: '#e08a00' },
   elon: { icon: MessageSquare, tint: '#64748b' },
+  sol_founder: { icon: Sparkles, tint: '#9945ff' },
   earn: { icon: Coins, tint: '#059669' },
 
   /* ── The pinned "everything" row ────────────────────────── */

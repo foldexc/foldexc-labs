@@ -55,8 +55,9 @@ export const EQN_CHANNELS: EqnChannel[] = [
   { key: 'tfmoves', label: 'US Stocks', description: 'US stocks with large moves', group: 'mkt', kind: 'major' },
   { key: 'oi', label: 'OI', description: 'Open interest changes', group: 'mkt', kind: 'oi', noisy: true },
   { key: 'pricechange', label: 'Price', description: 'Price ticks — very noisy', group: 'mkt', kind: 'price', noisy: true },
-  { key: 'cz', label: 'CZ', description: 'CZ & Yi He', group: 'feed', kind: 'tweet', logo: 'src/cz.webp' },
-  { key: 'elon', label: 'Elon', description: 'Elon Musk posts', group: 'feed', kind: 'tweet', logo: 'src/elon.webp' },
+  { key: 'cz', label: 'CZ & Yi He', description: 'CZ & Yi He', group: 'feed', kind: 'tweet', logo: 'src/cz.webp' },
+  { key: 'elon', label: 'Elon Musk', description: 'Elon Musk posts', group: 'feed', kind: 'tweet', logo: 'src/elon.webp' },
+  { key: 'sol_founder', label: 'Solana / Toly', description: 'Anatoly Yakovenko (@toly) & Solana updates', group: 'feed', kind: 'tweet' },
   { key: 'earn', label: 'Earn', description: 'Earn reminders', group: 'feed', kind: 'earn' },
 ];
 

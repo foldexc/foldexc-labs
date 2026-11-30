@@ -85,7 +85,8 @@ export async function fetchTokenDetail(
   timeframe: Timeframe = '1h',
 ): Promise<TokenDetail> {
   const res = await fetch(
-    `${GATEWAY}/token/${encodeURIComponent(symbol)}?tf=${timeframe}`,
+    `${GATEWAY}/token/${encodeURIComponent(symbol)}?timeframe=${timeframe}`,
+    { cache: 'no-store' },
   );
   if (!res.ok) {
     if (res.status === 404) throw new Error(`No market data for ${symbol}`);

@@ -91,6 +91,14 @@ export const PROVIDER_ROUTES: Record<string, ProviderRoute> = {
     reference: true,
     label: 'Smoney Wire News Search',
   },
+  'smoney/ai-assistant': {
+    slug: 'smoney/ai-assistant',
+    origin: 'https://debugger.pay.sh',
+    path: '/mpp/quote/SOL',
+    method: 'GET',
+    reference: true,
+    label: 'Smoney AI Assistant',
+  },
   'birdeye/data': {
     slug: 'birdeye/data',
     origin: 'https://debugger.pay.sh',

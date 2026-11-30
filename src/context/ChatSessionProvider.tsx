@@ -11,7 +11,7 @@ import {
 import { useSmoneyWallet } from './WalletProvider';
 import { useBalance } from './BalanceProvider';
 import { runChatTurn, type TurnStatus } from '../services/chatEngine';
-import type { ClaudeSource } from '../services/claudeApi';
+import type { ChatAttachment, ClaudeSource, RelatedNewsItem } from '../services/claudeApi';
 import { routePrompt } from '../services/aiRouter';
 import type { Receipt } from '../services/workspaceApi';
 
@@ -32,6 +32,7 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  attachments?: ChatAttachment[];
   /** Payment card data (assistant messages only). */
   providerTitle?: string;
   providerSlug?: string;
@@ -56,14 +57,16 @@ export interface ChatMessage {
     model: string;
     source: ClaudeSource;
   };
+  /** Top matching live headlines returned alongside the answer. */
+  relatedNews?: RelatedNewsItem[];
 }
 
 interface ChatSessionContextValue {
   messages: ChatMessage[];
   /** True while a turn is running. */
   busy: boolean;
-  /** Send a prompt and run a paid turn. */
-  send: (prompt: string) => Promise<void>;
+  /** Send a prompt (and optional attachments) and run a paid turn. */
+  send: (prompt: string, attachments?: ChatAttachment[]) => Promise<void>;
   /** Abort the running turn. */
   stop: () => void;
   /** Clear the transcript. */
@@ -110,22 +113,29 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
    * wallet. Dropping it would look like the app ignored them, so it
    * is parked here and replayed the moment an address shows up.
    */
-  const pendingRef = useRef<string | null>(null);
+  const pendingRef = useRef<{ prompt: string; attachments?: ChatAttachment[] } | null>(null);
 
   const send = useCallback(
-    async (rawPrompt: string) => {
-      const prompt = rawPrompt.trim();
-      if (!prompt || busy) return;
+    async (rawPrompt: string, attachments?: ChatAttachment[]) => {
+      const cleanPrompt = rawPrompt.trim();
+      const hasAttachments = Boolean(attachments && attachments.length > 0);
+      if ((!cleanPrompt && !hasAttachments) || busy) return;
+      const prompt = cleanPrompt || 'Analyze the attached content.';
 
       if (!address) {
         // Connect the demo wallet and replay this prompt once the
         // address arrives — see the effect below.
-        pendingRef.current = prompt;
+        pendingRef.current = { prompt, attachments };
         connectDemo();
         return;
       }
 
-      const userMsg: ChatMessage = { id: nextId(), role: 'user', text: prompt };
+      const userMsg: ChatMessage = {
+        id: nextId(),
+        role: 'user',
+        text: cleanPrompt,
+        attachments: hasAttachments ? attachments : undefined,
+      };
       const assistantId = nextId();
       const estimate = routePrompt(prompt);
 
@@ -155,9 +165,19 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
         );
 
       try {
+        const history = messages
+          .filter((m) => !m.busy && m.text.trim().length > 0)
+          .slice(-12)
+          .map((m) => ({
+            role: m.role,
+            content: m.text.trim(),
+          }));
+
         const result = await runChatTurn({
           prompt,
           address,
+          attachments,
+          messages: history,
           signal: controller.signal,
           onStatus: (status) => patch({ status }),
           onDelta: (chunk) =>
@@ -176,6 +196,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
           challengeLive: result.challengeLive,
           reference: result.reference,
           claude: result.claude,
+          relatedNews: result.relatedNews,
           busy: false,
         });
         void refreshBalance();
@@ -203,9 +224,9 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
   /* ── Replay a prompt that waited for the wallet ──────────────── */
   useEffect(() => {
     if (!address || !pendingRef.current || busy) return;
-    const prompt = pendingRef.current;
+    const pending = pendingRef.current;
     pendingRef.current = null;
-    void send(prompt);
+    void send(pending.prompt, pending.attachments);
   }, [address, busy, send]);
 
   const reset = useCallback(() => {

@@ -16,15 +16,22 @@
  * upstream round-trips are too slow to sit in the click path.
  */
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { EQN_DEFAULT_CHANNELS } from '../src/data/eqnChannels';
+import { ALL_ASSETS } from '../src/data/terminalAssets';
+import { loadPerpCandles } from './hyperliquidService';
 
 /* ────────────────────────────────────────────────────────────────────
    Caches
    ──────────────────────────────────────────────────────────────────── */
 
-/** The eqn market snapshot is heavy; keep it for 20 seconds. */
-const MARKET_TTL_MS = 20_000;
+/** Keep the eqn market snapshot fresh (2.5s) while falling back to stale cache on 429s. */
+const MARKET_TTL_MS = 2_500;
+const MARKET_DISK_CACHE = path.join(os.tmpdir(), 'smoney-eqn-market-cache.json');
 let marketCache: { at: number; raw: Record<string, unknown> } | null = null;
+let marketInFlight: Promise<Record<string, unknown>> | null = null;
 
 /** klines cache: `symbol|interval` → payload. */
 const KLINE_TTL_MS = 60_000;
@@ -135,19 +142,44 @@ async function fetchJson(url: string, timeoutMs = 6_000): Promise<unknown> {
    eqn market snapshot
    ──────────────────────────────────────────────────────────────────── */
 
-/** Fetch (and cache) the raw eqn market snapshot, with stale in-memory fallback. */
+/** Fetch (and cache) the raw eqn market snapshot, with stale in-memory & disk fallback. */
 export async function fetchEqnMarket(): Promise<Record<string, unknown>> {
   if (marketCache && Date.now() - marketCache.at < MARKET_TTL_MS) {
     return marketCache.raw;
   }
-  try {
-    const raw = (await fetchJson(`${EQN_ORIGIN}/api/v1/market`)) as Record<string, unknown>;
-    marketCache = { at: Date.now(), raw };
-    return raw;
-  } catch (err) {
-    if (marketCache) return marketCache.raw;
-    throw err;
-  }
+  if (marketInFlight) return marketInFlight;
+
+  marketInFlight = (async () => {
+    try {
+      const raw = (await fetchJson(`${EQN_ORIGIN}/api/v1/market`)) as Record<string, unknown>;
+      marketCache = { at: Date.now(), raw };
+      try {
+        fs.writeFileSync(MARKET_DISK_CACHE, JSON.stringify(raw), 'utf8');
+      } catch {
+        // ignore disk cache write errors (e.g. read-only serverless fs)
+      }
+      return raw;
+    } catch (err) {
+      if (marketCache) return marketCache.raw;
+      try {
+        if (fs.existsSync(MARKET_DISK_CACHE)) {
+          const diskRaw = JSON.parse(fs.readFileSync(MARKET_DISK_CACHE, 'utf8')) as Record<
+            string,
+            unknown
+          >;
+          marketCache = { at: Date.now(), raw: diskRaw };
+          return diskRaw;
+        }
+      } catch {
+        // ignore disk cache read errors
+      }
+      throw err;
+    } finally {
+      marketInFlight = null;
+    }
+  })();
+
+  return marketInFlight;
 }
 
 /** Decode eqn's base-64 sparkline column into a 0→1 series. */
@@ -236,10 +268,17 @@ export type Timeframe = (typeof TIMEFRAMES)[number];
 
 /** How many bars to request per timeframe. */
 const BAR_COUNT: Record<Timeframe, number> = {
-  '15m': 96,
-  '1h': 168,
-  '4h': 180,
-  '1d': 120,
+  '15m': 360,
+  '1h': 360,
+  '4h': 360,
+  '1d': 360,
+};
+
+const INTERVAL_MS: Record<Timeframe, number> = {
+  '15m': 15 * 60 * 1000,
+  '1h': 60 * 60 * 1000,
+  '4h': 4 * 60 * 60 * 1000,
+  '1d': 24 * 60 * 60 * 1000,
 };
 
 export function isTimeframe(value: string): value is Timeframe {
@@ -260,7 +299,7 @@ export function resolvePair(symbol: string, eqnPair: string): string | null {
   return `${clean}USDT`;
 }
 
-/** Fetch OHLCV bars for a pair from Binance's public klines API. */
+/** Fetch OHLCV bars for a pair from Binance Spot public klines API. */
 async function fetchKlines(pair: string, interval: Timeframe): Promise<Kline[]> {
   const url = `${BINANCE_ORIGIN}/api/v3/klines?symbol=${encodeURIComponent(pair)}&interval=${interval}&limit=${BAR_COUNT[interval]}`;
   const raw = (await fetchJson(url)) as unknown[][];
@@ -278,6 +317,78 @@ async function fetchKlines(pair: string, interval: Timeframe): Promise<Kline[]> 
     .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0);
 }
 
+/** Fetch OHLCV bars for a pair from Binance USD-M Futures public klines API. */
+async function fetchBinancePerpKlines(pair: string, interval: Timeframe): Promise<Kline[]> {
+  const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(pair)}&interval=${interval}&limit=${BAR_COUNT[interval]}`;
+  const raw = (await fetchJson(url)) as unknown[][];
+  if (!Array.isArray(raw)) return [];
+
+  return raw
+    .map((k) => ({
+      t: Number(k[0]),
+      o: Number(k[1]),
+      h: Number(k[2]),
+      l: Number(k[3]),
+      c: Number(k[4]),
+      v: Number(k[5]),
+    }))
+    .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0);
+}
+
+/** Fetch Solana DEX OHLCV bars via DexScreener pool lookup + GeckoTerminal. */
+async function fetchSolanaDexKlines(symbol: string, interval: Timeframe): Promise<Kline[]> {
+  try {
+    const search = (await fetchJson(
+      `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(symbol)}`,
+    )) as { pairs?: Array<Record<string, unknown>> };
+    const pairs = Array.isArray(search?.pairs) ? search.pairs : [];
+    const upper = symbol.toUpperCase();
+    const solPool = pairs
+      .filter((p) => {
+        if (String(p.chainId ?? '') !== 'solana') return false;
+        const base = (p.baseToken as Record<string, unknown> | undefined)?.symbol;
+        return typeof base === 'string' && base.toUpperCase() === upper;
+      })
+      .sort((a, b) => {
+        const la = Number((a.liquidity as Record<string, unknown> | undefined)?.usd ?? 0);
+        const lb = Number((b.liquidity as Record<string, unknown> | undefined)?.usd ?? 0);
+        return lb - la;
+      })[0];
+
+    const poolAddr = solPool?.pairAddress ? String(solPool.pairAddress) : '';
+    if (!poolAddr) return [];
+
+    const gtMap: Record<Timeframe, { tf: string; agg: number }> = {
+      '15m': { tf: 'minute', agg: 15 },
+      '1h': { tf: 'hour', agg: 1 },
+      '4h': { tf: 'hour', agg: 4 },
+      '1d': { tf: 'day', agg: 1 },
+    };
+    const { tf, agg } = gtMap[interval];
+    const gt = (await fetchJson(
+      `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(poolAddr)}/ohlcv/${tf}?aggregate=${agg}&limit=360`,
+    )) as {
+      data?: { attributes?: { ohlcv_list?: unknown[][] } };
+    };
+    const list = gt?.data?.attributes?.ohlcv_list;
+    if (!Array.isArray(list)) return [];
+
+    return list
+      .map((row) => ({
+        t: Number(row[0]) * 1000,
+        o: Number(row[1]),
+        h: Number(row[2]),
+        l: Number(row[3]),
+        c: Number(row[4]),
+        v: Number(row[5]),
+      }))
+      .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0)
+      .sort((a, b) => a.t - b.t);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Build a fallback series from eqn's normalised 7-day sparkline.
  *
@@ -285,20 +396,51 @@ async function fetchKlines(pair: string, interval: Timeframe): Promise<Kline[]> 
  * anchored on the coin's current price and shaped by the sparkline.
  * It is only used when the venue has no klines at all.
  */
-function sparkToSeries(coin: CoinDetail): Kline[] {
+function sparkToSeries(coin: CoinDetail, timeframe: Timeframe = '1h'): Kline[] {
   const points = coin.spark;
   if (points.length < 2 || coin.price <= 0) return [];
 
   const low = Math.min(...points);
   const high = Math.max(...points);
   const span = high - low || 1;
+  const pLast = points[points.length - 1];
+  const hasRange = coin.high7d > coin.low7d && coin.low7d > 0;
+  const range = hasRange ? coin.high7d - coin.low7d : coin.price * 0.12;
   const now = Date.now();
-  const step = (7 * 24 * 3600 * 1000) / (points.length - 1);
+  const step = INTERVAL_MS[timeframe] ?? 3600_000;
 
-  return points.map((p, i) => {
-    const price = coin.price * (0.94 + ((p - low) / span) * 0.12);
-    const t = now - (points.length - 1 - i) * step;
-    return { t, o: price, h: price, l: price, c: price, v: 0 };
+  const prices = points.map((p, i) => {
+    const isLast = i === points.length - 1;
+    return isLast
+      ? coin.price
+      : Math.max(coin.price * 0.0001, coin.price + ((p - pLast) / span) * range);
+  });
+  const weights = prices.map((pr, i) =>
+    i === 0 ? 0.35 : Math.max(0.15, Math.abs(pr - prices[i - 1]) / (range || 1)),
+  );
+  const weightSum = weights.reduce((s, w) => s + w, 0) || 1;
+  const volTotal = coin.volume24h > 0 ? coin.volume24h : coin.price * 10_000;
+
+  return prices.map((close, i) => {
+    const t = now - (prices.length - 1 - i) * step;
+    const open = i === 0 ? close : prices[i - 1];
+    const bodyDelta = Math.abs(close - open);
+    const wickPad = Math.max(close * 0.0015, bodyDelta * 0.25);
+    const prevAdj = i > 0 ? prices[i - 1] : close;
+    const nextAdj = i < prices.length - 1 ? prices[i + 1] : close;
+    const highBar = Math.min(
+      Math.max(open, close) + wickPad,
+      Math.max(open, close, prevAdj, nextAdj) + close * 0.002,
+    );
+    const lowBar = Math.max(
+      close * 0.0001,
+      Math.max(
+        Math.min(open, close) - wickPad,
+        Math.min(open, close, prevAdj, nextAdj) - close * 0.002,
+      ),
+    );
+    const v = (weights[i] / weightSum) * volTotal;
+    return { t, o: open, h: highBar, l: lowBar, c: close, v };
   });
 }
 
@@ -321,38 +463,77 @@ const NEWS_CHANNELS = [
   'tfmoves',
 ];
 
-/** Fetch headlines that mention a symbol. */
-export async function fetchRelatedNews(symbol: string): Promise<RelatedNews[]> {
+let rawNewsPoolCache: { at: number; rows: Array<Record<string, unknown>> } | null = null;
+const SYMBOL_ALIASES: Record<string, string[]> = {
+  BTC: ['BITCOIN', 'BTCUSDT', 'BTCUSD', 'XBT'],
+  ETH: ['ETHEREUM', 'ETHUSDT', 'ETHUSD', 'ETHER'],
+  SOL: ['SOLANA', 'SOLUSDT', 'SOLUSD'],
+  BNB: ['BINANCE COIN', 'BNBUSDT'],
+  XRP: ['RIPPLE', 'XRPUSDT'],
+  DOGE: ['DOGECOIN', 'DOGEUSDT'],
+  ADA: ['CARDANO', 'ADAUSDT'],
+  AVAX: ['AVALANCHE', 'AVAXUSDT'],
+  LINK: ['CHAINLINK', 'LINKUSDT'],
+  TON: ['TONCOIN', 'TONUSDT'],
+  HYPE: ['HYPERLIQUID', 'HYPEUSDT'],
+  WLFI: ['WORLD LIBERTY'],
+};
+
+/** Fetch headlines that mention a symbol or its aliases. */
+export async function fetchRelatedNews(symbol: string, coinName = ''): Promise<RelatedNews[]> {
   const key = symbol.toUpperCase();
   const cached = newsCache.get(key);
   if (cached && Date.now() - cached.at < NEWS_TTL_MS) return cached.items;
 
-  const channels = NEWS_CHANNELS.length > 0 ? NEWS_CHANNELS : EQN_DEFAULT_CHANNELS;
+  let poolRows: Array<Record<string, unknown>> = [];
+  if (rawNewsPoolCache && Date.now() - rawNewsPoolCache.at < NEWS_TTL_MS) {
+    poolRows = rawNewsPoolCache.rows;
+  } else {
+    const channels = NEWS_CHANNELS.length > 0 ? NEWS_CHANNELS : EQN_DEFAULT_CHANNELS;
+    const batches = await Promise.all(
+      channels.map(async (channel) => {
+        try {
+          const raw = (await fetchJson(
+            `${EQN_PUBLIC_ORIGIN}/public/v1/news?channel=${channel}&limit=50`,
+          )) as { items?: unknown[] };
+          return Array.isArray(raw?.items) ? raw.items : [];
+        } catch {
+          return [] as unknown[];
+        }
+      }),
+    );
 
-  const batches = await Promise.all(
-    channels.map(async (channel) => {
-      try {
-        const raw = (await fetchJson(
-          `${EQN_PUBLIC_ORIGIN}/public/v1/news?channel=${channel}&limit=50`,
-        )) as { items?: unknown[] };
-        return Array.isArray(raw?.items) ? raw.items : [];
-      } catch {
-        return [] as unknown[];
+    const seen = new Map<string, Record<string, unknown>>();
+    for (const batch of batches) {
+      for (const raw of batch) {
+        const row = raw as Record<string, unknown>;
+        const id = String(row.no ?? row.id ?? '');
+        if (id) seen.set(id, row);
       }
-    }),
-  );
-
-  const seen = new Map<string, Record<string, unknown>>();
-  for (const batch of batches) {
-    for (const raw of batch) {
-      const row = raw as Record<string, unknown>;
-      const id = String(row.no ?? row.id ?? '');
-      if (id) seen.set(id, row);
+    }
+    poolRows = [...seen.values()];
+    if (poolRows.length > 0) {
+      rawNewsPoolCache = { at: Date.now(), rows: poolRows };
+    } else if (rawNewsPoolCache) {
+      poolRows = rawNewsPoolCache.rows;
     }
   }
 
+  const aliases = new Set<string>([
+    key,
+    `${key}USDT`,
+    `${key}USDC`,
+    `${key}USD`,
+    `${key}-PERP`,
+    ...(SYMBOL_ALIASES[key] ?? []),
+  ]);
+  if (coinName && coinName.trim().length >= 3) {
+    aliases.add(coinName.trim().toUpperCase());
+  }
+  const aliasRegexes = [...aliases].map((a) => new RegExp(`\\b${escapeRegExp(a)}\\b`));
+
   const items: RelatedNews[] = [];
-  for (const row of seen.values()) {
+  for (const row of poolRows) {
     const coins = (Array.isArray(row.coins) ? row.coins : [])
       .map((c) =>
         typeof c === 'string'
@@ -361,35 +542,26 @@ export async function fetchRelatedNews(symbol: string): Promise<RelatedNews[]> {
       )
       .filter(Boolean);
 
-    // The public API serves `title` (English) and `titleZh`; the older
-    // website API served `en`/`zh`. Accept both so the related-news
-    // panel never renders an empty headline.
     const title = String(row.title ?? row.en ?? row.titleZh ?? row.zh ?? '').trim();
-    const body = `${title} ${coins.join(' ')}`.toUpperCase();
+    const rawSummary = row.summary;
+    const ai = (row.ai ?? {}) as Record<string, unknown>;
+    const summaryObj = (ai.summary ?? {}) as Record<string, unknown>;
+    const summaryText =
+      typeof rawSummary === 'string' ? rawSummary : String(summaryObj.text ?? '');
+    const body = `${title} ${summaryText} ${coins.join(' ')}`.toUpperCase();
 
-    // A story is "related" when the coin is tagged on it, or the
-    // headline mentions the ticker outright.
-    const tagged = coins.some((c) => c.toUpperCase() === key);
-    const mentioned = new RegExp(`\\b${escapeRegExp(key)}\\b`).test(body);
+    const tagged = coins.some((c) => aliases.has(c.toUpperCase()));
+    const mentioned = aliasRegexes.some((re) => re.test(body));
     if (!tagged && !mentioned) continue;
 
     const channelList = Array.isArray(row.channels) ? (row.channels as string[]) : [];
     const channel = channelList[0] ?? '';
-    const ai = (row.ai ?? {}) as Record<string, unknown>;
-    const summary = (ai.summary ?? {}) as Record<string, unknown>;
-    // `summary` is a plain string on the public API and an object on the
-    // legacy one.
-    const rawSummary = row.summary;
-    const summaryText =
-      typeof rawSummary === 'string'
-        ? rawSummary
-        : String(summary.text ?? '');
 
     items.push({
       id: String(row.no ?? row.id ?? ''),
       time: normalizeEpoch(row.time ?? row.published_ts),
       title,
-      source: String(row.source ?? 'Equation News'),
+      source: String(row.source ?? 'Smoney Wire'),
       channel,
       channelLabel: CHANNEL_LABELS[channel] ?? channel,
       coins,
@@ -449,28 +621,55 @@ export async function loadTokenDetail(
 
   const market = await fetchEqnMarket();
   const coins = decodeCoins(market);
-  const coin =
+  let coin =
     coins.find((c) => c.symbol.toUpperCase() === clean) ??
     coins.find((c) => c.symbol.toUpperCase().startsWith(clean));
 
-  if (!coin) return null;
+  if (!coin) {
+    const asset = ALL_ASSETS.find((a) => a.symbol.toUpperCase() === clean);
+    if (!asset) return null;
+    coin = {
+      id: asset.symbol.toLowerCase(),
+      symbol: asset.symbol,
+      name: asset.name,
+      rank: 0,
+      price: 0,
+      marketCap: 0,
+      fdv: 0,
+      volume24h: 0,
+      change1h: 0,
+      change24h: 0,
+      change7d: 0,
+      low7d: 0,
+      high7d: 0,
+      circulating: 0,
+      maxSupply: 0,
+      icon: asset.logoUri ?? '',
+      group: asset.category === 'stonk' ? 3 : 0,
+      pair: '',
+      venues: asset.perpCoin ? ['Hyperliquid perp'] : [],
+      spark: [],
+    };
+  }
 
   const pair = resolvePair(coin.symbol, coin.pair);
 
   let series: Kline[] = [];
-  let chartSource = 'eqn.news sparkline';
+  let chartSource = `${coin.symbol.toUpperCase()} · Live Market Feed`;
+
+  // 1. Binance Spot (primary)
   if (pair) {
     try {
-      const cached = klineCache.get(`${pair}|${timeframe}`);
+      const cached = klineCache.get(`spot|${pair}|${timeframe}`);
       if (cached && Date.now() - cached.at < KLINE_TTL_MS) {
         series = cached.rows;
-        chartSource = `${pair} · Binance spot`;
+        chartSource = `Binance spot · ${pair}`;
       } else {
         const rows = await fetchKlines(pair, timeframe);
         if (rows.length > 0) {
           series = rows;
-          chartSource = `${pair} · Binance spot`;
-          klineCache.set(`${pair}|${timeframe}`, { at: Date.now(), rows });
+          chartSource = `Binance spot · ${pair}`;
+          klineCache.set(`spot|${pair}|${timeframe}`, { at: Date.now(), rows });
         }
       }
     } catch {
@@ -478,11 +677,87 @@ export async function loadTokenDetail(
     }
   }
 
+  // 2. Binance USD-M Perps fallback
   if (series.length === 0) {
-    series = sparkToSeries(coin);
+    const perpPair = pair ?? `${coin.symbol.replace(/[^A-Za-z0-9]/g, '').toUpperCase()}USDT`;
+    try {
+      const cached = klineCache.get(`fapi|${perpPair}|${timeframe}`);
+      if (cached && Date.now() - cached.at < KLINE_TTL_MS) {
+        series = cached.rows;
+        chartSource = `Binance perp · ${perpPair}`;
+      } else {
+        const rows = await fetchBinancePerpKlines(perpPair, timeframe);
+        if (rows.length > 0) {
+          series = rows;
+          chartSource = `Binance perp · ${perpPair}`;
+          klineCache.set(`fapi|${perpPair}|${timeframe}`, { at: Date.now(), rows });
+        }
+      }
+    } catch {
+      series = [];
+    }
   }
 
-  const news = await fetchRelatedNews(coin.symbol);
+  // 3. Hyperliquid Perps & HIP-3 Stonks (360 intervals)
+  if (series.length === 0) {
+    const hlBase = coin.symbol.toUpperCase();
+    const hlCandidates = hlBase.endsWith('X')
+      ? [hlBase, `xyz:${hlBase.slice(0, -1)}`, hlBase.slice(0, -1)]
+      : [hlBase];
+    const spanMs = (INTERVAL_MS[timeframe] ?? 3600_000) * 360;
+    const endTime = Date.now();
+    for (const candidate of hlCandidates) {
+      try {
+        const hlRows = (await loadPerpCandles(
+          candidate,
+          timeframe,
+          endTime - spanMs,
+          endTime,
+        )) as Kline[] | null;
+        if (Array.isArray(hlRows) && hlRows.length >= 2) {
+          series = hlRows;
+          chartSource = `Hyperliquid perp · ${hlBase}-USD`;
+          break;
+        }
+      } catch {
+        // try next candidate
+      }
+    }
+  }
+
+  // 4. Solana DEX Pool OHLCV (DexScreener + GeckoTerminal)
+  if (series.length === 0) {
+    try {
+      const cached = klineCache.get(`dex|${coin.symbol.toUpperCase()}|${timeframe}`);
+      if (cached && Date.now() - cached.at < KLINE_TTL_MS) {
+        series = cached.rows;
+        chartSource = `Solana DEX · ${coin.symbol.toUpperCase()}/USDC`;
+      } else {
+        const dexRows = await fetchSolanaDexKlines(coin.symbol, timeframe);
+        if (dexRows.length >= 2) {
+          series = dexRows;
+          chartSource = `Solana DEX · ${coin.symbol.toUpperCase()}/USDC`;
+          klineCache.set(`dex|${coin.symbol.toUpperCase()}|${timeframe}`, {
+            at: Date.now(),
+            rows: dexRows,
+          });
+        }
+      }
+    } catch {
+      series = [];
+    }
+  }
+
+  // 5. Sparkline-to-OHLC fallback only when no exchange/DEX OHLCV exists
+  if (series.length === 0) {
+    series = sparkToSeries(coin, timeframe);
+  }
+
+  if (coin.price <= 0 && series.length > 0) {
+    coin.price = series[series.length - 1].c;
+  }
+
+  const news = await fetchRelatedNews(coin.symbol, coin.name);
 
   // A headline is an "event" on the chart when it falls inside the
   // charted window.

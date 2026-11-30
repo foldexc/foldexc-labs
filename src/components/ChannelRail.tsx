@@ -61,7 +61,7 @@ export function ChannelRail({
 
         <div className="mt-3 flex flex-col gap-3.5">
           {EQN_CHANNEL_RAIL.map((group, groupIndex) => (
-            <section key={group.title} className="news-channel-group">
+            <section key={group.title} className="news-channel-group" data-group={groupIndex}>
               <h3 className="px-1 text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-quaternary)]">
                 {group.title}
               </h3>

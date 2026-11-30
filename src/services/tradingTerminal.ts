@@ -76,6 +76,15 @@ export interface TokenStats {
   liquidity: number;
   logoUri?: string;
   name: string;
+  /** Optional terminal discovery/routing metadata for dynamic pairs. */
+  category?: 'crypto' | 'stonk';
+  underlying?: string;
+  decimals?: number;
+  venue?: 'xstock' | 'ondo' | 'native';
+  binancePair?: string;
+  perpCoin?: string;
+  maxLeverage?: number;
+  openInterest?: number;
   /** The audit flags behind the pre-trade safety score. */
   audit: TokenAudit;
   source: 'live' | 'fallback';

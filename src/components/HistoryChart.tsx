@@ -35,6 +35,8 @@ export interface HistoryChartProps {
   height?: number;
   /** The label shown above the chart. */
   label?: string;
+  /** Optional explicit Y-axis [min, max] bounds (e.g. [0, 100] for Fear & Greed). */
+  yRange?: [number, number];
 }
 
 const WIDTH = 720;
@@ -57,6 +59,7 @@ export function HistoryChart({
   formatTime,
   height = 240,
   label,
+  yRange,
 }: HistoryChartProps) {
   const [hover, setHover] = useState<number | null>(null);
 
@@ -72,8 +75,8 @@ export function HistoryChart({
     // A flat series would collapse the plot; pad it by a percent so
     // the line sits in the middle instead of on the edge.
     const pad = (rawMax - rawMin) * 0.08 || Math.abs(rawMax) * 0.02 || 1;
-    const min = rawMin - pad;
-    const max = rawMax + pad;
+    const min = yRange ? yRange[0] : rawMin - pad;
+    const max = yRange ? yRange[1] : rawMax + pad;
     const span = max - min || 1;
 
     const first = points[0].t;
@@ -97,7 +100,7 @@ export function HistoryChart({
     });
 
     return { x, y, line, area, grid, min, max };
-  }, [points, plotWidth, plotHeight]);
+  }, [points, plotWidth, plotHeight, yRange]);
 
   if (!geo) {
     return (

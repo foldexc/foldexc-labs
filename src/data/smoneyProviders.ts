@@ -84,11 +84,55 @@ export const SMONEY_WIRE_PROVIDER: PayShProvider = {
   sha: 'smoney-smoney-wire',
 };
 
+/** The Jupiter Shield & Token Audit desk — pre-trade safety, mints & xStocks. */
+export const JUPITER_SHIELD_PROVIDER: PayShProvider = {
+  fqn: 'smoney/jupiter-shield',
+  slug: 'smoney/jupiter-shield',
+  title: 'Jupiter Shield & Token Audit',
+  description:
+    'Pre-trade Solana token & xStocks safety audit — live Jupiter Tokens V2 metadata, Shield risk warnings, freeze/mint authority checks, organic score and liquidity depth.',
+  useCase:
+    'Use for pre-trade safety checks, token audits, mint verification and tokenized equity (xStocks) issuer checks.',
+  category: 'finance',
+  categoryLabel: 'SECURITY / AUDIT',
+  tone: 'emerald',
+  serviceUrl: 'https://lite-api.jup.ag',
+  endpointCount: 16,
+  metered: true,
+  freeTier: false,
+  minPriceUsd: 0.008,
+  maxPriceUsd: 0.008,
+  sha: 'smoney-jupiter-shield',
+};
+
+/** General conversational assistant — no market/news lookups or fees. */
+export const SMONEY_ASSISTANT_PROVIDER: PayShProvider = {
+  fqn: 'smoney/ai-assistant',
+  slug: 'smoney/ai-assistant',
+  title: 'Smoney AI Assistant',
+  description:
+    'General conversational assistant for greetings, onboarding, platform help, and non-market questions without triggering live market or news lookups.',
+  useCase:
+    'Use for general greetings, platform questions, and conversational queries that do not involve crypto/stock tickers or market data.',
+  category: 'ai',
+  categoryLabel: 'AI ASSISTANT',
+  tone: 'brand',
+  serviceUrl: 'smoney://assistant',
+  endpointCount: 1,
+  metered: false,
+  freeTier: true,
+  minPriceUsd: 0,
+  maxPriceUsd: 0,
+  sha: 'smoney-ai-assistant',
+};
+
 /** Every Smoney-operated desk, in routing order. */
 export const SMONEY_PROVIDERS: PayShProvider[] = [
   HYPERLIQUID_PROVIDER,
   JUPITER_PROVIDER,
+  JUPITER_SHIELD_PROVIDER,
   SMONEY_WIRE_PROVIDER,
+  SMONEY_ASSISTANT_PROVIDER,
 ];
 
 /** The slugs Smoney operates itself. */

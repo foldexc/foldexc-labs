@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Maximize2 } from 'lucide-react';
 import {
   type MarketCoin,
   type MarketSnapshot,
@@ -10,6 +12,7 @@ import { useMarketData } from '../context/MarketDataProvider';
 import { CoinLogo } from '../components/CoinLogo';
 import { MarketCapMatrix, SCALE_STOPS, useElementWidth, type TreemapItem } from '../components/MarketCapMatrix';
 import { TokenDetailModal } from '../components/TokenDetailModal';
+import { MarketHistoryModal, type MarketHistoryTab } from '../components/MarketHistoryModal';
 
 /**
  * The markets page.
@@ -49,6 +52,37 @@ type HeatmapTint = 'cap' | 'even';
 /** How many coins the movers table covers. */
 type MoverScope = 100 | 500 | 1000;
 
+/** Category filter for the All coins table. */
+type CoinCategory = 'all' | 'native' | 'spot' | 'perps' | 'stable' | 'wrapped';
+
+/** Sortable column key for the All coins table. */
+type CoinSortKey =
+  | 'rank'
+  | 'price'
+  | 'change1h'
+  | 'change24h'
+  | 'change7d'
+  | 'marketCap'
+  | 'volume24h'
+  | 'circulating'
+  | 'news';
+
+interface CoinNewsStat {
+  count: number;
+  latestAt: number;
+}
+
+const COIN_CATEGORIES: Array<{ id: CoinCategory; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'native', label: 'Native' },
+  { id: 'spot', label: 'Binance spot' },
+  { id: 'perps', label: 'Binance perps' },
+  { id: 'stable', label: 'Stablecoins' },
+  { id: 'wrapped', label: 'Tokenized / wrapped' },
+];
+
+const COINS_PAGE_SIZE = 50;
+
 /** One point of the Fear & Greed history strip. */
 interface FngPoint {
   value: number;
@@ -66,8 +100,10 @@ interface MoveItem {
   id: string;
   /** `HH:MM:SS`. */
   clock: string;
-  /** The kind of move — `Price` or `OI`. */
-  kind: 'Price' | 'OI';
+  /** Epoch ms for live +Xs offset. */
+  at: number;
+  /** The kind of move — `Price`, `OI`, or `Crypto Big Moves`. */
+  kind: 'Price' | 'OI' | 'Crypto Big Moves';
   symbol: string;
   /** The percent move, signed. */
   change: number;
@@ -175,6 +211,36 @@ function arrow(value: number): string {
 function shortDate(epochMs: number): string {
   const d = new Date(epochMs);
   return `${d.toLocaleString('en-US', { month: 'short' })} ${d.getDate()}`;
+}
+
+/** Compact supply formatter (`20.12M`, `1.45B`, `842.1K`). */
+function supplyCompact(value: number): string {
+  const abs = Math.abs(value);
+  if (!Number.isFinite(value) || value === 0) return '—';
+  if (abs >= 1e12) return `${(value / 1e12).toFixed(2)}T`;
+  if (abs >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${(value / 1e3).toFixed(1)}K`;
+  return value.toFixed(0);
+}
+
+/** Crisp 12px Binance diamond badge for Binance-listed tokens. */
+function BinanceBadge() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width={12}
+      height={12}
+      className="shrink-0"
+      aria-label="Listed on Binance"
+    >
+      <title>Listed on Binance</title>
+      <path
+        fill="#F0B90B"
+        d="M8 1.5 10.6 4.1 6.1 8.6 3.5 6 8 1.5Zm4.5 4.5L14.5 8l-2 2-2-2 2-2Zm-9 0 2 2-2 2-2-2 2-2Zm4.5 8.5L5.4 11.9l4.5-4.5 2.6 2.6L8 14.5Zm0-4.7L6.2 8 8 6.2 9.8 8 8 9.8Z"
+      />
+    </svg>
+  );
 }
 
 /** `M/D` — the compact date form. */
@@ -298,18 +364,27 @@ function Card({
   children,
   className = '',
   style,
+  onClick,
+  ariaLabel,
 }: {
   children: React.ReactNode;
   className?: string;
   style?: React.CSSProperties;
+  onClick?: () => void;
+  ariaLabel?: string;
 }) {
   return (
     <section
-      className={`border ${className}`}
+      onClick={onClick}
+      aria-label={ariaLabel}
+      className={`rounded-[6px] border-[1.5px] ${
+        onClick
+          ? 'cursor-pointer transition hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#181818] dark:hover:shadow-[3px_3px_0px_#000000]'
+          : ''
+      } ${className}`}
       style={{
         background: 'var(--mkt-card-bg)',
-        borderColor: 'var(--mkt-card-line)',
-        borderRadius: 12,
+        borderColor: 'var(--ink-border)',
         boxShadow: 'var(--sh-1)',
         ...style,
       }}
@@ -498,8 +573,9 @@ function Sparkline({
 /* ── The page ───────────────────────────────────────────────── */
 
 export default function MarketsWorkspace() {
-  const { openTokenModal, closeTokenModal, tokenModalSymbol, setWorkspace } = useWorkspace();
-  const { snapshot, native, loading } = useMarketData();
+  const navigate = useNavigate();
+  const { openTokenModal, closeTokenModal, tokenModalSymbol } = useWorkspace();
+  const { snapshot, native, bySymbol, loading } = useMarketData();
 
   /* ── Controls ─────────────────────────────────────────────── */
 
@@ -508,10 +584,37 @@ export default function MarketsWorkspace() {
   const [liqWindow, setLiqWindow] = useState<LiqWindow>('24h');
   const [heatmapSize, setHeatmapSize] = useState<HeatmapSize>(100);
   const [heatmapTint, setHeatmapTint] = useState<HeatmapTint>('even');
-  const [moverScope, setMoverScope] = useState<MoverScope>(500);
+  const [moverScope, setMoverScope] = useState<MoverScope>(1000);
+  const [moversExpanded, setMoversExpanded] = useState(false);
   const [volumeFilter, setVolumeFilter] = useState(true);
   const [binanceOnly, setBinanceOnly] = useState(false);
+  const [coinCategory, setCoinCategory] = useState<CoinCategory>('all');
+  const [coinSort, setCoinSort] = useState<{ key: CoinSortKey; dir: 'asc' | 'desc' }>({
+    key: 'rank',
+    dir: 'asc',
+  });
+  const [coinPage, setCoinPage] = useState(1);
+  const [newsBySymbol, setNewsBySymbol] = useState<Record<string, CoinNewsStat>>({});
   const [capMode, setCapMode] = useState<'share' | 'value'>('value');
+  const [historyTab, setHistoryTab] = useState<MarketHistoryTab | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const h = window.location.hash;
+    if (h === '#h=mc') return 'marketCap';
+    if (h === '#h=fng') return 'fearGreed';
+    if (h === '#h=liq') return 'liquidations';
+    return null;
+  });
+
+  const openHistory = (tab: MarketHistoryTab) => {
+    setHistoryTab(tab);
+    const code = tab === 'marketCap' ? 'mc' : tab === 'fearGreed' ? 'fng' : 'liq';
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#h=${code}`);
+  };
+
+  const closeHistory = () => {
+    setHistoryTab(null);
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  };
   const [query, setQuery] = useState('');
 
   /* ── The coin list, filtered by the page controls ─────────── */
@@ -559,9 +662,57 @@ export default function MarketsWorkspace() {
     [coins, heatmapSize, changeOf],
   );
 
-  /* ── The market-moves feed ────────────────────────────────── */
+  /* ── The live market-moves feed (/api/markets/flow, 4s poll) ─ */
 
-  const moves = useMemo<MoveItem[]>(() => (snapshot ? readMoves(snapshot) : []), [snapshot]);
+  const [moves, setMoves] = useState<MoveItem[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const pullFlow = async () => {
+      try {
+        const res = await fetch('/api/markets/flow', { cache: 'no-store' });
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          rows?: Array<{
+            id: string;
+            tag: string;
+            symbol?: string;
+            icon?: string;
+            change?: number;
+            title: string;
+            clock: string;
+            at?: number;
+          }>;
+        };
+        if (cancelled || !Array.isArray(json.rows)) return;
+        setMoves(
+          json.rows.map((r) => ({
+            id: String(r.id),
+            clock: r.clock,
+            at: Number(r.at ?? Date.now()),
+            kind:
+              r.tag === 'OI'
+                ? 'OI'
+                : r.tag === 'Crypto Big Moves'
+                  ? 'Crypto Big Moves'
+                  : 'Price',
+            symbol: r.symbol ?? 'BTC',
+            change: Number(r.change ?? 0),
+            headline: r.title,
+            icon: r.icon,
+          })),
+        );
+      } catch {
+        /* keep last good flow rows */
+      }
+    };
+    void pullFlow();
+    const id = window.setInterval(() => void pullFlow(), 4_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, []);
 
   /* ── The Fear & Greed history ─────────────────────────────── */
 
@@ -587,15 +738,149 @@ export default function MarketsWorkspace() {
     return { gainers, losers, up: sorted.filter((c) => changeOf(c) > 0).length, down: sorted.filter((c) => changeOf(c) < 0).length, considered: eligible.length };
   }, [coins, moverScope, volumeFilter, changeOf]);
 
-  /* ── The searchable coin list ─────────────────────────────── */
+  /* ── Live news counts per symbol for the All coins table ──── */
+
+  useEffect(() => {
+    let cancelled = false;
+    const pullNewsStats = async () => {
+      try {
+        const res = await fetch('/api/news?limit=200', { cache: 'no-store' });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          items?: Array<{
+            time?: number;
+            coins?: Array<string | { symbol?: string }>;
+            tokens?: Array<{ symbol?: string }>;
+          }>;
+          stories?: Array<{
+            time?: number;
+            coins?: Array<string | { symbol?: string }>;
+            tokens?: Array<{ symbol?: string }>;
+          }>;
+        };
+        const map: Record<string, CoinNewsStat> = {};
+        for (const s of data.items ?? data.stories ?? []) {
+          const ts = Number(s.time ?? 0);
+          const syms = new Set<string>();
+          for (const c of s.coins ?? []) {
+            if (typeof c === 'string' && c) syms.add(c.toUpperCase());
+            else if (c && typeof c === 'object' && c.symbol) syms.add(c.symbol.toUpperCase());
+          }
+          for (const t of s.tokens ?? []) {
+            if (t?.symbol) syms.add(t.symbol.toUpperCase());
+          }
+          for (const sym of syms) {
+            const prev = map[sym];
+            if (!prev) {
+              map[sym] = { count: 1, latestAt: ts };
+            } else {
+              prev.count += 1;
+              if (ts > prev.latestAt) prev.latestAt = ts;
+            }
+          }
+        }
+        if (!cancelled) setNewsBySymbol(map);
+      } catch {
+        /* ignore transient news errors */
+      }
+    };
+    void pullNewsStats();
+    const id = window.setInterval(() => void pullNewsStats(), 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  /* ── The searchable, filterable, sortable coin list ───────── */
+
+  const toggleSort = useCallback((key: CoinSortKey) => {
+    setCoinSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'rank' ? 'asc' : 'desc' },
+    );
+    setCoinPage(1);
+  }, []);
 
   const allCoins = useMemo(() => {
+    let list = snapshot?.coins ?? [];
+    if (excludeStables) {
+      list = list.filter(
+        (c) =>
+          c.group !== 1 &&
+          !/^(USD|EUR|DAI|USDT|USDC|USDE|TUSD)/i.test(c.symbol) &&
+          !/stable/i.test(c.symbol),
+      );
+    }
+    if (binanceOnly) list = list.filter((c) => c.onBinance);
+    if (coinCategory === 'native') {
+      list = list.filter((c) => c.group === 0 && c.assetType !== 'stonk');
+    } else if (coinCategory === 'spot') {
+      list = list.filter((c) => ((c.binanceMask ?? (c.onBinance ? 1 : 0)) & 1) === 1);
+    } else if (coinCategory === 'perps') {
+      list = list.filter((c) => ((c.binanceMask ?? 0) & 2) === 2);
+    } else if (coinCategory === 'stable') {
+      list = list.filter(
+        (c) =>
+          c.group === 1 ||
+          /^(USDT|USDC|USDE|FDUSD|TUSD|DAI|PYUSD|USDS|BUIDL|USD1)$/i.test(c.symbol),
+      );
+    } else if (coinCategory === 'wrapped') {
+      list = list.filter(
+        (c) =>
+          c.group === 2 ||
+          c.group === 3 ||
+          c.assetType === 'stonk' ||
+          /^(WBTC|WETH|STETH|WSTETH|CBETH|RETH|SOLX|NVDAX|BETH|WEETH)$/i.test(c.symbol),
+      );
+    }
+
     const q = query.trim().toLowerCase();
-    if (!q) return coins;
-    return coins.filter(
-      (c) => c.symbol.toLowerCase().includes(q) || c.name.toLowerCase().includes(q),
-    );
-  }, [coins, query]);
+    if (q) {
+      list = list.filter(
+        (c) => c.symbol.toLowerCase().includes(q) || c.name.toLowerCase().includes(q),
+      );
+    }
+
+    const dir = coinSort.dir === 'asc' ? 1 : -1;
+    return list.slice().sort((a, b) => {
+      switch (coinSort.key) {
+        case 'price':
+          return (a.price - b.price) * dir;
+        case 'change1h':
+          return (a.change1h - b.change1h) * dir;
+        case 'change24h':
+          return (a.change24h - b.change24h) * dir;
+        case 'change7d':
+          return (a.change7d - b.change7d) * dir;
+        case 'marketCap':
+          return (a.marketCap - b.marketCap) * dir;
+        case 'volume24h':
+          return (a.volume24h - b.volume24h) * dir;
+        case 'circulating':
+          return (a.circulating - b.circulating) * dir;
+        case 'news': {
+          const na = newsBySymbol[a.symbol.toUpperCase()]?.count ?? 0;
+          const nb = newsBySymbol[b.symbol.toUpperCase()]?.count ?? 0;
+          return (na - nb) * dir;
+        }
+        case 'rank':
+        default: {
+          const ra = a.rank > 0 ? a.rank : 999999;
+          const rb = b.rank > 0 ? b.rank : 999999;
+          return (ra - rb) * dir;
+        }
+      }
+    });
+  }, [snapshot?.coins, excludeStables, binanceOnly, coinCategory, query, coinSort, newsBySymbol]);
+
+  const totalPages = Math.max(1, Math.ceil(allCoins.length / COINS_PAGE_SIZE));
+  const safePage = Math.min(coinPage, totalPages);
+  const pagedCoins = useMemo(
+    () => allCoins.slice((safePage - 1) * COINS_PAGE_SIZE, safePage * COINS_PAGE_SIZE),
+    [allCoins, safePage],
+  );
 
   /* ── The clock in the subtitle ────────────────────────────── */
 
@@ -632,7 +917,7 @@ export default function MarketsWorkspace() {
      * content, and `overflow-y-auto` turns the leftover into the
      * scroll range.
      */
-    <div className="min-h-0 flex-1 overflow-y-auto pb-24">
+    <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[1440px] px-6 pt-5">
         {/* ── The page header strip ───────────────────────────── */}
         <header className="flex flex-wrap items-center gap-x-6 gap-y-3 pb-4">
@@ -683,9 +968,18 @@ export default function MarketsWorkspace() {
             snapshot={snapshot}
             mode={capMode}
             onMode={setCapMode}
+            onOpenHistory={() => openHistory('marketCap')}
           />
-          <FearGreedCard snapshot={snapshot} history={fngHistory} />
-          <LiquidationsCard snapshot={snapshot} history={liqHistory} />
+          <FearGreedCard
+            snapshot={snapshot}
+            history={fngHistory}
+            onOpenHistory={() => openHistory('fearGreed')}
+          />
+          <LiquidationsCard
+            snapshot={snapshot}
+            history={liqHistory}
+            onOpenHistory={() => openHistory('liquidations')}
+          />
         </div>
 
         {/* ── Row 2 — the heatmap, the liquidation table and the
@@ -702,13 +996,12 @@ export default function MarketsWorkspace() {
           eqn's own band is 603px tall.
         */}
         <div className="mt-5 grid grid-cols-1 gap-5 lg:h-[620px] lg:grid-cols-[1fr_0.41fr] lg:grid-rows-1">
-          <div className="grid min-h-0 grid-cols-1 gap-5 md:grid-cols-2 md:grid-rows-1">
-            <Card className="flex flex-col px-5 pb-[18px] pt-1">
+          <div className="grid min-h-0 min-w-0 grid-cols-1 gap-5 md:grid-cols-2 md:grid-rows-1">
+            <Card className="flex min-w-0 flex-col overflow-hidden px-5 pb-[18px] pt-1">
               <BlockHeader
                 title="Market-cap heatmap"
-                meta="Area = market cap · Color = 24h change"
                 tools={
-                  <>
+                  <div className="flex flex-wrap items-center gap-2">
                     <Segmented
                       options={HEATMAP_SIZES.map((s) => ({ id: s, label: `Top ${s}` }))}
                       value={heatmapSize}
@@ -722,20 +1015,18 @@ export default function MarketsWorkspace() {
                       value={heatmapTint}
                       onChange={setHeatmapTint}
                     />
-                  </>
+                  </div>
                 }
               />
 
-              <div ref={matrixRef}>
-                {matrixWidth > 0 && (
-                  <MarketCapMatrix
-                    items={treemapItems}
-                    width={matrixWidth}
-                    height={420}
-                    tint={heatmapTint}
-                    onOpen={openTokenModal}
-                  />
-                )}
+              <div ref={matrixRef} className="w-full min-w-0">
+                <MarketCapMatrix
+                  items={treemapItems}
+                  width={matrixWidth > 0 ? matrixWidth : undefined}
+                  height={360}
+                  tint={heatmapTint}
+                  onOpen={openTokenModal}
+                />
               </div>
 
               {/* The colour legend and the summary line. */}
@@ -765,7 +1056,7 @@ export default function MarketsWorkspace() {
               </div>
             </Card>
 
-            <Card className="flex min-h-0 flex-col px-5 pb-[18px] pt-1">
+            <Card className="flex min-h-0 min-w-0 flex-col overflow-hidden px-5 pb-[18px] pt-1">
               <BlockHeader
                 title="Liquidations"
                 meta="forced closures across venues"
@@ -787,14 +1078,25 @@ export default function MarketsWorkspace() {
             <BlockHeader title="Market moves" meta="price · crypto big moves · open interest" />
             <div className="min-h-0 flex-1 overflow-y-auto">
               <ol className="divide-y" style={{ borderColor: 'var(--surface-line)' }}>
-                {moves.slice(0, 14).map((m) => (
-                  <MoveRow key={m.id} item={m} onOpen={openTokenModal} />
-                ))}
+                {moves.slice(0, 14).map((m) => {
+                  const liveCoin = bySymbol.get(m.symbol.toUpperCase());
+                  const liveChange = liveCoin?.change24h ?? m.change;
+                  const liveIcon = liveCoin?.icon ?? m.icon;
+                  return (
+                    <MoveRow
+                      key={m.id}
+                      item={{ ...m, change: liveChange, icon: liveIcon }}
+                      now={now}
+                      onOpenToken={openTokenModal}
+                      onOpenStory={(id) => navigate(`/news?story=${encodeURIComponent(id)}`)}
+                    />
+                  );
+                })}
               </ol>
             </div>
             <button
               type="button"
-              onClick={() => setWorkspace('news')}
+              onClick={() => navigate('/news?ch=pricechange')}
               className="mt-3 self-start text-[13px] font-semibold hover:underline"
               style={{ color: 'var(--accent-blue)' }}
             >
@@ -807,7 +1109,7 @@ export default function MarketsWorkspace() {
         <Card className="mt-5 px-5 pb-[18px] pt-1">
           <BlockHeader
             title="Top movers"
-            meta={`sorted by ${timeWindow} change`}
+            meta={`sorted by ${timeWindow} change · ${movers.considered} of the top ${moverScope}`}
             tools={
               <>
                 <Segmented
@@ -830,7 +1132,7 @@ export default function MarketsWorkspace() {
               title="▲ Gainers"
               tone="up"
               count={`${movers.up} up`}
-              rows={movers.gainers}
+              rows={movers.gainers.slice(0, moversExpanded ? 20 : 10)}
               rankOf={rankMap(coins)}
               onOpen={openTokenModal}
             />
@@ -838,11 +1140,28 @@ export default function MarketsWorkspace() {
               title="▼ Losers"
               tone="down"
               count={`${movers.down} down`}
-              rows={movers.losers}
+              rows={movers.losers.slice(0, moversExpanded ? 20 : 10)}
               rankOf={rankMap(coins)}
               onOpen={openTokenModal}
             />
           </div>
+
+          {(movers.gainers.length > 10 || movers.losers.length > 10) && (
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setMoversExpanded((v) => !v)}
+                className="rounded-[4px] border-[1.5px] px-3.5 py-1 text-[12px] font-medium transition-colors hover:bg-[var(--surface-sunken)]"
+                style={{
+                  borderColor: 'var(--surface-line-strong)',
+                  color: 'var(--text-secondary)',
+                  background: 'var(--surface-card)',
+                }}
+              >
+                {moversExpanded ? 'Show less' : 'Show more (20)'}
+              </button>
+            </div>
+          )}
         </Card>
 
         {/* ── Row 4 — the searchable coin list ────────────────── */}
@@ -851,27 +1170,61 @@ export default function MarketsWorkspace() {
             title="All coins"
             meta={`by market cap · ${allCoins.length} coins · click a header to sort`}
             tools={
-              <label className="flex items-center gap-2 text-[12.5px]">
-                <span style={{ color: 'var(--text-quaternary)' }}>Search</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Segmented
+                  options={COIN_CATEGORIES}
+                  value={coinCategory}
+                  onChange={(cat) => {
+                    setCoinCategory(cat);
+                    setCoinPage(1);
+                  }}
+                />
                 <input
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Symbol or name"
-                  className="w-[180px] rounded-md border px-2 py-1.5 text-[13px] outline-none focus:border-[var(--accent-blue)]"
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setCoinPage(1);
+                  }}
+                  placeholder="Filter by symbol or name"
+                  aria-label="Filter by symbol or name"
+                  className="w-[195px] rounded-[4px] border-[1.5px] px-2.5 py-1 text-[12.5px] outline-none focus:border-[var(--accent-blue)]"
                   style={{
                     background: 'var(--surface-card)',
                     borderColor: 'var(--surface-line-strong)',
                     color: 'var(--text-primary)',
                   }}
                 />
-              </label>
+              </div>
             }
           />
-          <CoinTable coins={allCoins} onOpen={openTokenModal} />
+          <CoinTable
+            coins={pagedCoins}
+            startIndex={(safePage - 1) * COINS_PAGE_SIZE}
+            sort={coinSort}
+            onSort={toggleSort}
+            newsBySymbol={newsBySymbol}
+            onOpen={openTokenModal}
+            onOpenNews={(sym) => navigate(`/news?q=${encodeURIComponent(sym)}`)}
+          />
+          <PaginationBar
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={allCoins.length}
+            pageSize={COINS_PAGE_SIZE}
+            onPageChange={setCoinPage}
+            updatedClock={new Date(now).toLocaleTimeString('en-GB', { hour12: false })}
+          />
         </Card>
       </div>
 
       <TokenDetailModal symbol={tokenModalSymbol} onClose={closeTokenModal} />
+      {historyTab && (
+        <MarketHistoryModal
+          initialTab={historyTab}
+          onTabChange={openHistory}
+          onClose={closeHistory}
+        />
+      )}
     </div>
   );
 }
@@ -890,10 +1243,12 @@ function MarketCapCard({
   snapshot,
   mode,
   onMode,
+  onOpenHistory,
 }: {
   snapshot: MarketSnapshot;
   mode: 'share' | 'value';
   onMode: (mode: 'share' | 'value') => void;
+  onOpenHistory: () => void;
 }) {
   const g = snapshot.global;
   const history = g.marketCapHistory ?? [];
@@ -937,26 +1292,15 @@ function MarketCapCard({
   const chart = useMemo(() => {
     if (history.length < 2) return null;
     // Seven days of hourly readings.
-    const points = history.slice(-168).map((v) => v * 1e9);
+    const rawPoints = history.slice(-168).map((v) => v * 1e9);
+    const points = mode === 'share' ? rawPoints.map(() => 100) : rawPoints;
     const w = 300;
     const h = 78;
     const step = w / (points.length - 1);
 
-    /**
-     * The y of a cumulative value.
-     *
-     * The baseline is the bottom of the box and the top of the stack
-     * is the top of the box, so the chart is a proper stacked area.
-     */
-    const maxTotal = Math.max(...points) || 1;
+    const maxTotal = mode === 'share' ? 100 : Math.max(...points) || 1;
     const y = (v: number) => h - (v / maxTotal) * h;
 
-    /**
-     * The cumulative boundaries of the stack.
-     *
-     * `bounds[0]` is the baseline and `bounds[4]` is the top, with one
-     * boundary per series edge.
-     */
     const bounds: number[][] = [];
     for (let i = 0; i < series.length; i++) {
       const layer = points.map((p) => {
@@ -972,15 +1316,21 @@ function MarketCapCard({
       const lower = si === 0 ? baseline : bounds[si - 1];
       const upper = bounds[si];
       const top = upper.map((v, i) => `${(i * step).toFixed(1)} ${y(v).toFixed(1)}`);
-      const bottom = lower
-        .map((v, i) => `${((points.length - 1 - i) * step).toFixed(1)} ${y(v).toFixed(1)}`)
+      const bottom = [...lower]
+        .map((v, i) => `${(i * step).toFixed(1)} ${y(v).toFixed(1)}`)
         .reverse();
       const d = `M${top.join('L')}L${bottom.join('L')}Z`;
       return { ...s, d };
     });
 
-    return { bands, w, h, first: points[0], last: points[points.length - 1] };
-  }, [history, series]);
+    return {
+      bands,
+      w,
+      h,
+      first: rawPoints[0],
+      last: rawPoints[rawPoints.length - 1],
+    };
+  }, [history, series, mode]);
 
   const legendValues = useMemo(
     () => [
@@ -1005,8 +1355,11 @@ function MarketCapCard({
     return ((last - first) / first) * 100;
   }, [history]);
   return (
-    <Card className="flex flex-col px-[18px] py-4">
-      <CardHeader title="Market cap" />
+    <Card className="flex flex-col px-[18px] py-4" onClick={onOpenHistory} ariaLabel="Market cap history">
+      <CardHeader
+        title="Market cap"
+        right={<Maximize2 className="h-3.5 w-3.5 text-[var(--text-tertiary)]" aria-hidden="true" />}
+      />
 
       <div className="mt-2.5 flex items-center gap-2">
         <span
@@ -1039,14 +1392,16 @@ function MarketCapCard({
             </span>
           ))}
         </div>
-        <Segmented
-          options={[
-            { id: 'share' as const, label: 'Share' },
-            { id: 'value' as const, label: 'Value' },
-          ]}
-          value={mode}
-          onChange={onMode}
-        />
+        <div onClick={(e) => e.stopPropagation()}>
+          <Segmented
+            options={[
+              { id: 'share' as const, label: 'Share' },
+              { id: 'value' as const, label: 'Value' },
+            ]}
+            value={mode}
+            onChange={onMode}
+          />
+        </div>
       </div>
 
       {/* The stacked area chart. */}
@@ -1068,7 +1423,7 @@ function MarketCapCard({
           style={{ background: 'var(--surface-sunken)', color: 'var(--text-primary)' }}
         >
           {mode === 'share'
-            ? `${((chart?.last ?? 0) / 1e9).toFixed(0)}%`
+            ? '100%'
             : `$${((chart?.last ?? g.totalMarketCap) / 1e12).toFixed(2)}T`}
         </span>
       </div>
@@ -1102,9 +1457,11 @@ function MarketCapCard({
 function FearGreedCard({
   snapshot,
   history,
+  onOpenHistory,
 }: {
   snapshot: MarketSnapshot;
   history: FngPoint[];
+  onOpenHistory: () => void;
 }) {
   const fg = snapshot.fearGreed;
   const value = fg?.value ?? 0;
@@ -1147,8 +1504,11 @@ function FearGreedCard({
   const stripMax = Math.max(100, ...history.map((h) => h.value));
 
   return (
-    <Card className="flex flex-col px-[18px] py-4">
-      <CardHeader title="Fear & Greed Index" />
+    <Card className="flex flex-col px-[18px] py-4" onClick={onOpenHistory} ariaLabel="Fear & Greed history">
+      <CardHeader
+        title="Fear & Greed Index"
+        right={<Maximize2 className="h-3.5 w-3.5 text-[var(--text-tertiary)]" aria-hidden="true" />}
+      />
 
       <div className="mt-2 flex items-center gap-3.5">
         <svg viewBox="0 0 200 96" className="h-[71px] w-[148px] shrink-0" role="img" aria-label={`Fear and Greed ${value}`}>
@@ -1303,9 +1663,11 @@ function BreadthBar({ coins }: { coins: MarketCoin[] }) {
 function LiquidationsCard({
   snapshot,
   history,
+  onOpenHistory,
 }: {
   snapshot: MarketSnapshot;
   history: number[][];
+  onOpenHistory: () => void;
 }) {
   const liq = snapshot.liquidations;
   const up = (liq?.change24h ?? 0) >= 0;
@@ -1326,8 +1688,11 @@ function LiquidationsCard({
   const longPct = liq && liq.totalUsd > 0 ? (liq.longUsd / liq.totalUsd) * 100 : 50;
 
   return (
-    <Card className="flex flex-col px-[18px] py-4">
-      <CardHeader title="Liquidations" />
+    <Card className="flex flex-col px-[18px] py-4" onClick={onOpenHistory} ariaLabel="Liquidations history">
+      <CardHeader
+        title="Liquidations"
+        right={<Maximize2 className="h-3.5 w-3.5 text-[var(--text-tertiary)]" aria-hidden="true" />}
+      />
 
       <div className="mt-2.5 flex items-center gap-2">
         <span
@@ -1380,7 +1745,7 @@ function LiquidationsCard({
                 key={`${h[0]}-${i}`}
                 className="flex flex-1 flex-col justify-end overflow-hidden rounded-t-[2px]"
                 style={{ height: `${Math.max(2, height)}%` }}
-                title={`${compactDate((h[0] ?? 0) * 1000)} · ${usd(total)}`}
+                title={`${compactDate((h[0] ?? 0) * 1000)} · ${usd(total * 1e6)}`}
               >
                 <div style={{ height: `${100 - shortShare}%`, background: 'var(--up)' }} />
                 <div style={{ height: `${shortShare}%`, background: 'var(--down)' }} />
@@ -1392,7 +1757,7 @@ function LiquidationsCard({
           <span>Today so far</span>
           {record && record.total > 0 && (
             <span>
-              Record day {shortDate(record.day)} · {usd(record.total)}
+              Record day {shortDate(record.day)} · {usd(record.total * 1e6)}
             </span>
           )}
         </div>
@@ -1455,7 +1820,7 @@ function LiquidationsPanel({
   return (
     <>
       {/* The summary strip. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b pb-3" style={{ borderColor: 'var(--surface-line)' }}>
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-2.5" style={{ borderColor: 'var(--surface-line)' }}>
         <div>
           <div className="text-[14px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
             {usd(total)}
@@ -1481,15 +1846,22 @@ function LiquidationsPanel({
       </div>
 
       {/* The leaderboard. */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <table className="w-full border-collapse text-left">
+      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto">
+        <table className="w-full table-fixed border-collapse text-left">
+          <colgroup>
+            <col style={{ width: 22 }} />
+            <col />
+            <col style={{ width: 62 }} />
+            <col style={{ width: 62 }} />
+            <col style={{ width: 68 }} />
+          </colgroup>
           <thead>
             <tr className="sticky top-0 z-10" style={{ background: 'var(--mkt-card-bg)' }}>
-              <Th className="w-[30px] pl-0 pr-2">#</Th>
+              <Th className="pl-0 pr-1">#</Th>
               <Th>Coin</Th>
-              <Th className="text-right">Longs</Th>
-              <Th className="text-right">Shorts</Th>
-              <Th className="pr-0 text-right">Total</Th>
+              <Th className="px-1 text-right">Longs</Th>
+              <Th className="px-1 text-right">Shorts</Th>
+              <Th className="pl-1 pr-0 text-right">Total</Th>
             </tr>
           </thead>
           <tbody>
@@ -1500,25 +1872,19 @@ function LiquidationsPanel({
                 className="cursor-pointer border-b transition-colors hover:bg-[var(--surface-sunken)]"
                 style={{ borderColor: 'var(--surface-line)' }}
               >
-                <Td className="w-[30px] pl-0 pr-2 font-mono font-semibold">{i + 1}</Td>
-                <Td>
-                  <span className="flex items-center gap-2">
-                    <CoinLogo hash={r.icon} symbol={r.symbol} size={16} />
-                    <span className="font-mono text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                <Td className="pl-0 pr-1 font-mono text-[11.5px] font-semibold">{i + 1}</Td>
+                <Td className="pr-1">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <CoinLogo hash={r.icon} symbol={r.symbol} size={15} />
+                    <span className="truncate font-mono text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                       {r.symbol}
-                    </span>
-                    <span className="truncate text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-                      {r.name}
                     </span>
                   </span>
                 </Td>
-                <Td className="text-right font-mono tabular-nums">{usd(r.longUsd)}</Td>
-                <Td className="text-right font-mono tabular-nums">{usd(r.shortUsd)}</Td>
-                <Td className="pr-0 text-right font-mono tabular-nums">
-                  <span className="inline-flex items-center gap-2">
-                    <MiniBar value={r.totalUsd} max={maxRow} />
-                    <span style={{ color: 'var(--text-primary)' }}>{usd(r.totalUsd)}</span>
-                  </span>
+                <Td className="px-1 text-right font-mono text-[11.5px] tabular-nums">{usd(r.longUsd)}</Td>
+                <Td className="px-1 text-right font-mono text-[11.5px] tabular-nums">{usd(r.shortUsd)}</Td>
+                <Td className="pl-1 pr-0 text-right font-mono text-[11.5px] font-semibold tabular-nums">
+                  <span style={{ color: 'var(--text-primary)' }}>{usd(r.totalUsd)}</span>
                 </Td>
               </tr>
             ))}
@@ -1595,49 +1961,117 @@ function Td({
 /* ── The market-moves feed ──────────────────────────────────── */
 
 /** One item of the moves feed. */
-function MoveRow({ item, onOpen }: { item: MoveItem; onOpen: (symbol: string) => void }) {
-  const up = item.change >= 0;
+function formatElapsedMove(deltaMs: number): string {
+  const s = Math.max(0, Math.floor(deltaMs / 1000));
+  if (s < 60) return `+${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `+${m}m`;
+  const h = Math.floor(m / 60);
+  return `+${h}h`;
+}
+
+function HighlightedHeadline({ text }: { text: string }) {
+  const parts = text.split(/([+-▲▼]?\d+(?:\.\d+)?%)/g);
   return (
-    <li className="flex gap-3 py-2.5">
-      <div className="w-[76px] shrink-0">
-        <span className="font-mono text-[13px] font-medium tabular-nums" style={{ color: 'var(--text-tertiary)' }}>
+    <>
+      {parts.map((part, i) => {
+        if (/^[+-▲▼]?\d+(?:\.\d+)?%$/.test(part)) {
+          const isNeg = part.startsWith('-') || part.startsWith('▼');
+          return (
+            <span
+              key={i}
+              className="font-mono font-semibold tabular-nums"
+              style={{ color: isNeg ? 'var(--down)' : 'var(--up)' }}
+            >
+              {part}
+            </span>
+          );
+        }
+        return <span key={i}>{part}</span>;
+      })}
+    </>
+  );
+}
+
+function MoveRow({
+  item,
+  now,
+  onOpenToken,
+  onOpenStory,
+}: {
+  item: MoveItem;
+  now: number;
+  onOpenToken: (symbol: string) => void;
+  onOpenStory: (id: string) => void;
+}) {
+  const up = item.change >= 0;
+  const isOi = item.kind === 'OI';
+  const isBig = item.kind === 'Crypto Big Moves';
+  const badgeColor = isOi
+    ? 'var(--accent-violet)'
+    : isBig
+      ? 'var(--accent-amber)'
+      : 'var(--accent-cyan)';
+
+  return (
+    <li
+      onClick={() => onOpenStory(item.id)}
+      className="flex cursor-pointer gap-3 rounded-[4px] px-1 py-2.5 transition-colors hover:bg-[var(--surface-sunken)]"
+    >
+      <div className="w-[68px] shrink-0">
+        <div
+          className="font-mono text-[12.5px] font-semibold tabular-nums"
+          style={{ color: 'var(--text-primary)' }}
+        >
           {item.clock}
-        </span>
+        </div>
+        <div
+          className="mt-0.5 font-mono text-[11px] tabular-nums"
+          style={{ color: 'var(--text-quaternary)' }}
+        >
+          {formatElapsedMove(now - item.at)}
+        </div>
       </div>
+
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span
-            className="rounded-[5px] px-[7px] py-0.5 text-[12px] font-medium"
+            className="rounded-[3px] border px-1.5 py-[1px] font-mono text-[10.5px] font-bold"
             style={{
-              background:
-                item.kind === 'OI'
-                  ? 'color-mix(in srgb, var(--accent-violet) 12%, var(--surface-card))'
-                  : 'color-mix(in srgb, var(--accent-cyan) 12%, var(--surface-card))',
-              color: item.kind === 'OI' ? 'var(--accent-violet)' : 'var(--accent-cyan)',
+              borderColor: badgeColor,
+              background: `color-mix(in srgb, ${badgeColor} 12%, var(--surface-card))`,
+              color: badgeColor,
             }}
           >
-            {item.kind === 'OI' ? 'OI' : 'Price'}
+            {item.kind}
           </span>
-          <button
-            type="button"
-            onClick={() => onOpen(item.symbol)}
-            className="flex items-center gap-1.5 rounded-full px-1.5 py-0.5 text-[12px] hover:bg-[var(--surface-sunken)]"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <CoinLogo hash={item.icon} symbol={item.symbol} size={14} />
-            <span className="font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {item.symbol}
-            </span>
-            <span className="font-mono tabular-nums" style={{ color: up ? 'var(--up)' : 'var(--down)' }}>
-              {arrow(item.change)} {Math.abs(item.change).toFixed(2)}%
-            </span>
-          </button>
+          {item.symbol && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenToken(item.symbol);
+              }}
+              className="inline-flex items-center gap-1 rounded-[3px] border border-[var(--ink-border)] bg-[var(--surface-card)] px-1.5 py-[1px] text-[11px] hover:bg-[var(--surface-sunken)]"
+            >
+              <CoinLogo hash={item.icon} symbol={item.symbol} size={13} />
+              <span className="font-mono font-bold text-[var(--text-primary)]">{item.symbol}</span>
+              <span
+                className="font-mono font-semibold tabular-nums"
+                style={{ color: up ? 'var(--up)' : 'var(--down)' }}
+              >
+                {up ? '▲' : '▼'}
+                {Math.abs(item.change).toFixed(2)}%
+              </span>
+            </button>
+          )}
         </div>
+
         <p
-          className="mt-1 line-clamp-2 text-[13px] leading-[1.35]"
+          className="mt-1 line-clamp-2 text-[12.5px] leading-[1.35]"
           style={{ color: 'var(--text-secondary)' }}
         >
-          {item.headline}
+          <HighlightedHeadline text={item.headline} />
         </p>
       </div>
     </li>
@@ -1674,17 +2108,14 @@ function MoverColumn({
           {count}
         </small>
       </h3>
-      <table className="w-full border-collapse text-left">
-        {/*
-          eqn's movers columns: 30 / 265 / 89 / 142 / 133 out of a
-          659-pixel half-width table.
-        */}
+      <div className="min-w-0">
+      <table className="w-full table-fixed border-collapse text-left">
         <colgroup>
-          <col style={{ width: 30 }} />
+          <col style={{ width: 26 }} />
           <col />
-          <col style={{ width: 89 }} />
-          <col style={{ width: 142 }} />
-          <col style={{ width: 133 }} />
+          <col style={{ width: 88 }} />
+          <col style={{ width: 114 }} />
+          <col style={{ width: 102 }} />
         </colgroup>
         <thead>
           <tr>
@@ -1709,18 +2140,19 @@ function MoverColumn({
                 <Td className="pl-0 pr-2 font-mono font-semibold tabular-nums">
                   {i + 1}
                 </Td>
-                <Td>
-                  <span className="flex items-center gap-2">
+                <Td className="pr-2">
+                  <span className="flex items-center gap-1.5 min-w-0">
                     <CoinLogo hash={c.icon} symbol={c.symbol} size={16} />
                     <span className="font-mono text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                       {c.symbol}
                     </span>
+                    {c.onBinance && <BinanceBadge />}
                     <span className="truncate text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
                       {c.name}
                     </span>
                   </span>
                 </Td>
-                <Td className="text-right font-mono tabular-nums">{px(c.price)}</Td>
+                <Td className="whitespace-nowrap pl-2 text-right font-mono tabular-nums">{px(c.price)}</Td>
                 <Td className="text-right">
                   <span className="inline-flex items-center justify-end gap-2 font-mono tabular-nums">
                     <MiniBar value={change} max={max} />
@@ -1733,9 +2165,205 @@ function MoverColumn({
                   </span>
                 </Td>
                 <Td className="pr-0 text-right">
-                  <small className="font-mono text-[12px] tabular-nums" style={{ color: 'var(--text-quaternary)' }}>
-                    #{rankOf.get(c.symbol) ?? c.rank}
-                  </small>
+                  <span className="inline-flex items-center justify-end gap-1.5 font-mono tabular-nums">
+                    <span className="text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+                      {c.marketCap > 0 ? usd(c.marketCap) : '—'}
+                    </span>
+                    <small className="text-[11.5px]" style={{ color: 'var(--text-quaternary)' }}>
+                      #{rankOf.get(c.symbol) ?? c.rank}
+                    </small>
+                  </span>
+                </Td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  );
+}
+
+/* ── The coin list ──────────────────────────────────────────── */
+
+/** Sortable column header button. */
+function SortTh({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  className = '',
+}: {
+  label: string;
+  sortKey: CoinSortKey;
+  sort: { key: CoinSortKey; dir: 'asc' | 'desc' };
+  onSort: (key: CoinSortKey) => void;
+  className?: string;
+}) {
+  const active = sort.key === sortKey;
+  return (
+    <Th className={className}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className="inline-flex items-center gap-1 font-inherit hover:text-[var(--text-primary)]"
+        style={{ color: active ? 'var(--text-primary)' : undefined }}
+      >
+        <span>{label}</span>
+        {active && (
+          <span className="text-[9px]" aria-hidden="true">
+            {sort.dir === 'asc' ? '▲' : '▼'}
+          </span>
+        )}
+      </button>
+    </Th>
+  );
+}
+
+/** The full coin table. */
+function CoinTable({
+  coins,
+  startIndex,
+  sort,
+  onSort,
+  newsBySymbol,
+  onOpen,
+  onOpenNews,
+}: {
+  coins: MarketCoin[];
+  startIndex: number;
+  sort: { key: CoinSortKey; dir: 'asc' | 'desc' };
+  onSort: (key: CoinSortKey) => void;
+  newsBySymbol: Record<string, CoinNewsStat>;
+  onOpen: (symbol: string) => void;
+  onOpenNews: (symbol: string) => void;
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[820px] border-collapse text-left">
+        <colgroup>
+          <col style={{ width: 36 }} />
+          <col />
+          <col style={{ width: 84 }} />
+          <col style={{ width: 64 }} />
+          <col style={{ width: 64 }} />
+          <col style={{ width: 64 }} />
+          <col style={{ width: 76 }} />
+          <col style={{ width: 76 }} />
+          <col style={{ width: 108 }} />
+          <col style={{ width: 72 }} />
+          <col style={{ width: 76 }} />
+        </colgroup>
+        <thead>
+          <tr className="sticky top-0 z-10" style={{ background: 'var(--mkt-card-bg)' }}>
+            <SortTh label="#" sortKey="rank" sort={sort} onSort={onSort} className="pl-0 pr-2" />
+            <Th>Coin</Th>
+            <SortTh label="Price" sortKey="price" sort={sort} onSort={onSort} className="text-right" />
+            <SortTh label="1h" sortKey="change1h" sort={sort} onSort={onSort} className="text-right" />
+            <SortTh label="24h" sortKey="change24h" sort={sort} onSort={onSort} className="text-right" />
+            <SortTh label="7d" sortKey="change7d" sort={sort} onSort={onSort} className="text-right" />
+            <SortTh label="Mkt cap" sortKey="marketCap" sort={sort} onSort={onSort} className="text-right" />
+            <SortTh label="24h vol" sortKey="volume24h" sort={sort} onSort={onSort} className="text-right" />
+            <SortTh label="Circulating" sortKey="circulating" sort={sort} onSort={onSort} className="text-right" />
+            <Th className="text-right">7d</Th>
+            <SortTh label="News" sortKey="news" sort={sort} onSort={onSort} className="pr-0 text-right" />
+          </tr>
+        </thead>
+        <tbody>
+          {coins.map((c, i) => {
+            const news = newsBySymbol[c.symbol.toUpperCase()];
+            const supplyRatio =
+              c.maxSupply > 0 && c.circulating > 0
+                ? Math.min(100, (c.circulating / c.maxSupply) * 100)
+                : 0;
+            return (
+              <tr
+                key={`${c.id}-${c.symbol}`}
+                onClick={() => onOpen(c.symbol)}
+                className="cursor-pointer border-b transition-colors hover:bg-[var(--surface-sunken)]"
+                style={{ borderColor: 'var(--surface-line)' }}
+              >
+                <Td className="pl-0 pr-2 font-mono tabular-nums">
+                  {c.rank > 0 ? c.rank : startIndex + i + 1}
+                </Td>
+                <Td>
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <CoinLogo hash={c.icon} symbol={c.symbol} size={18} />
+                    <span className="font-mono text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {c.symbol}
+                    </span>
+                    {c.onBinance && <BinanceBadge />}
+                    <span className="truncate text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
+                      {c.name}
+                    </span>
+                  </span>
+                </Td>
+                <Td className="text-right font-mono tabular-nums">{px(c.price)}</Td>
+                <ChangeCell value={c.change1h} />
+                <ChangeCell value={c.change24h} />
+                <ChangeCell value={c.change7d} />
+                <Td className="text-right font-mono tabular-nums">
+                  {c.marketCap > 0 ? usd(c.marketCap) : '—'}
+                </Td>
+                <Td className="text-right font-mono tabular-nums">
+                  {c.volume24h > 0 ? usd(c.volume24h) : '—'}
+                </Td>
+                <Td className="text-right font-mono tabular-nums">
+                  {c.circulating > 0 ? (
+                    <div className="inline-flex flex-col items-end gap-1">
+                      <span className="text-[12px]">
+                        {supplyCompact(c.circulating)}{' '}
+                        <span className="text-[10.5px]" style={{ color: 'var(--text-quaternary)' }}>
+                          {c.symbol}
+                        </span>
+                      </span>
+                      {supplyRatio > 0 && (
+                        <span
+                          className="h-[3px] w-16 overflow-hidden rounded-full"
+                          style={{ background: 'var(--surface-sunken)' }}
+                          title={`${supplyRatio.toFixed(1)}% of max supply`}
+                        >
+                          <span
+                            className="block h-full rounded-full"
+                            style={{
+                              width: `${supplyRatio.toFixed(1)}%`,
+                              background: 'var(--accent-blue)',
+                            }}
+                          />
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <span style={{ color: 'var(--text-quaternary)' }}>—</span>
+                  )}
+                </Td>
+                <Td className="text-right">
+                  <span className="inline-flex justify-end">
+                    <Sparkline spark={c.spark} change={c.change7d} />
+                  </span>
+                </Td>
+                <Td className="pr-0 text-right font-mono tabular-nums">
+                  {news && news.count > 0 ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenNews(c.symbol);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[11.5px] font-medium transition-colors hover:bg-[var(--surface-card)]"
+                      style={{ color: 'var(--accent-blue)' }}
+                      title={`View ${news.count} news stories for ${c.symbol}`}
+                    >
+                      <span>{news.count}</span>
+                      {news.latestAt > 0 && (
+                        <span style={{ color: 'var(--text-quaternary)' }}>
+                          · {shortDate(news.latestAt)}
+                        </span>
+                      )}
+                    </button>
+                  ) : (
+                    <span style={{ color: 'var(--text-quaternary)' }}>—</span>
+                  )}
                 </Td>
               </tr>
             );
@@ -1746,85 +2374,97 @@ function MoverColumn({
   );
 }
 
-/* ── The coin list ──────────────────────────────────────────── */
-
-/** The full coin table. */
-function CoinTable({
-  coins,
-  onOpen,
+/** 50-per-page pagination bar and reference footer. */
+function PaginationBar({
+  page,
+  totalPages,
+  totalItems,
+  pageSize,
+  onPageChange,
+  updatedClock,
 }: {
-  coins: MarketCoin[];
-  onOpen: (symbol: string) => void;
+  page: number;
+  totalPages: number;
+  totalItems: number;
+  pageSize: number;
+  onPageChange: (next: number) => void;
+  updatedClock: string;
 }) {
+  const start = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
+  const end = Math.min(totalItems, page * pageSize);
+
+  const pages: Array<number | 'ellipsis'> = [];
+  if (totalPages <= 7) {
+    for (let p = 1; p <= totalPages; p++) pages.push(p);
+  } else {
+    pages.push(1);
+    if (page > 3) pages.push('ellipsis');
+    const lo = Math.max(2, page - 1);
+    const hi = Math.min(totalPages - 1, page + 1);
+    for (let p = lo; p <= hi; p++) pages.push(p);
+    if (page < totalPages - 2) pages.push('ellipsis');
+    pages.push(totalPages);
+  }
+
   return (
-    <div className="max-h-[720px] overflow-y-auto">
-      <table className="w-full border-collapse text-left">
-        {/*
-          The column widths are eqn's own, measured off its live table:
-          44 / 336 / 105 / 94 / 94 / 94 / 94 / 103 / 100. A `colgroup`
-          rather than widths on the cells, because the auto table
-          layout ignores a width on a header cell once the body has
-          wider content.
-        */}
-        <colgroup>
-          <col style={{ width: 44 }} />
-          <col />
-          <col style={{ width: 105 }} />
-          <col style={{ width: 94 }} />
-          <col style={{ width: 94 }} />
-          <col style={{ width: 94 }} />
-          <col style={{ width: 94 }} />
-          <col style={{ width: 103 }} />
-          <col style={{ width: 100 }} />
-        </colgroup>
-        <thead>
-          <tr className="sticky top-0 z-10" style={{ background: 'var(--mkt-card-bg)' }}>
-            <Th className="pl-0 pr-2">#</Th>
-            <Th>Coin</Th>
-            <Th className="text-right">Price</Th>
-            <Th className="text-right">1h</Th>
-            <Th className="text-right">24h</Th>
-            <Th className="text-right">7d</Th>
-            <Th className="text-right">Market cap</Th>
-            <Th className="text-right">Volume 24h</Th>
-            <Th className="pr-0 text-right">7d trend</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {coins.map((c, i) => (
-            <tr
-              key={c.symbol}
-              onClick={() => onOpen(c.symbol)}
-              className="cursor-pointer border-b transition-colors hover:bg-[var(--surface-sunken)]"
-              style={{ borderColor: 'var(--surface-line)' }}
+    <div className="mt-4 flex flex-col items-center gap-2 border-t pt-3.5" style={{ borderColor: 'var(--surface-line)' }}>
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
+        <button
+          type="button"
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+          className="h-7 min-w-[28px] rounded-[4px] border px-2 font-mono text-[12px] disabled:opacity-40"
+          style={{
+            borderColor: 'var(--surface-line-strong)',
+            color: 'var(--text-secondary)',
+            background: 'var(--surface-card)',
+          }}
+          aria-label="Previous page"
+        >
+          ‹
+        </button>
+        {pages.map((item, idx) =>
+          item === 'ellipsis' ? (
+            <span key={`e-${idx}`} className="px-1.5 font-mono text-[12px]" style={{ color: 'var(--text-quaternary)' }}>
+              …
+            </span>
+          ) : (
+            <button
+              key={item}
+              type="button"
+              onClick={() => onPageChange(item)}
+              className="h-7 min-w-[28px] rounded-[4px] border px-2 font-mono text-[12px] font-semibold transition-colors"
+              style={{
+                borderColor: item === page ? 'var(--ink-border)' : 'var(--surface-line-strong)',
+                background: item === page ? 'var(--accent-blue)' : 'var(--surface-card)',
+                color: item === page ? '#fff' : 'var(--text-secondary)',
+              }}
             >
-              <Td className="pl-0 pr-2 font-mono tabular-nums">{i + 1}</Td>
-              <Td>
-                <span className="flex items-center gap-2">
-                  <CoinLogo hash={c.icon} symbol={c.symbol} size={18} />
-                  <span className="font-mono text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {c.symbol}
-                  </span>
-                  <span className="truncate text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-                    {c.name}
-                  </span>
-                </span>
-              </Td>
-              <Td className="text-right font-mono tabular-nums">{px(c.price)}</Td>
-              <ChangeCell value={c.change1h} />
-              <ChangeCell value={c.change24h} />
-              <ChangeCell value={c.change7d} />
-              <Td className="text-right font-mono tabular-nums">{usd(c.marketCap)}</Td>
-              <Td className="text-right font-mono tabular-nums">{usd(c.volume24h)}</Td>
-              <Td className="pr-0 text-right">
-                <span className="inline-flex justify-end">
-                  <Sparkline spark={c.spark} change={c.change7d} />
-                </span>
-              </Td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              {item}
+            </button>
+          ),
+        )}
+        <button
+          type="button"
+          disabled={page >= totalPages}
+          onClick={() => onPageChange(page + 1)}
+          className="h-7 min-w-[28px] rounded-[4px] border px-2 font-mono text-[12px] disabled:opacity-40"
+          style={{
+            borderColor: 'var(--surface-line-strong)',
+            color: 'var(--text-secondary)',
+            background: 'var(--surface-card)',
+          }}
+          aria-label="Next page"
+        >
+          ›
+        </button>
+        <span className="ml-2 font-mono text-[12px] tabular-nums" style={{ color: 'var(--text-quaternary)' }}>
+          {start}–{end} of {totalItems}
+        </span>
+      </div>
+      <div className="font-mono text-[11px]" style={{ color: 'var(--text-quaternary)' }}>
+        Algorithmically generated, for reference only · updated {updatedClock}
+      </div>
     </div>
   );
 }
@@ -1891,30 +2531,4 @@ function scaleColor(cls: string): string {
   }
 }
 
-/**
- * The market-moves feed.
- *
- * The feed comes from the live move stream when the gateway is
- * serving it, and falls back to the coins with the biggest moves
- * otherwise, so the panel is never empty.
- */
-function readMoves(snapshot: MarketSnapshot): MoveItem[] {
-  const stream = (snapshot as unknown as { moves?: MoveItem[] }).moves;
-  if (Array.isArray(stream) && stream.length) return stream;
-
-  const coins = (snapshot.coins ?? [])
-    .slice()
-    .sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h))
-    .slice(0, 12);
-
-  return coins.map((c, i) => ({
-    id: `${c.id}-${i}`,
-    clock: clockOf(snapshot.updatedAt - i * 137_000),
-    kind: i % 3 === 2 ? 'OI' : 'Price',
-    symbol: c.symbol,
-    change: c.change24h,
-    headline: `${c.symbol} moved ${pct(c.change24h)} on the last 24 hours, now at ${px(c.price)}`,
-    pair: `${c.symbol}USDT`,
-    icon: c.icon,
-  }));
-}
+/* end of MarketsWorkspace */

@@ -113,36 +113,21 @@ export function RouteBadge({
   return (
     <div className="text-[11px]">
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-        <Zap
-          className="h-3 w-3 shrink-0 text-[var(--accent-emerald)]"
-          aria-hidden="true"
-        />
-        <span className="font-medium text-[var(--text-secondary)]">
-          {receipt ? 'Analyzed via' : 'Analyzing via'} {providerTitle}
-        </span>
-        {receipt && <span className="text-[var(--text-quaternary)]">·</span>}
-        {receipt && (
-          <span className="font-mono text-[var(--text-tertiary)]">
-            Paid {formatUsdc(total)} USDC
-            {feePct > 0 && (
-              <span className="text-[var(--text-quaternary)]">
-                {' '}
-                (base {formatUsdc(base)} + {feePct.toFixed(0)}% fee)
+        <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--ink-border)] bg-[var(--surface-sunken)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+          <Zap
+            className="h-3 w-3 shrink-0 text-[var(--accent-emerald)]"
+            aria-hidden="true"
+          />
+          <span>{providerTitle}</span>
+          {receipt && (
+            <>
+              <span className="text-[var(--text-quaternary)]">·</span>
+              <span className="font-mono tabular-nums text-[var(--text-tertiary)]">
+                {(receipt.elapsedMs / 1000).toFixed(1)}s
               </span>
-            )}
-          </span>
-        )}
-        {receipt && <span className="text-[var(--text-quaternary)]">·</span>}
-        {receipt && (
-          <span className="text-[var(--text-quaternary)]">{receipt.elapsedMs}ms</span>
-        )}
-
-        {/*
-          The model name and the operator's key are internal plumbing,
-          so nothing about the language model appears here. The badge
-          says exactly what the reader bought — the provider, the price
-          and the latency — and nothing else.
-        */}
+            </>
+          )}
+        </span>
 
         <button
           type="button"

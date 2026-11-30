@@ -349,8 +349,7 @@ export function ExecutionPanel({
   const canExecute =
     amountNum > 0 &&
     !riskBlocked &&
-    !quoting &&
-    (isPerps ? Boolean(perpContext) : true);
+    (isPerps ? Boolean(perpContext) : orderType === 'limit' ? true : !quoting);
 
   const ctaLabel = isPerps
     ? side === 'buy'

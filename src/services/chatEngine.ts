@@ -27,7 +27,7 @@ import { settleCall, type Receipt } from './workspaceApi';
 import { detectMarketAnalysis } from './marketAnalysis';
 import { fetchMarketAnalysis } from './workspaceApi';
 import { computeFee, type FeeBreakdown } from './fees';
-import { askClaude, SMONEY_SYSTEM_PROMPT, type ClaudeSource } from './claudeApi';
+import { askClaude, SMONEY_SYSTEM_PROMPT, type ChatAttachment, type ClaudeSource, type RelatedNewsItem } from './claudeApi';
 import { ALL_ASSETS } from '../data/terminalAssets';
 
 /** Phases a chat turn moves through, in order. */
@@ -98,6 +98,8 @@ export interface ChatTurnResult {
     model: string;
     source: ClaudeSource;
   };
+  /** Top matching live headlines from Smoney Wire. */
+  relatedNews?: RelatedNewsItem[];
   /** Terminal transcript lines, for the expandable detail view. */
   transcript: PaymentEvent[];
 }
@@ -115,13 +117,17 @@ export interface RunTurnOptions {
   onDelta?: (chunk: string) => void;
   /** Abort signal. */
   signal?: AbortSignal;
+  /** Optional multimodal/file/note attachments. */
+  attachments?: ChatAttachment[];
+  /** Prior conversation turns for multi-turn memory. */
+  messages?: Array<{ role: 'user' | 'assistant'; content: string }>;
 }
 
 /**
  * Run one full chat turn: route → 402 → sign → settle → stream answer.
  */
 export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResult> {
-  const { prompt, address, preferredProvider, onStatus, onDelta, signal } = options;
+  const { prompt, address, preferredProvider, onStatus, onDelta, signal, attachments, messages } = options;
   const started = Date.now();
   const transcript: PaymentEvent[] = [];
 
@@ -139,6 +145,53 @@ export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResu
   });
 
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+
+  // ── 1.5 General conversational turn (no market/news/x402 call) ─
+  if (route.provider.slug === 'smoney/ai-assistant') {
+    emit('streaming', 'Generating answer', route.provider.title);
+    const composed = await askClaudeWithGrounding(
+      route,
+      prompt,
+      {},
+      { address, signal, attachments, messages },
+    );
+    const elapsedMs = Date.now() - started;
+    const fee = computeFee(0);
+    emit('done', 'Ready', `${elapsedMs}ms`, 200);
+    return {
+      route,
+      receipt: {
+        id: `local-${started}`,
+        wallet: address ?? '',
+        provider: route.provider.slug,
+        providerTitle: route.provider.title,
+        endpoint: route.provider.serviceUrl,
+        amountUsdc: 0,
+        baseUsdc: 0,
+        feeUsdc: 0,
+        protocol: 'mpp',
+        scheme: 'free',
+        network: 'devnet',
+        signature: 'local-assistant',
+        settledAt: new Date().toISOString(),
+        elapsedMs,
+        status: 'settled',
+        prompt: prompt.slice(0, 200),
+      },
+      fee,
+      data: {},
+      answer:
+        composed?.text ??
+        "Hello! I'm **Smoney AI Assistant**. Ask me about crypto or tokenized stock prices, Hyperliquid perps, Jupiter token audits, breaking market news, or anything else on Smoney.",
+      live: true,
+      challengeLive: false,
+      reference: true,
+      elapsedMs,
+      claude: composed ? { model: composed.model, source: composed.source } : undefined,
+      relatedNews: [],
+      transcript,
+    };
+  }
 
   // ── 2. Perform the metered call ────────────────────────────────
   const endpoint = resolveRoute(route.provider.slug);
@@ -215,7 +268,7 @@ export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResu
     endpoint.reference === true,
     onDelta,
     signal,
-    { address },
+    { address, attachments, messages },
   );
 
   const elapsedMs = Date.now() - started;
@@ -232,6 +285,7 @@ export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResu
     reference: endpoint.reference === true,
     elapsedMs,
     claude: composed.claude,
+    relatedNews: composed.relatedNews,
     transcript,
   };
 }
@@ -296,17 +350,43 @@ function groundingFromPayload(payload: QuotePayload): string {
  * Only the assets Smoney actually trades are recognised, so a stray
  * English word never turns into a market lookup.
  */
+const STOPWORD_TICKERS = new Set([
+  'AI', 'ON', 'IN', 'UP', 'US', 'ME', 'SO', 'TO', 'DO', 'GO', 'BE', 'WE', 'HE',
+  'IT', 'IS', 'AS', 'AT', 'BY', 'OR', 'AN', 'NO', 'OK', 'ALL', 'FOR', 'ARE',
+  'CAN', 'HOW', 'WHY', 'NEW', 'NOW', 'TOP', 'BUY', 'SELL', 'LONG', 'SHORT',
+  'HIGH', 'LOW', 'NEWS', 'FREE', 'LIVE', 'USD', 'USDC', 'USDT',
+]);
+const CANONICAL_NAME_MAP: Array<[RegExp, string]> = [
+  [/\bbitcoin\b/i, 'BTC'],
+  [/\bethereum\b/i, 'ETH'],
+  [/\bsolana\b/i, 'SOL'],
+  [/\b(hyperliquid|hype)\b/i, 'HYPE'],
+  [/\bnvidia\b/i, 'NVDAx'],
+  [/\bapple\b/i, 'AAPLx'],
+  [/\btesla\b/i, 'TSLAx'],
+  [/\bmicrosoft\b/i, 'MSFTx'],
+  [/\bcoinbase\b/i, 'COINx'],
+  [/\bmicrostrategy\b/i, 'MSTRx'],
+];
+
 function symbolsInPrompt(prompt: string): string[] {
   const known = new Set(ALL_ASSETS.map((a) => a.symbol.toUpperCase()));
   const found = new Set<string>();
 
-  for (const match of prompt.matchAll(/\b([A-Z]{2,6})\b/g)) {
+  for (const match of prompt.matchAll(/\$([A-Za-z]{2,6}x?)\b/g)) {
     const sym = match[1].toUpperCase();
-    if (known.has(sym)) found.add(sym);
+    if (known.has(sym)) found.add(match[1].endsWith('x') ? `${sym.slice(0, -1)}x` : sym);
   }
-
-  // "hyperliquid" and "hype" both mean the HYPE perp.
-  if (/\bhype\b|\bhyperliquid\b/i.test(prompt)) found.add('HYPE');
+  for (const match of prompt.matchAll(/\b([A-Z]{2,6}x?)\b/g)) {
+    const raw = match[1];
+    const sym = raw.toUpperCase();
+    if (!STOPWORD_TICKERS.has(sym) && known.has(sym)) {
+      found.add(raw.endsWith('x') ? `${sym.slice(0, -1)}x` : sym);
+    }
+  }
+  for (const [re, sym] of CANONICAL_NAME_MAP) {
+    if (re.test(prompt)) found.add(sym);
+  }
 
   return [...found].slice(0, 6);
 }
@@ -326,8 +406,13 @@ async function askClaudeWithGrounding(
   route: RouteResult,
   prompt: string,
   payload: QuotePayload,
-  options: { address?: string; signal?: AbortSignal },
-): Promise<{ text: string; model: string; source: ClaudeSource } | null> {
+  options: {
+    address?: string;
+    signal?: AbortSignal;
+    attachments?: ChatAttachment[];
+    messages?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  },
+): Promise<{ text: string; model: string; source: ClaudeSource; relatedNews?: RelatedNewsItem[] } | null> {
   try {
     const grounding = groundingFromPayload(payload);
 
@@ -336,15 +421,17 @@ async function askClaudeWithGrounding(
         ? `${prompt}\n\nThe metered payload you just bought:\n${grounding}`
         : prompt,
       system: SMONEY_SYSTEM_PROMPT,
+      messages: options.messages,
       address: options.address,
       signal: options.signal,
+      attachments: options.attachments,
       // The routed provider's metadata goes into the live context, so
       // the answer can say what the paid call bought.
       provider: route.provider.slug,
       // The reader's own words decide which live blocks the gateway
       // fetches, and the symbols focus the market block.
       contextPrompt: prompt,
-      symbols: symbolsInPrompt(prompt),
+      symbols: route.provider.slug === 'smoney/ai-assistant' ? [] : symbolsInPrompt(prompt),
     });
 
     if (!answer.answer?.trim()) return null;
@@ -359,6 +446,7 @@ async function askClaudeWithGrounding(
       text: answer.answer.trim(),
       model: answer.model,
       source: answer.source,
+      relatedNews: answer.relatedNews,
     };
   } catch {
     return null;
@@ -387,8 +475,13 @@ async function composeAnswer(
   challengeLive: boolean,
   live: boolean,
   reference: boolean,
-  options: { address?: string; signal?: AbortSignal } = {},
-): Promise<{ text: string; claude?: { model: string; source: ClaudeSource } }> {
+  options: {
+    address?: string;
+    signal?: AbortSignal;
+    attachments?: ChatAttachment[];
+    messages?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  } = {},
+): Promise<{ text: string; claude?: { model: string; source: ClaudeSource }; relatedNews?: RelatedNewsItem[] }> {
   const payload = (body ?? {}) as QuotePayload;
 
   /* ── Path 1 · Claude ─────────────────────────────────────────── */
@@ -402,7 +495,11 @@ async function composeAnswer(
     options,
   );
   if (claude) {
-    return { text: claude.text, claude: { model: claude.model, source: claude.source } };
+    return {
+      text: claude.text,
+      claude: { model: claude.model, source: claude.source },
+      relatedNews: claude.relatedNews,
+    };
   }
 
   /* ── Path 2 · contextual market analysis ──────────────────────── */
@@ -486,8 +583,12 @@ async function streamAnswer(
   reference: boolean,
   onDelta?: (chunk: string) => void,
   signal?: AbortSignal,
-  options: { address?: string } = {},
-): Promise<{ text: string; claude?: { model: string; source: ClaudeSource } }> {
+  options: {
+    address?: string;
+    attachments?: ChatAttachment[];
+    messages?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  } = {},
+): Promise<{ text: string; claude?: { model: string; source: ClaudeSource }; relatedNews?: RelatedNewsItem[] }> {
   const composed = await composeAnswer(
     route,
     prompt,
@@ -495,7 +596,7 @@ async function streamAnswer(
     challengeLive,
     live,
     reference,
-    { address: options.address, signal },
+    { address: options.address, signal, attachments: options.attachments, messages: options.messages },
   );
   if (!onDelta) return composed;
 

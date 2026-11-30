@@ -32,10 +32,10 @@
    Types
    ──────────────────────────────────────────────────────────────────── */
 
-/** One message in the conversation. */
+/** One message in the conversation (plain text or multimodal content blocks). */
 export interface ClaudeMessage {
   role: 'user' | 'assistant';
-  content: string;
+  content: string | Array<Record<string, unknown>>;
 }
 
 /**

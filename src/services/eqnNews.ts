@@ -150,6 +150,8 @@ export interface MarketCoin {
   icon: string;
   pair: string;
   onBinance: boolean;
+  /** Bitmask over Binance venues: 1 = spot, 2 = perp, 3 = both. */
+  binanceMask?: number;
   /**
    * Crypto or a real-world asset.
    *
@@ -241,7 +243,7 @@ export async function fetchNews(
   if (options.channels?.length) {
     params.set('ch', options.channels.join(','));
   }
-  const res = await fetch(`${GATEWAY}/news?${params.toString()}`);
+  const res = await fetch(`${GATEWAY}/news?${params.toString()}`, { cache: 'no-store' });
   if (!res.ok) throw new Error('Could not load the news feed');
   const json = (await res.json()) as NewsFeed;
   return { ...json, items: json.items ?? [] };
@@ -272,7 +274,7 @@ export async function fetchNewsStory(no: string | number): Promise<NewsStory | n
 
 /** Fetch the live global market snapshot. */
 export async function fetchMarkets(): Promise<MarketSnapshot> {
-  const res = await fetch(`${GATEWAY}/markets`);
+  const res = await fetch(`${GATEWAY}/markets?live=1`, { cache: 'no-store' });
   if (!res.ok) throw new Error('Could not load market data');
   return (await res.json()) as MarketSnapshot;
 }

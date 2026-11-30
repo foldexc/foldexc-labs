@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Compass, Flame, Newspaper, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowUpRight, Compass, FileText, Flame, Newspaper, ShieldCheck, StickyNote, Trash2 } from 'lucide-react';
 import { Composer } from '../components/Composer';
 import { RouteBadge } from '../components/RouteBadge';
+import { SmoneyMascot } from '../components/SmoneyMascot';
+import { ChatMarkdown } from '../components/ChatMarkdown';
+import { CoinLogo } from '../components/CoinLogo';
 import { useWorkspace } from '../context/WorkspaceProvider';
+import { useMarketData } from '../context/MarketDataProvider';
 import { useSmoneyWallet } from '../context/WalletProvider';
 import { useChatSession } from '../context/ChatSessionProvider';
 import { TOTAL_PROVIDERS } from '../data/payshCatalog';
@@ -72,6 +77,8 @@ const TASK_TILES = [
 ] as const;
 
 export default function ChatWorkspace() {
+  const navigate = useNavigate();
+  const { bySymbol } = useMarketData();
   const { handoffPrompt, clearHandoff, pushRecent, recentPrompts, clearRecents, sendToChat } =
     useWorkspace();
   const { address, state, connectDemo } = useSmoneyWallet();
@@ -108,7 +115,7 @@ export default function ChatWorkspace() {
     if (state === 'disconnected') {
       return 'Connect a wallet to start answering, billed per call.';
     }
-    return 'Ask anything. Pay per call in USDC.';
+    return 'Market intelligence, on demand.';
   }, [state]);
 
   return (
@@ -118,8 +125,8 @@ export default function ChatWorkspace() {
         {empty ? (
           /* ── Empty state ──────────────────────────────────────── */
           <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center px-4 py-10">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-[var(--accent-blue)] to-[var(--accent-emerald)] shadow-sm">
-              <Sparkles className="h-5 w-5 text-white" aria-hidden="true" />
+            <div className="flex h-14 w-14 items-center justify-center rounded-[6px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] shadow-[2px_2px_0px_#181818] dark:shadow-[2px_2px_0px_#000000]">
+              <SmoneyMascot size={36} />
             </div>
 
             <h1 className="mt-6 text-center font-display text-[28px] font-semibold leading-tight text-[var(--text-primary)]">
@@ -209,16 +216,15 @@ export default function ChatWorkspace() {
               <Composer
                 value={input}
                 onChange={setInput}
-                onSubmit={() => {
+                onSubmit={(atts) => {
                   const prompt = input.trim();
-                  if (!prompt) return;
+                  if (!prompt && (!atts || atts.length === 0)) return;
                   setInput('');
-                  pushRecent(prompt);
-                  void send(prompt);
+                  if (prompt) pushRecent(prompt);
+                  void send(prompt, atts);
                 }}
                 busy={busy}
                 onStop={stop}
-                placeholder="Or ask any question..."
               />
             </div>
           </div>
@@ -229,43 +235,136 @@ export default function ChatWorkspace() {
               {messages.map((m) =>
                 m.role === 'user' ? (
                   <li key={m.id} className="flex justify-end">
-                    {/* User bubble — high-contrast slate fill with crisp
-                        white text in both themes. Never dark text on a
-                        dark background. */}
-                    <div className="chat-bubble-user shadow-sm">{m.text}</div>
+                    <div className="chat-bubble-user space-y-2">
+                      {m.attachments && m.attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {m.attachments.map((att) =>
+                            att.kind === 'image' ? (
+                              <img
+                                key={att.id}
+                                src={att.data}
+                                alt={att.name}
+                                className="max-h-28 rounded-[4px] border border-white/25 object-cover"
+                              />
+                            ) : (
+                              <span
+                                key={att.id}
+                                className="inline-flex items-center gap-1 rounded-[4px] border border-white/25 bg-black/20 px-2 py-0.5 font-mono text-[11px]"
+                              >
+                                {att.kind === 'note' ? (
+                                  <StickyNote className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                ) : (
+                                  <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                )}
+                                <span className="max-w-[160px] truncate">{att.name}</span>
+                              </span>
+                            ),
+                          )}
+                        </div>
+                      )}
+                      {m.text && <div>{m.text}</div>}
+                    </div>
                   </li>
                 ) : (
-                  <li key={m.id} className="space-y-3">
-                    <RouteBadge
-                      providerTitle={m.providerTitle ?? 'Routing...'}
-                      providerSlug={m.providerSlug ?? ''}
-                      status={m.status ?? null}
-                      receipt={m.receipt}
-                      busy={m.busy}
-                      error={m.error}
-                      estimatedUsdc={m.estimatedUsdc}
-                      live={m.live ?? true}
-                      challengeLive={m.challengeLive ?? true}
-                      reference={m.reference ?? false}
-                      claude={m.claude}
-                    />
+                  <li key={m.id} className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] shadow-[1px_1px_0px_#181818] dark:shadow-[1px_1px_0px_#000000]">
+                      <SmoneyMascot size={20} />
+                    </span>
 
-                    {m.text && (
-                      <div className="prose-chat whitespace-pre-wrap text-[15px] leading-relaxed text-[var(--text-secondary)]">
-                        {m.text}
-                      </div>
-                    )}
+                    <div className="min-w-0 flex-1 space-y-2.5">
+                      <RouteBadge
+                        providerTitle={m.providerTitle ?? 'Routing...'}
+                        providerSlug={m.providerSlug ?? ''}
+                        status={m.status ?? null}
+                        receipt={m.receipt}
+                        busy={m.busy}
+                        error={m.error}
+                        estimatedUsdc={m.estimatedUsdc}
+                        live={m.live ?? true}
+                        challengeLive={m.challengeLive ?? true}
+                        reference={m.reference ?? false}
+                        claude={m.claude}
+                      />
 
-                    {m.busy && !m.text && (
-                      <div className="flex items-center gap-2 text-sm text-[var(--text-tertiary)]">
-                        <span className="flex gap-1" aria-hidden="true">
-                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-blue)] [animation-delay:-0.2s]" />
-                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-blue)] [animation-delay:-0.1s]" />
-                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-blue)]" />
-                        </span>
-                        {m.status?.label ?? 'Working...'}
-                      </div>
-                    )}
+                      {m.text && <ChatMarkdown text={m.text} />}
+
+                      {!m.busy && m.relatedNews && m.relatedNews.length > 0 && (
+                        <div className="os-card mt-3 overflow-hidden">
+                          <div className="os-header">
+                            <span className="flex items-center gap-1.5 os-kicker">
+                              <Newspaper className="h-3.5 w-3.5 text-[var(--text-primary)]" aria-hidden="true" />
+                              Related Newswire
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => navigate('/news')}
+                              className="font-mono text-[10.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline"
+                            >
+                              All news →
+                            </button>
+                          </div>
+                          <ul className="divide-y divide-[var(--border-subtle)]">
+                            {m.relatedNews.map((n) => (
+                              <li key={n.no}>
+                                <button
+                                  type="button"
+                                  onClick={() => navigate(`/news?story=${encodeURIComponent(n.no)}`)}
+                                  className="flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left transition hover:bg-[var(--bg-subtle)]"
+                                >
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="rounded-[3px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-1.5 py-[1px] font-mono text-[9.5px] font-semibold uppercase text-[var(--text-primary)]">
+                                        {n.channel}
+                                      </span>
+                                      {n.time > 0 && (
+                                        <span className="font-mono text-[10.5px] tabular-nums text-[var(--text-muted)]">
+                                          {new Date(n.time).toLocaleTimeString('en-GB', {
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                            hour12: false,
+                                          })}
+                                        </span>
+                                      )}
+                                      {n.coins.slice(0, 3).map((sym) => (
+                                        <span
+                                          key={sym}
+                                          className="inline-flex items-center gap-1 rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-[1px] font-mono text-[10px] font-semibold text-[var(--text-primary)]"
+                                        >
+                                          <CoinLogo
+                                            hash={bySymbol.get(sym.toUpperCase())?.icon}
+                                            symbol={sym}
+                                            size={12}
+                                          />
+                                          {sym}
+                                        </span>
+                                      ))}
+                                    </div>
+                                    <p className="line-clamp-2 text-[12.5px] font-medium leading-[1.35] text-[var(--text-primary)]">
+                                      {n.title}
+                                    </p>
+                                  </div>
+                                  <ArrowUpRight
+                                    className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]"
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {m.busy && !m.text && (
+                        <div className="flex items-center gap-2 text-sm text-[var(--text-tertiary)]">
+                          <span className="flex gap-1" aria-hidden="true">
+                            <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-blue)] [animation-delay:-0.2s]" />
+                            <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-blue)] [animation-delay:-0.1s]" />
+                            <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-blue)]" />
+                          </span>
+                          {m.status?.label ?? 'Working...'}
+                        </div>
+                      )}
+                    </div>
                   </li>
                 ),
               )}
@@ -276,17 +375,17 @@ export default function ChatWorkspace() {
 
       {/* ── Composer (conversation view) ─────────────────────────── */}
       {!empty && (
-        <div className="sticky bottom-0 z-20 border-t border-[var(--surface-line)] bg-[var(--surface-canvas)]/90 px-4 py-3 backdrop-blur-xl">
+        <div className="sticky bottom-0 z-20 border-t-[1.5px] border-[var(--ink-border)] bg-[var(--surface-canvas)] px-4 py-3">
           <div className="mx-auto max-w-3xl">
             <Composer
               value={input}
               onChange={setInput}
-              onSubmit={() => {
+              onSubmit={(atts) => {
                 const prompt = input.trim();
-                if (!prompt) return;
+                if (!prompt && (!atts || atts.length === 0)) return;
                 setInput('');
-                pushRecent(prompt);
-                void send(prompt);
+                if (prompt) pushRecent(prompt);
+                void send(prompt, atts);
               }}
               busy={busy}
               onStop={stop}

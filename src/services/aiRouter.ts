@@ -19,8 +19,11 @@ import {
   SMONEY_PROVIDER_SLUGS,
   HYPERLIQUID_PROVIDER,
   JUPITER_PROVIDER,
+  JUPITER_SHIELD_PROVIDER,
   SMONEY_WIRE_PROVIDER,
+  SMONEY_ASSISTANT_PROVIDER,
 } from '../data/smoneyProviders';
+import { ALL_ASSETS } from '../data/terminalAssets';
 
 /**
  * Every provider the router can pick.
@@ -191,6 +194,7 @@ export function findTaskCommand(token: string): TaskCommand | undefined {
 
 const HYPERLIQUID_SLUG = HYPERLIQUID_PROVIDER.slug;
 const JUPITER_SLUG = JUPITER_PROVIDER.slug;
+const JUPITER_SHIELD_SLUG = JUPITER_SHIELD_PROVIDER.slug;
 const WIRE_SLUG = SMONEY_WIRE_PROVIDER.slug;
 
 /**
@@ -230,10 +234,19 @@ const DOMAIN_RULES: DomainRule[] = [
     weight: 70,
   },
 
-  /* ── Whales · wallets · security audits ─────────────────────── */
+  /* ── Jupiter Shield & Token/xStocks Safety Audit ───────────── */
   {
     pattern:
-      /\b(whales?|whale\s+flow|cá\s*voi|cá voi)\b|\bwallets?\b|\b(ví|vì)\s*(của\s*)?(tôi|địa chỉ|wallet)|\b(scan|audit|screen|scrutin\w+|audit\w*)\b|\b(rug|honeypot|scam|hack|exploit|phish|malicious)\b|\b(security\s+audit|risk\s+check|kiểm tra)\b|attribute|attribution|\blabel(s|ling)?\b|smart money|dòng tiền/i,
+      /\b(jupiter|jup|shield|xstocks?|pre-trade|token\s+(safety|audit|risk)|safety\s+(check|audit|score)|mint\s+authority|freeze\s+authority)\b|\b(jupiter\s+audit|scan\s+.*(sol|btc|eth|hype|nvdax|aapl|tsla|token|mint)|audit\s+.*(sol|nvdax|token|mint|xstocks?))\b/i,
+    providers: [JUPITER_SHIELD_SLUG, JUPITER_SLUG, 'birdeye/data'],
+    label: 'token & xStocks safety audit',
+    weight: 95,
+  },
+
+  /* ── Whales · wallets · entity attribution ─────────────────── */
+  {
+    pattern:
+      /\b(whales?|whale\s+flow|cá\s*voi|cá voi)\b|\bwallets?\b|\b(ví|vì)\s*(của\s*)?(tôi|địa chỉ|wallet)|\b(rug|honeypot|scam|hack|exploit|phish|malicious)\b|\b(security\s+audit|risk\s+check|kiểm tra ví)\b|attribute|attribution|\blabel(s|ling)?\b|smart money|dòng tiền/i,
     providers: ['arkham/api', 'nansen-ai/nansen-api', 'vybenetwork/solana-analytics'],
     label: 'on-chain entity intelligence',
     weight: 80,
@@ -427,6 +440,39 @@ export function formatCost(usdc: number): string {
  * @param prompt  The user's message (may start with a slash command).
  * @param preferredSlug  Optional explicit provider (from the Auto-Route dropdown).
  */
+const KNOWN_ASSET_SYMBOLS = new Set(ALL_ASSETS.map((a) => a.symbol.toUpperCase()));
+const STOPWORD_TICKERS = new Set([
+  'AI', 'ON', 'IN', 'UP', 'US', 'ME', 'SO', 'TO', 'DO', 'GO', 'BE', 'WE', 'HE',
+  'IT', 'IS', 'AS', 'AT', 'BY', 'OR', 'AN', 'NO', 'OK', 'ALL', 'FOR', 'ARE',
+  'CAN', 'HOW', 'WHY', 'NEW', 'NOW', 'TOP', 'BUY', 'SELL', 'LONG', 'SHORT',
+  'HIGH', 'LOW', 'NEWS', 'FREE', 'LIVE', 'USD', 'USDC', 'USDT',
+]);
+const CANONICAL_ASSET_RE =
+  /\b(bitcoin|ethereum|solana|hyperliquid|nvidia|apple|tesla|microsoft|coinbase|microstrategy|palantir|robinhood|jupiter|chainlink|avalanche|dogecoin|cardano|ripple|xstocks)\b/i;
+const MARKET_FINANCE_RE =
+  /\b(price|prices|chart|charts|news|headline|headlines|market|markets|trade|trading|swap|buy|sell|long|short|perp|perps|funding|oi|open\s+interest|liquidation|liquidations|audit|shield|mint|token|tokens|coin|coins|crypto|stock|stocks|stonk|stonks|whale|whales|wallet|wallets|tx|transaction|defi|dex|tvl|yield|apy|apr|fear|greed|mover|movers|gainer|gainers|loser|losers|volume|mcap|market\s+cap|fdv|portfolio|balance|pnl|orderbook|candle|candles|analyze|analysis|breakdown|alpha|catalyst|etf|sec|fed|fomc|cpi|gdp|giá|tin\s*tức|thị\s*trường|mua|bán|giao\s*dịch|phân\s*tích)\b/i;
+
+/**
+ * True when the prompt has no verified market/crypto/stock tickers,
+ * Solana mints, canonical asset names, or market/news/trade keywords.
+ */
+export function isGeneralConversationalPrompt(prompt: string): boolean {
+  const text = prompt.trim();
+  if (!text || text.startsWith('/')) return false;
+  if (/\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/.test(text)) return false;
+
+  for (const m of text.matchAll(/\$([A-Za-z]{2,6}x?)\b/g)) {
+    if (KNOWN_ASSET_SYMBOLS.has(m[1].toUpperCase())) return false;
+  }
+  for (const m of text.matchAll(/\b([A-Z]{2,6}x?)\b/g)) {
+    const sym = m[1].toUpperCase();
+    if (!STOPWORD_TICKERS.has(sym) && KNOWN_ASSET_SYMBOLS.has(sym)) return false;
+  }
+  if (CANONICAL_ASSET_RE.test(text)) return false;
+  if (MARKET_FINANCE_RE.test(text)) return false;
+  return true;
+}
+
 export function routePrompt(prompt: string, preferredSlug?: string): RouteResult {
   const text = prompt.trim();
 
@@ -474,6 +520,17 @@ export function routePrompt(prompt: string, preferredSlug?: string): RouteResult
         explicit: provider.slug,
       };
     }
+  }
+
+  // 2.5 General / conversational greetings & non-market questions.
+  if (isGeneralConversationalPrompt(text)) {
+    return {
+      provider: SMONEY_ASSISTANT_PROVIDER,
+      estimatedUsdc: 0,
+      rationale:
+        'General conversation — routed directly to Smoney AI Assistant without market or news lookups.',
+      confidence: 0.98,
+    };
   }
 
   const scored = new Map<string, { score: number; labels: Set<string> }>();

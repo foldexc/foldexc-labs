@@ -125,7 +125,7 @@ export function ArticleReader({
       {/* ── Drawer ──────────────────────────────────────────────── */}
       <div
         ref={panelRef}
-        className="relative z-10 flex h-full w-full max-w-[580px] flex-col overflow-hidden border-l border-[var(--surface-line-strong)] bg-[var(--surface-card)] shadow-pop animate-slide-in-right"
+        className="relative z-10 flex h-full w-full max-w-[580px] flex-col overflow-hidden border-l-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-hard)] animate-slide-in-right"
       >
         {/* ── Header ────────────────────────────────────────────── */}
         <div className="flex items-start gap-3 border-b border-[var(--surface-line)] px-5 py-4">

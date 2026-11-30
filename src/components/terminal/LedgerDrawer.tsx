@@ -102,6 +102,8 @@ export interface LedgerDrawerProps {
   onBreakeven: (id: string) => void;
   /** Close a position outright. */
   onFlatten: (id: string) => void;
+  /** Cancel an open limit order. */
+  onCancelOrder?: (id: string) => void;
   history: TradeRecord[];
   audit: WalletAudit | null;
   /** The stats of every pair, used to price the holdings. */
@@ -114,6 +116,7 @@ export function LedgerDrawer({
   positions,
   onBreakeven,
   onFlatten,
+  onCancelOrder,
   history,
   audit,
   stats,
@@ -167,7 +170,7 @@ export function LedgerDrawer({
         <div className="ml-auto pr-1.5">
           <span className="term-label">Portfolio</span>{' '}
           <Num className="text-[12.5px] font-semibold [color:var(--term-fg)]">
-            ${formatCompactUsd(totalValue)}
+            {formatCompactUsd(totalValue)}
           </Num>
         </div>
       </div>
@@ -178,7 +181,13 @@ export function LedgerDrawer({
           <Balances holdings={holdings} stats={stats} totalValue={totalValue} />
         )}
         {tab === 'orders' && (
-          <OpenOrders orders={openOrders} positions={positions} onBreakeven={onBreakeven} onFlatten={onFlatten} />
+          <OpenOrders
+            orders={openOrders}
+            positions={positions}
+            onBreakeven={onBreakeven}
+            onFlatten={onFlatten}
+            onCancelOrder={onCancelOrder}
+          />
         )}
         {tab === 'history' && <TradeHistory history={history} />}
         {tab === 'audit' && <RiskAudit audit={audit} />}
@@ -274,11 +283,13 @@ function OpenOrders({
   positions,
   onBreakeven,
   onFlatten,
+  onCancelOrder,
 }: {
   orders: OpenOrder[];
   positions: OpenPosition[];
   onBreakeven: (id: string) => void;
   onFlatten: (id: string) => void;
+  onCancelOrder?: (id: string) => void;
 }) {
   if (orders.length === 0 && positions.length === 0) {
     return <Empty>No open orders or positions.</Empty>;
@@ -415,6 +426,7 @@ function OpenOrders({
                 <Th className="text-right">Price</Th>
                 <Th className="text-right">Size</Th>
                 <Th className="text-right">Filled</Th>
+                <Th className="text-right">Action</Th>
               </tr>
             </thead>
             <tbody>
@@ -461,6 +473,18 @@ function OpenOrders({
                     <Num className="text-[11.5px] [color:var(--term-fg-3)]">
                       {o.filled.toFixed(0)}%
                     </Num>
+                  </td>
+                  <td className="px-2 py-[6px] text-right">
+                    {onCancelOrder && (
+                      <button
+                        type="button"
+                        onClick={() => onCancelOrder(o.id)}
+                        className="rounded border px-1.5 py-[3px] text-[10px] font-medium transition-colors
+                          [border-color:var(--term-line)] [color:var(--term-down)] hover:[background:var(--term-sunken)]"
+                      >
+                        Cancel
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -65,54 +65,56 @@
     --eq-n900: #121722;
     --eq-n950: #0b0e14;
 
-    /* ── Semantic surfaces ─────────────────────────────────────── */
-    --surface-canvas: var(--eq-n50);
-    --surface-card: var(--eq-n0);
-    --surface-raised: var(--eq-n25);
-    --surface-sunken: var(--eq-n100);
-    --surface-line: var(--eq-n150);
-    --surface-line-strong: var(--eq-n200);
+    /* ── Canonical Retro OS Paper & Ink Tokens (Light Mode) ────── */
+    --bg-canvas: #eae8e1;
+    --bg-surface: #f4f3ee;
+    --bg-subtle: #e2e0d7;
+    --border-strong: #181818;
+    --border-subtle: #cfcbc0;
+    --shadow-hard: 2px 2px 0px #181818;
+
+    --surface-canvas: var(--bg-canvas);
+    --surface-card: var(--bg-surface);
+    --surface-raised: var(--bg-canvas);
+    --surface-sunken: var(--bg-subtle);
+    --surface-line: var(--border-subtle);
+    --surface-line-strong: var(--border-strong);
+    --ink-border: var(--border-strong);
 
     /* ── Text ──────────────────────────────────────────────────── */
-    /* A deliberate four-step ramp with real contrast between the
-       steps. Headlines land on #111827 (near-black slate) and body
-       copy on #374151 — dark enough to read, light enough that a
-       dense feed does not turn into a wall of black. */
-    --text-primary: #111827;
-    --text-secondary: #374151;
-    --text-tertiary: #4b5563;
-    --text-quaternary: #6b7280;
+    --text-primary: #141414;
+    --text-secondary: #52514c;
+    --text-muted: #78766e;
+    --text-tertiary: var(--text-secondary);
+    --text-quaternary: var(--text-muted);
 
     /* ── Chat bubbles ──────────────────────────────────────────── */
-    /* The user's own message. A solid slate fill with crisp white
-       text — never a tinted accent, which put dark-blue text on a
-       dark-blue background and made the prompt unreadable. */
-    --chat-user-bg: #1e293b;
-    --chat-user-fg: #f8fafc;
-    --chat-user-border: #334155;
+    --chat-user-bg: #181818;
+    --chat-user-fg: #f4f3ee;
+    --chat-user-border: #181818;
 
     /* ── Accents ───────────────────────────────────────────────── */
-    --eq-accent: #0f172a;
-    --accent-blue: #0f172a;
-    --accent-blue-hover: #1e293b;
-    --accent-blue-soft: color-mix(in srgb, var(--eq-accent) 9%, #ffffff);
-    --accent-blue-line: color-mix(in srgb, var(--eq-accent) 32%, #ffffff);
+    --eq-accent: #141414;
+    --accent-blue: #141414;
+    --accent-blue-hover: #2a2a28;
+    --accent-blue-soft: rgba(24, 24, 24, 0.08);
+    --accent-blue-line: #181818;
 
-    --accent-emerald: #10b981;
-    --accent-emerald-hover: #059669;
-    --accent-emerald-soft: #ecfdf5;
+    --accent-emerald: #15803d;
+    --accent-emerald-hover: #166534;
+    --accent-emerald-soft: rgba(21, 128, 61, 0.1);
 
-    --eq-green: #059669;
-    --eq-red: #dc2626;
+    --eq-green: #15803d;
+    --eq-red: #b91c1c;
     --up: var(--eq-green);
     --down: var(--eq-red);
 
-    --accent-violet: #7c3aed;
+    --accent-violet: #6d28d9;
     --accent-cyan: #0e7490;
-    --accent-amber: #a34a07;
+    --accent-amber: #b45309;
     --accent-orange: #c2410c;
-    --accent-rose: #cf222e;
-    --accent-solana: #9945ff;
+    --accent-rose: #b91c1c;
+    --accent-solana: #7c3aed;
 
     /* ── Typography ────────────────────────────────────────────── */
     --eq-cjk: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
@@ -131,18 +133,16 @@
     --leading-tight: 1.25;
 
     /* ── Geometry ──────────────────────────────────────────────── */
-    /* Sharp financial-terminal geometry. Nothing here is a soft,
-       oversized pill — the radii are 6–8px and the borders are 1px. */
     --radius-sm: 4px;
-    --radius-md: 6px;
-    --radius-lg: 8px;
-    --radius-xl: 10px;
-    --radius-chip: 6px;
+    --radius-md: 4px;
+    --radius-lg: 6px;
+    --radius-xl: 6px;
+    --radius-chip: 4px;
 
-    /* ── Shadows — eqn's soft stack ─────────────────────────────── */
-    --sh-1: 0 1px 2px rgba(16, 24, 40, 0.05);
-    --sh-2: 0 1px 2px rgba(16, 24, 40, 0.05), 0 6px 16px -4px rgba(16, 24, 40, 0.08);
-    --sh-3: 0 2px 6px rgba(16, 24, 40, 0.06), 0 16px 40px -8px rgba(16, 24, 40, 0.18);
+    /* ── Shadows — 1-Bit Retro OS hard offset stack ────────────── */
+    --sh-1: 2px 2px 0px #181818;
+    --sh-2: 3px 3px 0px #181818;
+    --sh-3: 4px 4px 0px #181818;
 
     /* ── Motion ────────────────────────────────────────────────── */
     --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -172,10 +172,10 @@
        these are the tokens that page's own stylesheet resolves to.
        They are kept separate from the app-wide surfaces so the
        clone can be adjusted without touching the rest of Smoney. */
-    --mkt-card-bg: #ffffff;
-    --mkt-card-line: #e4e8ef;
-    --mkt-seg-bg: #eef1f6;
-    --mkt-seg-active: #ffffff;
+    --mkt-card-bg: #f4f3ee;
+    --mkt-card-line: #181818;
+    --mkt-seg-bg: #dfddd4;
+    --mkt-seg-active: #f4f3ee;
     --mkt-mcs-btc: #f7931a;
     --mkt-mcs-eth: #627eea;
     --mkt-mcs-st: #26a17b;
@@ -201,59 +201,66 @@
     --term-violet: #b79cff;
   }
 
-  /* ── Dark mode — eqn's near-black ────────────────────────────── */
+  /* ── Dark mode — High-Contrast Monochrome Terminal ─────────── */
   html.dark {
     color-scheme: dark;
 
-    --surface-canvas: var(--eq-n950);
-    --surface-card: var(--eq-n900);
-    --surface-raised: var(--eq-n850);
-    --surface-sunken: #0f141d;
-    --surface-line: #232c3b;
-    --surface-line-strong: #313c4e;
+    --bg-canvas: #111110;
+    --bg-surface: #181816;
+    --bg-subtle: #22221f;
+    --border-strong: #3e3d38;
+    --border-subtle: #2a2a26;
+    --shadow-hard: 2px 2px 0px #000000;
 
-    --text-primary: #f9fafb;
-    --text-secondary: #d1d5db;
-    --text-tertiary: #9ca3af;
-    --text-quaternary: #6b7280;
+    --surface-canvas: var(--bg-canvas);
+    --surface-card: var(--bg-surface);
+    --surface-raised: var(--bg-subtle);
+    --surface-sunken: var(--bg-subtle);
+    --surface-line: var(--border-subtle);
+    --surface-line-strong: var(--border-strong);
+    --ink-border: var(--border-strong);
 
-    /* Chat bubbles — a dark slate pill with near-white text, so the
-       user's own prompt stays readable in dark mode too. */
-    --chat-user-bg: #27272a;
-    --chat-user-fg: #fafafa;
-    --chat-user-border: #3f3f46;
+    --text-primary: #eceae2;
+    --text-secondary: #a6a49c;
+    --text-muted: #73716a;
+    --text-tertiary: var(--text-secondary);
+    --text-quaternary: var(--text-muted);
 
-    --eq-accent: #f8fafc;
-    --accent-blue: #f8fafc;
-    --accent-blue-hover: #e2e8f0;
-    --accent-blue-soft: color-mix(in srgb, #a2bed7 14%, #121722);
-    --accent-blue-line: color-mix(in srgb, #a2bed7 32%, #121722);
+    --chat-user-bg: #eae8e1;
+    --chat-user-fg: #121210;
+    --chat-user-border: #d8d6ce;
 
-    --accent-emerald: #34d399;
-    --accent-emerald-hover: #6ee7b7;
-    --accent-emerald-soft: color-mix(in srgb, #34d399 12%, #121722);
+    --eq-accent: #eae8e1;
+    --accent-blue: #eae8e1;
+    --accent-blue-hover: #d8d6ce;
+    --accent-blue-soft: rgba(234, 232, 225, 0.12);
+    --accent-blue-line: #d8d6ce;
 
-    --eq-green: #10b981;
-    --eq-red: #f43f5e;
+    --accent-emerald: #22c55e;
+    --accent-emerald-hover: #4ade80;
+    --accent-emerald-soft: rgba(34, 197, 94, 0.14);
+
+    --eq-green: #22c55e;
+    --eq-red: #ef4444;
     --up: var(--eq-green);
     --down: var(--eq-red);
 
     --accent-violet: #b79cff;
     --accent-cyan: #4cc9e0;
-    --accent-amber: #f2b35b;
+    --accent-amber: #f59e0b;
     --accent-orange: #ff8a4c;
-    --accent-rose: #f85149;
+    --accent-rose: #ef4444;
     --accent-solana: #a78bfa;
 
-    --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --sh-2: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px -4px rgba(0, 0, 0, 0.5);
-    --sh-3: 0 2px 6px rgba(0, 0, 0, 0.5), 0 16px 40px -8px rgba(0, 0, 0, 0.7);
+    --sh-1: 2px 2px 0px #000000;
+    --sh-2: 3px 3px 0px #000000;
+    --sh-3: 4px 4px 0px #000000;
 
     /* ── eqn parity tokens (dark) ─────────────────────────────── */
-    --mkt-card-bg: #121722;
-    --mkt-card-line: #252e40;
-    --mkt-seg-bg: #212a3a;
-    --mkt-seg-active: #2c3649;
+    --mkt-card-bg: #1a1a17;
+    --mkt-card-line: #3a3934;
+    --mkt-seg-bg: #121210;
+    --mkt-seg-active: #22221e;
     --mkt-mcs-btc: #f7a23b;
     --mkt-mcs-eth: #8196f0;
     --mkt-mcs-st: #35b98e;
@@ -335,7 +342,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    *,
+    *:not(.smoney-marquee-track),
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
@@ -354,26 +361,88 @@
    Components
    ═══════════════════════════════════════════════════════════════════════ */
 @layer components {
-  /* ── Surfaces ─────────────────────────────────────────────────── */
+  /* ── Canonical Retro OS Paper & Ink Component Primitives ─────── */
 
-  /* The canonical card — hairline border + whisper shadow. */
-  .card {
-    @apply rounded-lg border bg-white;
-    border-color: var(--surface-line);
-    box-shadow: var(--sh-1);
+  .os-card {
+    @apply rounded-[6px] border-[1.5px];
+    background-color: var(--bg-surface);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-hard);
     color: var(--text-primary);
   }
 
-  /* A high-contrast variant for panels that must read as a distinct
-     surface — a 1px near-black rule instead of a soft shadow. */
+  .os-panel {
+    @apply rounded-[6px] border-[1.5px];
+    background-color: var(--bg-surface);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .os-header {
+    @apply flex h-9 shrink-0 items-center justify-between gap-2 border-b px-3.5;
+    border-color: var(--border-subtle);
+    background-color: color-mix(in srgb, var(--bg-subtle) 60%, transparent);
+  }
+
+  .os-title {
+    @apply text-[13px] font-bold tracking-tight;
+    color: var(--text-primary);
+  }
+
+  .os-kicker,
+  .os-th {
+    @apply font-mono text-[10px] font-semibold uppercase tracking-[0.06em];
+    color: var(--text-muted);
+  }
+
+  .os-num {
+    @apply font-mono text-[12px] font-semibold tabular-nums;
+  }
+
+  .os-btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-[4px] border-[1.5px] px-2.5 py-1 text-[12px] font-medium transition active:translate-x-[1px] active:translate-y-[1px] active:shadow-none;
+    background-color: var(--bg-surface);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-hard);
+    color: var(--text-primary);
+  }
+
+  .os-btn:hover {
+    background-color: var(--bg-subtle);
+  }
+
+  .os-pill {
+    @apply inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[11px] font-medium transition-colors;
+    border-color: var(--border-strong);
+    background-color: var(--bg-surface);
+    color: var(--text-secondary);
+  }
+
+  .os-input {
+    @apply rounded-[4px] border-[1.5px] px-2.5 py-1 text-[12.5px] outline-none transition-colors;
+    background-color: var(--bg-surface);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .os-input::placeholder {
+    color: var(--text-muted);
+  }
+
+  /* ── Surfaces — 1-Bit Retro OS Paper & Ink ────────────────────── */
+
+  .card {
+    @apply os-card;
+  }
+
   .card-crisp {
     @apply card;
     border-color: var(--surface-line-strong);
   }
 
   html.dark .card {
-    @apply bg-[#121722];
-    border-color: var(--surface-line);
+    background-color: var(--surface-card);
+    border-color: var(--ink-border);
     box-shadow: var(--sh-1);
   }
 
@@ -385,28 +454,35 @@
   .card-interactive:hover {
     border-color: var(--surface-line-strong);
     box-shadow: var(--sh-2);
-    transform: translateY(-1px);
+    transform: translate(-1px, -1px);
+  }
+
+  .card-interactive:active {
+    box-shadow: none;
+    transform: translate(1px, 1px);
   }
 
   .surface {
-    @apply rounded-lg border bg-white shadow-card;
-    border-color: var(--surface-line);
+    @apply rounded-[6px] border-[1.5px];
+    background-color: var(--surface-card);
+    border-color: var(--ink-border);
+    box-shadow: var(--sh-1);
     color: var(--text-primary);
   }
 
   html.dark .surface {
-    @apply bg-[#121722];
-    border-color: var(--surface-line);
+    background-color: var(--surface-card);
+    border-color: var(--ink-border);
   }
 
   .surface-muted {
-    @apply rounded-lg border bg-[var(--surface-raised)];
-    border-color: var(--surface-line);
+    @apply rounded-[6px] border-[1.5px] bg-[var(--surface-sunken)];
+    border-color: var(--ink-border);
   }
 
   html.dark .surface-muted {
-    @apply bg-[#18202d];
-    border-color: var(--surface-line);
+    @apply bg-[#22221e];
+    border-color: var(--ink-border);
   }
 
   .text-dim {
@@ -423,47 +499,66 @@
      1px structural border, and a medium weight that stays legible at
      13px. No soft pastel fills, no oversized rounded boxes. */
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5
-           text-[13px] font-medium leading-none transition-colors duration-150
+    @apply inline-flex items-center justify-center gap-1.5 rounded-[4px] border-[1.5px] px-3 py-1.5
+           text-[13px] font-medium leading-none transition-all duration-100
            disabled:cursor-not-allowed disabled:opacity-45;
-    border-color: var(--surface-line);
+    border-color: var(--ink-border);
     transition-timing-function: var(--ease-out);
   }
 
-  /* Primary action — near-black slate in light mode, near-white in
-     dark. Maximum contrast, no hue. */
+  /* Primary action — tactile retro press state. */
   .btn-primary {
-    @apply btn border-transparent bg-[var(--eq-accent)] font-semibold;
+    @apply btn bg-[var(--eq-accent)] font-semibold;
+    border-color: var(--ink-border);
     color: var(--surface-card);
+    box-shadow: var(--sh-1);
   }
 
   html.dark .btn-primary {
-    color: #0b0e14;
+    color: #121210;
+    border-color: #d8d6ce;
   }
 
-  .btn-primary:hover {
+  .btn-primary:hover:not(:disabled) {
     background-color: var(--accent-blue-hover);
   }
 
-  /* Live / settled / Solana state — emerald. */
+  .btn-primary:active:not(:disabled) {
+    transform: translate(1px, 1px);
+    box-shadow: none;
+  }
+
+  /* Live / settled / Solana state — emerald with tactile press. */
   .btn-emerald {
-    @apply btn border-transparent bg-[var(--accent-emerald)] font-semibold text-white
+    @apply btn bg-[var(--accent-emerald)] font-semibold text-white
            hover:bg-[var(--accent-emerald-hover)];
+    border-color: var(--ink-border);
+    box-shadow: var(--sh-1);
+  }
+
+  .btn-emerald:active:not(:disabled) {
+    transform: translate(1px, 1px);
+    box-shadow: none;
   }
 
   .btn-ghost {
-    @apply btn bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)];
-    border-color: var(--surface-line);
+    @apply btn bg-[var(--surface-card)] text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)];
+    border-color: var(--ink-border);
   }
 
-  .btn-ghost:hover {
+  .btn-ghost:hover:not(:disabled) {
     border-color: var(--surface-line-strong);
     color: var(--text-primary);
   }
 
+  .btn-ghost:active:not(:disabled) {
+    transform: translate(1px, 1px);
+  }
+
   .btn-sunken {
-    @apply btn border-transparent bg-[var(--surface-sunken)] text-[var(--text-secondary)]
-           hover:bg-[var(--surface-line)];
+    @apply btn bg-[var(--surface-sunken)] text-[var(--text-secondary)]
+           hover:bg-[var(--surface-raised)];
+    border-color: var(--surface-line);
   }
 
   /* Icon-only controls keep a 32px hit area even when the glyph is 16px. */
@@ -472,16 +567,17 @@
   }
 
   .input {
-    @apply w-full rounded-md border bg-white px-3 py-1.5 text-[13px] outline-none transition
+    @apply w-full rounded-[4px] border-[1.5px] px-3 py-1.5 text-[13px] outline-none transition
            placeholder:text-[var(--text-quaternary)];
-    border-color: var(--surface-line);
+    background-color: var(--surface-card);
+    border-color: var(--ink-border);
     color: var(--text-primary);
     transition-timing-function: var(--ease-out);
   }
 
   html.dark .input {
-    @apply bg-[#18202d] placeholder:text-[var(--text-quaternary)];
-    border-color: var(--surface-line);
+    background-color: var(--surface-sunken);
+    border-color: var(--ink-border);
   }
 
   .input:focus {
@@ -624,18 +720,19 @@
 
   /* ── Chat workspace ────────────────────────────────────────────── */
   .composer {
-    @apply rounded-lg border bg-white;
-    border-color: var(--surface-line);
-    box-shadow: var(--sh-2);
+    @apply rounded-[6px] border-[1.5px];
+    background-color: var(--bg-surface);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-hard);
     transition-timing-function: var(--ease-out);
   }
   html.dark .composer {
-    @apply bg-[#121722];
+    background-color: var(--bg-surface);
   }
 
   .composer:focus-within {
-    border-color: var(--accent-blue-line);
-    box-shadow: var(--sh-3);
+    border-color: var(--border-strong);
+    box-shadow: var(--sh-2);
   }
 
   .skeleton {
@@ -740,16 +837,21 @@
   .news-rail-sticky {
     position: sticky;
     top: 0;
-    max-height: calc(100vh - var(--header-height) - 6rem);
+    max-height: calc(100vh - var(--header-height) - 2.5rem);
     overflow-y: auto;
     overscroll-behavior: contain;
+    background: var(--surface-card);
+    border: 1.5px solid var(--ink-border);
+    border-radius: 6px;
+    padding: 14px 12px;
+    box-shadow: var(--sh-1);
   }
 
   /* A channel row. eqn's is a 34px row with a 16px round mark, a 14px
-     label and a right-aligned count, and the active one is a filled
-     steel-blue pill. */
+     label and a right-aligned count, and the active one is a soft
+     highlight pill with bold accent text. */
   .news-channel-btn {
-    @apply flex h-[34px] w-full items-center gap-2 rounded-md px-2 text-[13.5px]
+    @apply flex h-[32px] w-full items-center gap-2 rounded-md px-2 text-[13px]
            leading-none transition-colors;
     color: var(--text-secondary);
   }
@@ -761,38 +863,50 @@
 
   .news-channel-btn[data-active='true'] {
     @apply font-semibold;
-    background: var(--eq-accent);
-    color: var(--surface-card);
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
+    border: 1px solid var(--accent-blue-line);
   }
 
   html.dark .news-channel-btn[data-active='true'] {
-    color: #0b0e14;
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
   }
 
   .news-channel-btn[data-active='true']:hover {
-    background: var(--accent-blue-hover);
+    background: var(--accent-blue-soft);
   }
 
-  /* The first group carries a subtle vertical accent bar, so the
-     reader can tell the main desk apart from the monitors at a
-     glance without reading the headings. */
-  .news-channel-group:first-child {
+  /* Colored vertical group accent bars for the 4 channel groups. */
+  .news-channel-group {
     position: relative;
     padding-left: 9px;
   }
 
-  .news-channel-group:first-child::before {
+  .news-channel-group::before {
     content: '';
     position: absolute;
     left: 0;
-    top: 22px;
+    top: 20px;
     bottom: 4px;
-    width: 2px;
+    width: 2.5px;
     border-radius: 999px;
     background: var(--accent-blue-line);
   }
 
-  .news-channel-group:first-child h3 {
+  .news-channel-group[data-group='1']::before {
+    background: #16a34a;
+  }
+
+  .news-channel-group[data-group='2']::before {
+    background: #d97706;
+  }
+
+  .news-channel-group[data-group='3']::before {
+    background: #7c3aed;
+  }
+
+  .news-channel-group h3 {
     padding-left: 0;
   }
 
@@ -848,26 +962,27 @@
   /* eqn's feed is a white surface with a hairline border and a 12px
      radius, and the timeline spine runs down its inside. */
   .news-feed-card {
-    @apply relative border;
-    background: var(--surface-card);
-    border-color: var(--surface-line);
-    border-radius: 12px;
-    box-shadow: var(--sh-1);
+    @apply relative rounded-[6px] border-[1.5px];
+    background: var(--bg-surface);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-hard);
   }
 
-  /* The spine itself — one continuous hairline down the whole feed,
-     with the row's node dot sitting on it.
+  /* The spine itself — scoped strictly inside each date group's article
+     rows container so it never pierces through the 24/7 Newswire header
+     or date banners. Offset = 76px timestamp + half of 24px spine = 88px. */
+  .news-group-rows {
+    position: relative;
+  }
 
-     The offset is the card's 20px padding plus the 76px timestamp
-     column plus half of the 24px spine column. */
-  .news-feed-card::before {
+  .news-group-rows::before {
     content: '';
     position: absolute;
     top: 18px;
     bottom: 18px;
-    left: 108px;
+    left: 88px;
     width: 1px;
-    background: var(--surface-line);
+    background: var(--border-subtle);
     pointer-events: none;
   }
 
@@ -878,12 +993,12 @@
   .news-date-head {
     @apply grid items-baseline pt-4 pb-1.5;
     grid-template-columns: 100px minmax(0, 1fr) auto;
-    border-top: 1px solid var(--surface-line);
+    border-top: 1px solid var(--border-subtle);
   }
 
   /* Only the very first date head in the card has no rule above it —
-     every later group is separated from the one before it. */
-  .news-feed-card > section:first-child .news-date-head:first-child {
+     the card header already draws the single divider above it. */
+  .news-date-group:first-child .news-date-head {
     border-top: 0;
     padding-top: 0.75rem;
   }
@@ -1049,10 +1164,10 @@
   /* eqn's chip is 26px tall, fully rounded, a 1px hairline border and
      a white fill, with a 16px round logo on the left. */
   .news-asset-pill {
-    @apply inline-flex h-[26px] items-center gap-1.5 rounded-full border pl-1 pr-2.5
+    @apply inline-flex h-[26px] items-center gap-1.5 rounded-[4px] border pl-1.5 pr-2
            leading-none transition-colors;
-    background: var(--surface-card);
-    border-color: var(--surface-line);
+    background: var(--bg-surface);
+    border-color: var(--border-strong);
   }
 
   .news-asset-pill:hover {
@@ -1102,11 +1217,10 @@
   /* ── The right-rail cards ────────────────────────────────────── */
 
   .news-rail-card {
-    @apply border;
-    background: var(--surface-card);
-    border-color: var(--surface-line);
-    border-radius: 12px;
-    box-shadow: var(--sh-1);
+    @apply rounded-[6px] border-[1.5px];
+    background: var(--bg-surface);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-hard);
     padding: 14px 16px 12px;
   }
 
@@ -1361,40 +1475,35 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 
 @layer base {
   :root {
-    /* ── Terminal surfaces ─────────────────────────────────────── */
-    --term-canvas: #f5f6f2;
-    --term-panel: #ffffff;
-    --term-elevated: #fafaf7;
-    --term-sunken: #eeefea;
-    --term-line: #e2e3dc;
-    --term-line-strong: #c9cac1;
+    /* ── Terminal surfaces — 1-Bit Retro OS Paper & Ink ────────── */
+    --term-canvas: #eae8e1;
+    --term-panel: #f4f3ee;
+    --term-elevated: #dfddd4;
+    --term-sunken: #dfddd4;
+    --term-line: #181818;
+    --term-line-strong: #181818;
 
-    /* ── Terminal text ─────────────────────────────────────────── */
-    /* `--term-fg-3` is the muted tier used for labels and inactive
-       tabs. It must still clear 4.5:1 against the canvas (#f5f6f2)
-       and the panel (#ffffff), so it is a true mid-grey rather than a
-       washed-out one. */
-    --term-fg: #16181c;
-    --term-fg-2: #54585f;
-    --term-fg-3: #666a72;
+    --term-fg: #141414;
+    --term-fg-2: #2e2d29;
+    --term-fg-3: #52514c;
 
     /* ── Terminal direction ────────────────────────────────────── */
-    --term-up: #0f7655;
-    --term-up-fill: #0f7655;
-    --term-up-soft: rgba(15, 118, 85, 0.12);
-    --term-down: #9e382e;
-    --term-down-fill: #ca382b;
-    --term-down-soft: rgba(202, 56, 43, 0.12);
+    --term-up: #15803d;
+    --term-up-fill: #15803d;
+    --term-up-soft: rgba(21, 128, 61, 0.12);
+    --term-down: #b91c1c;
+    --term-down-fill: #b91c1c;
+    --term-down-soft: rgba(185, 28, 28, 0.12);
 
     /* ── Terminal accent ───────────────────────────────────────── */
-    --term-accent: #16181c;
-    --term-accent-fg: #ffffff;
+    --term-accent: #141414;
+    --term-accent-fg: #f4f3ee;
 
     /* ── Terminal geometry ─────────────────────────────────────── */
-    --term-radius: 8px;
-    --term-radius-sm: 6px;
+    --term-radius: 6px;
+    --term-radius-sm: 4px;
     --term-row-h: 22px;
-    --term-col-left: 230px;
+    --term-col-left: 276px;
     --term-col-right: 270px;
     --term-book-col: 230px;
     --term-ledger-h: 190px;
@@ -1405,26 +1514,26 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   }
 
   html.dark {
-    --term-canvas: #0b0d11;
-    --term-panel: #13161c;
-    --term-elevated: #181c23;
-    --term-sunken: #0f1217;
-    --term-line: #22262e;
-    --term-line-strong: #333944;
+    --term-canvas: #121210;
+    --term-panel: #1a1a17;
+    --term-elevated: #22221e;
+    --term-sunken: #161613;
+    --term-line: #3a3934;
+    --term-line-strong: #d8d6ce;
 
-    --term-fg: #eef0f3;
-    --term-fg-2: #a7adb6;
-    --term-fg-3: #878d98;
+    --term-fg: #eae8e1;
+    --term-fg-2: #cfcdc4;
+    --term-fg-3: #a09e95;
 
-    --term-up: #2bb98a;
-    --term-up-fill: #2bb98a;
-    --term-up-soft: rgba(43, 185, 138, 0.16);
-    --term-down: #f0645a;
-    --term-down-fill: #f0645a;
-    --term-down-soft: rgba(240, 100, 90, 0.16);
+    --term-up: #22c55e;
+    --term-up-fill: #22c55e;
+    --term-up-soft: rgba(34, 197, 94, 0.16);
+    --term-down: #ef4444;
+    --term-down-fill: #ef4444;
+    --term-down-soft: rgba(239, 68, 68, 0.16);
 
-    --term-accent: #eef0f3;
-    --term-accent-fg: #0b0d11;
+    --term-accent: #eae8e1;
+    --term-accent-fg: #121210;
   }
 }
 
@@ -1483,9 +1592,10 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 @layer components {
   /* The terminal's own panel — flat, hairline-bordered, no shadow. */
   .term-panel {
-    @apply rounded-[var(--term-radius)] border;
+    @apply rounded-[var(--term-radius)] border-[1.5px];
     background-color: var(--term-panel);
     border-color: var(--term-line);
+    box-shadow: var(--sh-1);
     color: var(--term-fg);
   }
 
@@ -1523,7 +1633,14 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   /* The primary CTA on the order ticket. */
   .term-cta {
     @apply flex w-full items-center justify-center gap-1.5 rounded-[var(--term-radius-sm)]
-           px-3 py-[11px] text-[13px] font-semibold leading-none transition-opacity;
+           border-[1.5px] px-3 py-[11px] text-[13px] font-semibold leading-none transition-all duration-100;
+    border-color: var(--ink-border);
+    box-shadow: var(--sh-1);
+  }
+
+  .term-cta:active:not(:disabled) {
+    transform: translate(1px, 1px);
+    box-shadow: none;
   }
 
   .term-cta[data-side='buy'] {
@@ -1548,4 +1665,24 @@ html.dark ::-webkit-scrollbar-thumb:hover {
     opacity: 0.4;
     cursor: not-allowed;
   }
+}
+
+@keyframes smoney-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.smoney-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: smoney-marquee 42s linear infinite;
+  will-change: transform;
+}
+
+.smoney-marquee-track:hover {
+  animation-play-state: paused;
 }

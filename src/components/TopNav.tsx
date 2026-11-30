@@ -16,7 +16,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useWorkspace, WORKSPACES, type WorkspaceId } from '../context/WorkspaceProvider';
 import { useChatSession } from '../context/ChatSessionProvider';
 import { useTheme } from '../hooks/useTheme';
-import { SmoneyMark } from './SmoneyMark';
+import { SmoneyMascot } from './SmoneyMascot';
 import { WalletPopover } from './WalletPopover';
 import { SearchDialog } from './SearchDialog';
 
@@ -49,8 +49,8 @@ const NAV: Array<{
   { id: 'trade', label: 'Trade', path: '/trade', icon: CandlestickChart },
 ];
 
-/** The height of the header, in pixels. */
-const HEADER_H = 54;
+/** The height of the header, in pixels (`h-12`). */
+const HEADER_H = 48;
 
 export function TopNav() {
   const { split, toggleSplit, setWorkspace } = useWorkspace();
@@ -89,8 +89,8 @@ export function TopNav() {
 
   return (
     <header
-      className="z-40 flex shrink-0 items-center gap-3 border-b border-[var(--surface-line)]
-        bg-[var(--surface-canvas)] px-3 backdrop-blur-xl backdrop-saturate-150"
+      className="z-40 flex shrink-0 items-center gap-3 border-b-[1.5px] border-[var(--ink-border)]
+        bg-[var(--surface-card)] px-3"
       style={{ height: HEADER_H }}
     >
       {/* ── Left: brand + workspace links ─────────────────────── */}
@@ -99,7 +99,7 @@ export function TopNav() {
         className="flex shrink-0 items-center gap-2 rounded-md pr-1"
         aria-label="Smoney home"
       >
-        <SmoneyMark size={22} className="text-[var(--text-primary)]" />
+        <SmoneyMascot size={22} />
         <span className="font-display text-[15px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
           Smoney
         </span>
@@ -124,24 +124,15 @@ export function TopNav() {
                     if (location.pathname !== item.path) navigate(item.path);
                   }}
                   aria-current={on ? 'page' : undefined}
-                  className={`relative flex h-[30px] items-center gap-1.5 rounded-md px-2.5 text-[13px]
-                    font-medium transition-colors ${
+                  className={`relative flex h-[30px] items-center gap-1.5 rounded-[4px] border px-2.5 text-[12.5px]
+                    transition-colors ${
                       on
-                        ? 'bg-[var(--surface-sunken)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-tertiary)] hover:bg-[var(--surface-sunken)] hover:text-[var(--text-secondary)]'
+                        ? 'border-[var(--border-strong)] bg-[var(--bg-subtle)] font-semibold text-[var(--text-primary)]'
+                        : 'border-transparent font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                     }`}
                 >
-                  <item.icon className="h-[15px] w-[15px] shrink-0" aria-hidden="true" />
+                  <item.icon className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />
                   <span className="hidden lg:inline">{item.label}</span>
-                  {/* The active underline — a crisp 2px rule under the
-                      label, matching the terminal's category tabs. */}
-                  {on && (
-                    <span
-                      className="pointer-events-none absolute inset-x-2 -bottom-[9px] h-[2px]
-                        rounded-full bg-[var(--text-primary)]"
-                      aria-hidden="true"
-                    />
-                  )}
                 </button>
               </li>
             );
@@ -155,9 +146,9 @@ export function TopNav() {
           ref={searchRef}
           type="button"
           onClick={() => setSearchOpen(true)}
-          className="group flex h-[32px] w-full items-center gap-2 rounded-lg border
-            border-[var(--surface-line)] bg-[var(--surface-card)] px-2.5 text-left
-            transition-colors hover:border-[var(--surface-line-strong)]"
+          className="group flex h-[30px] w-full items-center gap-2 rounded-[4px] border-[1.5px]
+            border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-left
+            transition-colors hover:bg-[var(--bg-subtle)]"
           aria-label="Search assets, news, or paste a mint address"
         >
           <Search

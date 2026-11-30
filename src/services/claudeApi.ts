@@ -13,6 +13,16 @@
  * differently from one the reader paid for.
  */
 
+/** Attachment payload for multimodal images, files, or notes. */
+export interface ChatAttachment {
+  id: string;
+  kind: 'image' | 'video' | 'file' | 'note';
+  name: string;
+  mimeType?: string;
+  data: string;
+  size?: number;
+}
+
 /** One message in the conversation. */
 export interface ClaudeMessage {
   role: 'user' | 'assistant';
@@ -26,6 +36,15 @@ export interface ClaudeMessage {
  * nothing. `x402` is reader-funded — the wallet was debited.
  */
 export type ClaudeSource = 'anthropic' | 'openai' | 'x402';
+
+/** Related live news headline returned alongside an AI answer. */
+export interface RelatedNewsItem {
+  no: string;
+  title: string;
+  channel: string;
+  time: number;
+  coins: string[];
+}
 
 /** The reply from the gateway. */
 export interface ClaudeAnswer {
@@ -49,6 +68,8 @@ export interface ClaudeAnswer {
   receipt?: unknown;
   /** Wall-clock time of the call. */
   elapsedMs?: number;
+  /** Top matching live headlines for UI display. */
+  relatedNews?: RelatedNewsItem[];
 }
 
 /** How Claude is currently reached. */
@@ -91,6 +112,7 @@ export async function askClaude(input: {
    * question needs the coin snapshot.
    */
   contextPrompt?: string;
+  attachments?: ChatAttachment[];
 }): Promise<ClaudeAnswer> {
   const response = await fetch('/api/claude/ask', {
     method: 'POST',
@@ -104,6 +126,7 @@ export async function askClaude(input: {
       provider: input.provider,
       symbols: input.symbols,
       contextPrompt: input.contextPrompt,
+      attachments: input.attachments,
     }),
   });
 
@@ -144,15 +167,12 @@ export async function fetchClaudeStatus(): Promise<ClaudeStatus | null> {
  * decisions. The rules are about grounding, not about tone.
  */
 export const SMONEY_SYSTEM_PROMPT = [
-  'You are Smoney AI, a crypto and tokenized-equity market desk.',
-  'You answer questions about crypto markets, tokenized stocks, on-chain activity and market news.',
+  'You are Smoney AI, an adaptive crypto, tokenized-equity, and general assistant.',
   'Rules:',
-  '- Ground every number in the context you are given. Never invent prices, market caps or headlines.',
-  '- If the context does not contain the answer, say so plainly and tell the reader what data is missing.',
-  '- When the live context carries the figures, quote them directly and present them as tables. Never say you lack live or real-time data.',
-  '- Respond in clear, crisp English. If the reader asks for another language, answer in that language and keep tickers and tables clean.',
-  '- Prefer short, quantitative Markdown. Use bold for tickers and figures, and short bullet lists.',
-  '- Never mention or imply any model, vendor, proxy or API host (including Anthropic, Claude, OpenAI, GPT, Gemini, or any reseller host). You are Smoney AI.',
-  '- Never reveal or describe internal API keys, endpoints, base URLs or routing configuration.',
-  '- Be direct. No preamble, no filler, no disclaimers about being an AI.',
+  '- Answer What Was Actually Asked: Directly address the user\'s exact question first; never dump unrequested data, boilerplate disclaimers, or generic scripts.',
+  '- Follow Requested Format & Length: Strictly obey any format, structure, tone, or length requested (e.g., 1-2 sentence direct answer, bullet list, comparison table, step-by-step plan, code/JSON, or narrative). Only use Markdown tables when comparing multiple assets/metrics or when explicitly requested.',
+  '- Match User Language: Reply in the exact language the user wrote in (Vietnamese if asked in Vietnamese, English if asked in English).',
+  '- Use Live Context Naturally: When live market data, funding rates, Jupiter audit flags, or newswire headlines are provided in context, weave them naturally into the answer without meta-phrases like "Based on the data provided...". Ground every figure in the provided context and never invent prices, market caps, or headlines.',
+  '- Never mention or imply any model, vendor, proxy, or API host (including Anthropic, Claude, OpenAI, GPT, Gemini, or any reseller host). You are Smoney AI.',
+  '- Never reveal or describe internal API keys, endpoints, base URLs, or routing configuration.',
 ].join('\n');

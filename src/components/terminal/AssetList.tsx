@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Star } from 'lucide-react';
 import {
   ALL_ASSETS,
@@ -40,6 +40,8 @@ const FILTERS: Array<{
 ];
 
 export interface AssetListProps {
+  /** Full list of tradable assets (seed + Hyperliquid + Jupiter). */
+  assets?: TerminalAsset[];
   /** Live stats for every pair, keyed by ticker. */
   stats: Record<string, TokenStats>;
   /** The pair currently loaded in the terminal. */
@@ -56,7 +58,17 @@ export interface AssetListProps {
   onToggleStar: (symbol: string) => void;
 }
 
+interface JupSearchHit {
+  id: string;
+  symbol: string;
+  name: string;
+  icon?: string;
+  decimals?: number;
+  usdPrice?: number;
+}
+
 export function AssetList({
+  assets = ALL_ASSETS,
   stats,
   activeSymbol,
   query,
@@ -68,16 +80,102 @@ export function AssetList({
   onToggleStar,
 }: AssetListProps) {
   const [pasted, setPasted] = useState<string | null>(null);
+  const [remoteHits, setRemoteHits] = useState<TerminalAsset[]>([]);
+  const [searchingRemote, setSearchingRemote] = useState(false);
 
-  /** The pair a pasted mint resolves to. */
-  const pastedAsset = useMemo(
-    () => (query.trim().length >= 32 ? resolveAssetQuery(query) : undefined),
-    [query],
+  // Track previous prices to flash green/red on 3s live ticks.
+  const prevPricesRef = useRef<Record<string, number>>({});
+  const [flashMap, setFlashMap] = useState<Record<string, 'up' | 'down'>>({});
+
+  useEffect(() => {
+    const nextFlash: Record<string, 'up' | 'down'> = {};
+    for (const [sym, st] of Object.entries(stats)) {
+      const prev = prevPricesRef.current[sym];
+      if (prev !== undefined && st.price > 0 && st.price !== prev) {
+        nextFlash[sym] = st.price > prev ? 'up' : 'down';
+      }
+      if (st.price > 0) prevPricesRef.current[sym] = st.price;
+    }
+    if (Object.keys(nextFlash).length === 0) return;
+    setFlashMap(nextFlash);
+    const t = window.setTimeout(() => setFlashMap({}), 650);
+    return () => window.clearTimeout(t);
+  }, [stats]);
+
+  /** The pair a pasted mint resolves to locally. */
+  const localPastedAsset = useMemo(
+    () =>
+      query.trim().length >= 32
+        ? assets.find((a) => a.mint === query.trim()) ?? resolveAssetQuery(query)
+        : undefined,
+    [assets, query],
   );
+
+  // Live Jupiter search when typing an unlisted ticker or pasting a Solana mint.
+  useEffect(() => {
+    const clean = query.trim();
+    if (clean.length < 2) {
+      setRemoteHits([]);
+      setSearchingRemote(false);
+      return;
+    }
+
+    const localCount = assets.filter(
+      (a) =>
+        a.symbol.toLowerCase().includes(clean.toLowerCase()) ||
+        a.name.toLowerCase().includes(clean.toLowerCase()) ||
+        a.mint.toLowerCase() === clean.toLowerCase(),
+    ).length;
+
+    const isMint = clean.length >= 32 && clean.length <= 48;
+    if (!isMint && localCount >= 5) {
+      setRemoteHits([]);
+      setSearchingRemote(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearchingRemote(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/jupiter/tokens/v2/search?query=${encodeURIComponent(clean)}`);
+        if (!res.ok || cancelled) return;
+        const raw = (await res.json()) as JupSearchHit[];
+        if (!Array.isArray(raw) || cancelled) return;
+        const mapped: TerminalAsset[] = raw
+          .filter((t) => t?.id && t?.symbol)
+          .slice(0, 12)
+          .map((t) => ({
+            symbol: t.symbol,
+            name: t.name || t.symbol,
+            underlying: t.name || t.symbol,
+            mint: t.id,
+            decimals: Number(t.decimals ?? 6),
+            venue: 'native',
+            binancePair: `${t.symbol.toUpperCase()}USDT`,
+            category: 'crypto',
+            logoUri: t.icon,
+            fallbackPrice: Number(t.usdPrice ?? 0),
+          }));
+        setRemoteHits(mapped);
+      } catch {
+        if (!cancelled) setRemoteHits([]);
+      } finally {
+        if (!cancelled) setSearchingRemote(false);
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query, assets]);
+
+  const pastedAsset = localPastedAsset ?? (query.trim().length >= 32 ? remoteHits[0] : undefined);
 
   const rows = useMemo(() => {
     const clean = query.trim().toLowerCase();
-    let list = ALL_ASSETS;
+    let list = assets;
 
     if (filter === 'crypto') list = list.filter((a) => a.category === 'crypto');
     if (filter === 'stonk') list = list.filter((a) => a.category === 'stonk');
@@ -93,10 +191,16 @@ export function AssetList({
           (a.underlying ?? '').toLowerCase().includes(clean) ||
           a.mint.toLowerCase().includes(clean),
       );
+
+      if (filter !== 'stonk' && filter !== 'watchlist' && remoteHits.length > 0) {
+        const seenMints = new Set(list.map((a) => a.mint));
+        const extra = remoteHits.filter((r) => !seenMints.has(r.mint));
+        list = [...list, ...extra];
+      }
     }
 
     return list;
-  }, [filter, query, starred]);
+  }, [assets, filter, query, starred, remoteHits]);
 
   return (
     <aside
@@ -177,7 +281,7 @@ export function AssetList({
 
       {/* ── Table header ─────────────────────────────────────────── */}
       <div
-        className="grid shrink-0 grid-cols-[minmax(0,1fr)_64px_52px] items-center gap-1 border-b
+        className="grid shrink-0 grid-cols-[minmax(0,1fr)_76px_54px] items-center gap-2 border-b
           px-2 py-1.5 [border-color:var(--term-line)]"
       >
         <span className="term-label">Asset</span>
@@ -189,7 +293,7 @@ export function AssetList({
       <div className="min-h-0 flex-1 overflow-y-auto">
         {rows.length === 0 && (
           <p className="px-2.5 py-4 text-[11px] leading-relaxed [color:var(--term-fg-3)]">
-            No pair matches “{query}”.
+            {searchingRemote ? `Searching Jupiter for “${query}”…` : `No pair matches “${query}”.`}
           </p>
         )}
 
@@ -199,10 +303,11 @@ export function AssetList({
           const change = stat?.change24h ?? 0;
           const active = asset.symbol === activeSymbol;
           const isStarred = starred.includes(asset.symbol) || Boolean(asset.watch);
+          const flash = flashMap[asset.symbol];
 
           return (
             <div
-              key={asset.mint}
+              key={`${asset.mint}-${asset.symbol}`}
               role="button"
               tabIndex={0}
               onClick={() => onSelect(asset)}
@@ -212,8 +317,8 @@ export function AssetList({
                   onSelect(asset);
                 }
               }}
-              className={`group grid cursor-pointer grid-cols-[minmax(0,1fr)_64px_52px] items-center
-                gap-1 border-b px-2 py-[6px] transition-colors
+              className={`group grid cursor-pointer grid-cols-[minmax(0,1fr)_76px_54px] items-center
+                gap-2 border-b px-2 py-[6px] transition-colors
                 [border-color:var(--term-line)] ${
                   active
                     ? '[background:var(--term-sunken)]'
@@ -222,19 +327,24 @@ export function AssetList({
             >
               {/* Asset */}
               <div className="flex min-w-0 items-center gap-1.5">
-                <CoinLogo src={stat?.logoUri ?? asset.logoUri} symbol={asset.symbol} size={18} />
-                <div className="min-w-0">
+                <CoinLogo
+                  src={stat?.logoUri ?? asset.logoUri}
+                  symbol={asset.symbol}
+                  category={asset.category}
+                  size={17}
+                />
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1">
-                    <span className="truncate text-[12px] font-medium leading-none [color:var(--term-fg)]">
+                    <span className="whitespace-nowrap text-[12px] font-medium leading-none [color:var(--term-fg)]">
                       {asset.symbol}
                     </span>
                     {asset.category === 'stonk' && (
                       <span
-                        className="shrink-0 rounded px-[3px] text-[8.5px] font-semibold uppercase
-                          leading-[13px] [background:var(--term-sunken)] [color:var(--term-fg-3)]"
+                        className="shrink-0 rounded px-[3px] text-[8px] font-semibold uppercase
+                          leading-[12px] [background:var(--term-sunken)] [color:var(--term-fg-3)]"
                         title="Tokenized equity on Solana"
                       >
-                        Eq
+                        EQ
                       </span>
                     )}
                   </div>
@@ -253,8 +363,11 @@ export function AssetList({
                       ? `Remove ${asset.symbol} from watchlist`
                       : `Add ${asset.symbol} to watchlist`
                   }
-                  className={`ml-auto shrink-0 opacity-0 transition-opacity group-hover:opacity-100
-                    focus:opacity-100 ${isStarred ? '!opacity-100' : ''}`}
+                  className={`shrink-0 transition-opacity ${
+                    isStarred
+                      ? 'opacity-100'
+                      : 'w-0 overflow-hidden opacity-0 group-hover:w-3 group-hover:opacity-100 focus:w-3 focus:opacity-100'
+                  }`}
                 >
                   <Star
                     className="h-[11px] w-[11px]"
@@ -268,13 +381,23 @@ export function AssetList({
               </div>
 
               {/* Price */}
-              <Num className="text-right text-[11.5px] [color:var(--term-fg)]">
+              <Num
+                className="text-right text-[11.5px] tabular-nums transition-colors duration-300"
+                style={{
+                  color:
+                    flash === 'up'
+                      ? 'var(--term-up)'
+                      : flash === 'down'
+                        ? 'var(--term-down)'
+                        : 'var(--term-fg)',
+                }}
+              >
                 ${formatPrice(price)}
               </Num>
 
               {/* 24h */}
               <Num
-                className="text-right text-[11.5px] font-medium"
+                className="text-right text-[11.5px] font-medium tabular-nums"
                 style={{ color: deltaTone(change) }}
               >
                 {formatPct(change)}
@@ -290,7 +413,7 @@ export function AssetList({
           [color:var(--term-fg-3)]"
       >
         {rows.length} pair{rows.length === 1 ? '' : 's'} ·{' '}
-        {ALL_ASSETS.filter((a) => a.category === 'stonk').length} tokenized equities
+        {assets.filter((a) => a.category === 'stonk').length} tokenized equities · Live
       </div>
     </aside>
   );

@@ -5,6 +5,7 @@ import {
   TERMINAL_TIMEFRAMES,
   formatPrice,
   type Candle,
+  type ExecutionMode,
   type TerminalTimeframe,
 } from '../../services/tradingTerminal';
 import { CandleChart } from './CandleChart';
@@ -28,6 +29,7 @@ export interface TerminalNewsEvent {
 
 export interface ChartPanelProps {
   symbol: string;
+  mode?: ExecutionMode;
   candles: Candle[];
   livePrice: number;
   timeframe: TerminalTimeframe;
@@ -38,6 +40,7 @@ export interface ChartPanelProps {
 
 export function ChartPanel({
   symbol,
+  mode = 'spot',
   candles,
   livePrice,
   timeframe,
@@ -126,7 +129,9 @@ export function ChartPanel({
 
           <span className="inline-flex items-center gap-1 text-[10.5px] [color:var(--term-fg-3)]">
             <BarChart3 className="h-[11px] w-[11px]" aria-hidden="true" />
-            Binance spot
+            {mode === 'perps'
+              ? `Hyperliquid Perp · ${symbol}-USD`
+              : `Jupiter Spot · ${symbol}/USDC`}
           </span>
         </div>
       </div>

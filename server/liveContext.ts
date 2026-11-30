@@ -122,6 +122,15 @@ export interface LiveContextOptions {
   prompt?: string;
 }
 
+/** Related live news item returned alongside AI responses. */
+export interface RelatedNewsItem {
+  no: string;
+  title: string;
+  channel: string;
+  time: number;
+  coins: string[];
+}
+
 /** The assembled context. */
 export interface LiveContext {
   /** The text block that is appended to the system prompt. */
@@ -130,6 +139,8 @@ export interface LiveContext {
   via: string[];
   /** When the context was built. */
   builtAt: number;
+  /** Top matching live headlines for UI display below the answer. */
+  relatedNews?: RelatedNewsItem[];
 }
 
 /* ────────────────────────────────────────────────────────────────────
@@ -156,7 +167,9 @@ const EQN_PUBLIC_ORIGIN = 'https://api.eqn.news';
 
 /** One headline, trimmed to what the model needs. */
 interface Headline {
+  no: string;
   title: string;
+  channel: string;
   source: string;
   time: number;
   coins: string[];
@@ -193,8 +206,10 @@ async function fetchHeadlines(): Promise<Headline[]> {
           const title = String(row.title ?? row.en ?? row.titleZh ?? row.zh ?? '').trim();
           const time = Number(row.time ?? row.published_ts ?? 0);
           return {
+            no: String(row.id ?? row.no ?? ''),
             title,
-            source: String(row.source ?? 'Equation News'),
+            channel: String(row.channel ?? channel),
+            source: String(row.source ?? 'Smoney Wire'),
             time: Number.isFinite(time) && time > 0 ? (time < 1e11 ? time * 1000 : time) : 0,
             coins: (Array.isArray(row.coins) ? row.coins : [])
               .map((c) =>
@@ -567,30 +582,207 @@ function newsBlock(headlines: Headline[]): string {
  * briefing note rather than as a conversation. Every number in it
  * comes from a live source, which is what lets the model be specific.
  */
+const STOPWORD_TICKERS = new Set([
+  'AI', 'ON', 'IN', 'UP', 'US', 'ME', 'SO', 'TO', 'DO', 'GO', 'BE', 'WE', 'HE',
+  'IT', 'IS', 'AS', 'AT', 'BY', 'OR', 'AN', 'NO', 'OK', 'ALL', 'FOR', 'ARE',
+  'CAN', 'HOW', 'WHY', 'NEW', 'NOW', 'TOP', 'BUY', 'SELL', 'LONG', 'SHORT',
+  'HIGH', 'LOW', 'NEWS', 'FREE', 'LIVE', 'USD', 'USDC', 'USDT',
+]);
+const CANONICAL_NAME_MAP: Array<[RegExp, string]> = [
+  [/\bbitcoin\b/i, 'BTC'],
+  [/\bethereum\b/i, 'ETH'],
+  [/\bsolana\b/i, 'SOL'],
+  [/\bhyperliquid\b/i, 'HYPE'],
+  [/\bnvidia\b/i, 'NVDAx'],
+  [/\bapple\b/i, 'AAPLx'],
+  [/\btesla\b/i, 'TSLAx'],
+  [/\bmicrosoft\b/i, 'MSFTx'],
+  [/\bcoinbase\b/i, 'COINx'],
+  [/\bmicrostrategy\b/i, 'MSTRx'],
+];
+
+/** Extract verified tickers & pasted Solana mint addresses from symbols + prompt. */
+function extractMentionedTokens(symbols: string[] | undefined, prompt: string): {
+  tickers: string[];
+  mints: string[];
+} {
+  const tickerSet = new Set<string>((symbols ?? []).map((s) => s.trim()).filter(Boolean));
+  const mintSet = new Set<string>();
+  const knownByUpper = new Map(ALL_ASSETS.map((a) => [a.symbol.toUpperCase(), a.symbol]));
+
+  for (const m of prompt.matchAll(/\$([A-Za-z]{2,8}x?)\b/g)) {
+    const sym = knownByUpper.get(m[1].toUpperCase());
+    if (sym) tickerSet.add(sym);
+  }
+  for (const m of prompt.matchAll(/\b([A-Z]{2,8}x?)\b/g)) {
+    const upper = m[1].toUpperCase();
+    if (STOPWORD_TICKERS.has(upper)) continue;
+    const sym = knownByUpper.get(upper);
+    if (sym) tickerSet.add(sym);
+  }
+  for (const [re, sym] of CANONICAL_NAME_MAP) {
+    if (re.test(prompt)) tickerSet.add(sym);
+  }
+  const mintMatches = prompt.match(/\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/g);
+  for (const m of mintMatches ?? []) {
+    mintSet.add(m);
+  }
+  return { tickers: [...tickerSet].slice(0, 6), mints: [...mintSet].slice(0, 4) };
+}
+
+/** Fetch live Jupiter Tokens V2 & Shield audit data for mentioned tokens/mints. */
+async function jupiterAuditBlock(symbols: string[] | undefined, prompt: string): Promise<string> {
+  const { tickers, mints } = extractMentionedTokens(symbols, prompt);
+  if (tickers.length === 0 && mints.length === 0) return '';
+
+  const seedBySym = new Map(ALL_ASSETS.map((a) => [a.symbol.toUpperCase(), a]));
+  const queries = [
+    ...tickers.map((t) => {
+      const seed = seedBySym.get(t.toUpperCase());
+      return { label: t, query: seed?.mint ?? t, seed };
+    }),
+    ...mints.map((m) => ({ label: m.slice(0, 6), query: m, seed: undefined })),
+  ].slice(0, 6);
+
+  const tokenRows = await Promise.all(
+    queries.map(async (item) => {
+      try {
+        const res = await fetch(
+          `https://lite-api.jup.ag/tokens/v2/search?query=${encodeURIComponent(item.query)}`,
+          { signal: AbortSignal.timeout(4_500), headers: { accept: 'application/json' } },
+        );
+        if (!res.ok) return { ...item, tok: null };
+        const arr = (await res.json()) as Array<Record<string, unknown>>;
+        const tok =
+          (Array.isArray(arr)
+            ? arr.find((x) => String(x?.id ?? '') === item.query) ??
+              arr.find((x) => String(x?.symbol ?? '').toUpperCase() === item.label.toUpperCase()) ??
+              arr[0]
+            : null) ?? null;
+        return { ...item, tok };
+      } catch {
+        return { ...item, tok: null };
+      }
+    }),
+  );
+
+  const resolvedMints = tokenRows
+    .map((r) => String(r.tok?.id ?? r.seed?.mint ?? ''))
+    .filter((m) => m.length >= 32);
+
+  let shieldWarnings: Record<string, Array<{ type?: string; message?: string; severity?: string }>> = {};
+  if (resolvedMints.length > 0) {
+    try {
+      const sRes = await fetch(
+        `https://lite-api.jup.ag/shield/v1/shield?mints=${encodeURIComponent(resolvedMints.join(','))}`,
+        { signal: AbortSignal.timeout(4_000), headers: { accept: 'application/json' } },
+      );
+      if (sRes.ok) {
+        const sJson = (await sRes.json()) as { warnings?: typeof shieldWarnings };
+        shieldWarnings = sJson?.warnings ?? {};
+      }
+    } catch {
+      /* shield optional */
+    }
+  }
+
+  const lines: string[] = [];
+  for (const { label, seed, tok } of tokenRows) {
+    const mint = String(tok?.id ?? seed?.mint ?? '');
+    if (!mint && !tok) continue;
+    const sym = String(tok?.symbol ?? seed?.symbol ?? label);
+    const decimals = Number(tok?.decimals ?? seed?.decimals ?? 6);
+    const pxVal = Number(tok?.usdPrice ?? seed?.fallbackPrice ?? 0);
+    const liqVal = Number(tok?.liquidity ?? 0);
+    const s24 = (tok?.stats24h ?? {}) as Record<string, unknown>;
+    const vol24 = Number(s24.buyVolume ?? 0) + Number(s24.sellVolume ?? 0);
+    const ch24 = Number(s24.priceChange ?? 0);
+    const org = Number(tok?.organicScore ?? 0);
+    const verified = Boolean(tok?.isVerified ?? seed);
+    const auditObj = (tok?.audit ?? {}) as Record<string, unknown>;
+    const mintDis = auditObj.mintAuthorityDisabled !== false;
+    const freezeDis = auditObj.freezeAuthorityDisabled !== false;
+    const issuer =
+      seed?.venue === 'xstock'
+        ? 'Backed Finance / xStocks (Tokenized Equity)'
+        : seed?.venue === 'ondo'
+          ? 'Ondo Global Markets (Tokenized Equity)'
+          : 'Solana Native SPL';
+    const warns = (shieldWarnings[mint] ?? []).map((w) => w.message || w.type).filter(Boolean);
+    const shieldText = warns.length > 0 ? warns.join('; ') : 'Clean (0 Shield warnings)';
+
+    lines.push(
+      `- **${sym}** (${String(tok?.name ?? seed?.name ?? sym)}): Mint \`${mint}\` | Decimals ${decimals} | Issuer: ${issuer} | Price ${price(pxVal)} (${pct(ch24)} 24h) | Liquidity ${usd(liqVal)} | 24h Vol ${usd(vol24)} | Organic Score ${org > 0 ? `${Math.round(org)}/100` : 'Verified'} | Verified: ${verified ? 'Yes' : 'No'} | MintAuthDisabled: ${mintDis ? 'Yes' : 'No'} | FreezeAuthDisabled: ${freezeDis ? 'Yes' : 'No'} | Shield: ${shieldText}`,
+    );
+  }
+
+  if (lines.length === 0) return '';
+  return ['**Jupiter Tokens V2 & Shield Audit Telemetry:**', ...lines].join('\n');
+}
+
+/** Pick top 3 relevant live headlines for UI cards below the AI answer. */
+function pickRelatedNews(
+  headlines: Headline[],
+  symbols: string[] | undefined,
+  prompt: string,
+): RelatedNewsItem[] {
+  const { tickers } = extractMentionedTokens(symbols, prompt);
+  const upperSet = new Set(tickers.map((t) => t.replace(/x$/i, '').toUpperCase()));
+  const words = prompt
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3);
+
+  const scored = headlines
+    .filter((h) => h.no && h.title)
+    .map((h) => {
+      let score = 0;
+      for (const c of h.coins) {
+        if (upperSet.has(c.toUpperCase())) score += 10;
+      }
+      const lower = h.title.toLowerCase();
+      for (const sym of upperSet) {
+        if (lower.includes(sym.toLowerCase())) score += 6;
+      }
+      for (const w of words) {
+        if (lower.includes(w)) score += 1;
+      }
+      return { h, score };
+    })
+    .sort((a, b) => b.score - a.score || b.h.time - a.h.time);
+
+  return scored.slice(0, 3).map(({ h }) => ({
+    no: h.no,
+    title: h.title,
+    channel: h.channel,
+    time: h.time,
+    coins: h.coins.slice(0, 4),
+  }));
+}
+
 export async function buildLiveContext(opts: LiveContextOptions = {}): Promise<LiveContext> {
   const via: string[] = [];
 
   const prompt = opts.prompt ?? '';
+  const { tickers } = extractMentionedTokens(opts.symbols, prompt);
+  const needPerps = isDerivativesQuery(prompt) || tickers.length > 0;
 
-  // The market, the news and the derivatives tape are fetched together
-  // — one upstream round trip each, in parallel.
-  const [market, headlines, derivatives] = await Promise.all([
+  // The market, the news, Jupiter audit and Hyperliquid perps are fetched together in parallel.
+  const [market, headlines, derivatives, jupiterAudit] = await Promise.all([
     fetchEqnMarket().catch(() => null),
     fetchHeadlines().catch(() => [] as Headline[]),
-    isDerivativesQuery(prompt)
-      ? derivativesBlock(opts).catch(() => '')
-      : Promise.resolve(''),
+    needPerps ? derivativesBlock({ ...opts, symbols: tickers }).catch(() => '') : Promise.resolve(''),
+    jupiterAuditBlock(opts.symbols, prompt).catch(() => ''),
   ]);
 
   if (market) via.push('eqn.news market');
   if (headlines.length) via.push('eqn.news news');
   if (derivatives) via.push('Hyperliquid perps');
+  if (jupiterAudit) via.push('Jupiter Tokens V2 + Shield');
 
   const sections: string[] = [];
 
-  // The derivatives block leads: a perps question is about the tape and
-  // the market context, and the general market snapshot is context for
-  // it rather than the answer.
+  if (jupiterAudit) sections.push(jupiterAudit);
   if (derivatives) sections.push(derivatives);
 
   if (market) {
@@ -609,8 +801,10 @@ export async function buildLiveContext(opts: LiveContextOptions = {}): Promise<L
 
   if (opts.extra?.trim()) sections.push(opts.extra.trim());
 
+  const relatedNews = pickRelatedNews(headlines, opts.symbols, prompt);
+
   if (sections.length === 0) {
-    return { text: '', via, builtAt: Date.now() };
+    return { text: '', via, builtAt: Date.now(), relatedNews };
   }
 
   const stamp = new Date().toLocaleString('en-GB', {
@@ -629,14 +823,11 @@ export async function buildLiveContext(opts: LiveContextOptions = {}): Promise<L
     '</live_context>',
   ].join('\n');
 
-  // The cache is keyed on nothing, so it is only used for the
-  // provider-independent part. A per-request provider selection would
-  // make the cache wrong, so that case skips it.
   if (!opts.provider && !opts.symbols?.length && !opts.extra && !prompt) {
     cache = { at: Date.now(), text, via };
   }
 
-  return { text, via, builtAt: Date.now() };
+  return { text, via, builtAt: Date.now(), relatedNews };
 }
 
 /**

@@ -199,20 +199,25 @@ export function MarketCapMatrix({
   tint = 'even',
 }: {
   items: TreemapItem[];
-  width: number;
+  width?: number;
   height: number;
   onOpen: (symbol: string) => void;
   tint?: MatrixTint;
 }) {
-  const nodes = useMemo(() => squarify(items, width, height), [items, width, height]);
+  const [innerRef, measuredWidth] = useElementWidth<HTMLDivElement>();
+  const containerWidth = measuredWidth > 0 ? measuredWidth : width && width > 0 ? width : 0;
+  const layoutWidth = containerWidth > 0 ? containerWidth : 380;
+
+  const nodes = useMemo(() => squarify(items, layoutWidth, height), [items, layoutWidth, height]);
 
   // The total the `cap` tint is measured against.
   const total = useMemo(() => nodes.reduce((sum, n) => sum + n.value, 0) || 1, [nodes]);
 
   return (
     <div
-      className="relative overflow-hidden rounded-lg bg-[var(--surface-sunken)]"
-      style={{ width, height }}
+      ref={innerRef}
+      className="relative w-full overflow-hidden rounded-[4px] bg-[var(--surface-sunken)]"
+      style={{ height }}
       role="group"
       aria-label="Market-cap matrix"
     >
@@ -220,6 +225,8 @@ export function MarketCapMatrix({
         <Tile
           key={n.id}
           node={n}
+          layoutWidth={layoutWidth}
+          layoutHeight={height}
           onOpen={onOpen}
           tint={tint}
           share={n.value / total}
@@ -269,11 +276,15 @@ function padOf(node: TreemapNode): number {
  */
 function Tile({
   node,
+  layoutWidth,
+  layoutHeight,
   onOpen,
   tint,
   share,
 }: {
   node: TreemapNode;
+  layoutWidth: number;
+  layoutHeight: number;
   onOpen: (symbol: string) => void;
   tint: MatrixTint;
   share: number;
@@ -423,15 +434,16 @@ function Tile({
       title={`${node.name} · ${formatMatrixPrice(node.price)} · ${node.change >= 0 ? '+' : ''}${node.change.toFixed(2)}%`}
       className="absolute box-border flex flex-col items-start overflow-hidden text-left transition-[filter] hover:brightness-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--text-primary)]"
       style={{
-        left: node.x + gap,
-        top: node.y + gap,
-        width: Math.max(1, node.w - gap * 2),
-        height: Math.max(1, node.h - gap * 2),
+        left: `${(node.x / layoutWidth) * 100}%`,
+        top: `${(node.y / layoutHeight) * 100}%`,
+        width: `${(node.w / layoutWidth) * 100}%`,
+        height: `${(node.h / layoutHeight) * 100}%`,
         minWidth: 0,
         minHeight: 0,
         padding: pad,
         background,
         color: textColor,
+        boxShadow: 'inset 0 0 0 0.5px var(--bg-surface)',
         gap: 0,
       }}
     >
@@ -601,33 +613,42 @@ export function useElementWidth<T extends HTMLElement>(): [
 ] {
   const [width, setWidth] = useState(0);
   const nodeRef = useRef<T | null>(null);
+  const cleanupRef = useRef<(() => void) | null>(null);
 
-  const ref = useCallback((node: T | null) => {
-    nodeRef.current = node;
+  const measureNode = useCallback((node: T | null) => {
+    if (!node) return;
+    const w = node.getBoundingClientRect().width || node.clientWidth;
+    if (w > 0) setWidth((prev) => (Math.abs(prev - w) > 1 ? w : prev));
   }, []);
+
+  const ref = useCallback(
+    (node: T | null) => {
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+      nodeRef.current = node;
+      if (!node) return;
+
+      const measure = () => measureNode(node);
+      measure();
+      const raf = window.requestAnimationFrame(measure);
+      const ro = new ResizeObserver(measure);
+      ro.observe(node);
+      window.addEventListener('resize', measure);
+
+      cleanupRef.current = () => {
+        window.cancelAnimationFrame(raf);
+        ro.disconnect();
+        window.removeEventListener('resize', measure);
+      };
+    },
+    [measureNode],
+  );
 
   useLayoutEffect(() => {
-    const node = nodeRef.current;
-    if (!node) return;
+    measureNode(nodeRef.current);
+  }, [measureNode]);
 
-    const measure = () => {
-      const w = node.getBoundingClientRect().width;
-      setWidth((prev) => (Math.abs(prev - w) > 1 ? w : prev));
-    };
-
-    // The first measurement is immediate and correct — layout has
-    // already happened by the time this runs.
-    measure();
-
-    const ro = new ResizeObserver(measure);
-    ro.observe(node);
-
-    window.addEventListener('resize', measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, []);
+  useEffect(() => () => cleanupRef.current?.(), []);
 
   return [ref, width];
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CoinLogo } from './CoinLogo';
 import { MarketCapMatrix, useElementWidth, type TreemapItem } from './MarketCapMatrix';
 import {
@@ -50,6 +50,29 @@ export function NewsMarketRail({  snapshot,
   onOpenMarkets: () => void;
 }) {
   const [moversTab, setMoversTab] = useState<'gainers' | 'losers'>('gainers');
+  const [now, setNow] = useState(() => Date.now());
+  const prevPricesRef = useRef<Record<string, number>>({});
+  const [priceTicks, setPriceTicks] = useState<Record<string, 'up' | 'down'>>({});
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const nextTicks: Record<string, 'up' | 'down'> = {};
+    for (const c of coins) {
+      const prev = prevPricesRef.current[c.symbol];
+      if (prev !== undefined && c.price > 0 && c.price !== prev) {
+        nextTicks[c.symbol] = c.price > prev ? 'up' : 'down';
+      }
+      if (c.price > 0) prevPricesRef.current[c.symbol] = c.price;
+    }
+    if (Object.keys(nextTicks).length === 0) return;
+    setPriceTicks(nextTicks);
+    const t = window.setTimeout(() => setPriceTicks({}), 450);
+    return () => window.clearTimeout(t);
+  }, [coins]);
 
   /* ── The mini heatmap ─────────────────────────────────────── */
 
@@ -98,47 +121,68 @@ export function NewsMarketRail({  snapshot,
     <div className="flex flex-col gap-4">
       {/* ── Card 1 · the market heatmap ───────────────────────── */}
       <section className="news-rail-card" aria-label="Market">
-        <header className="flex items-center gap-2">
-          <h2 className="text-[15px] font-semibold leading-[1.3] tracking-[-0.01em] text-[var(--text-primary)]">
-            Market · 24h · Market-cap heatmap
-          </h2>
-          <button
-            type="button"
-            onClick={onOpenMarkets}
-            className="ml-auto shrink-0 text-[12px] font-medium text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)] hover:underline"
-          >
-            Markets →
-          </button>
+        <header className="space-y-1">
+          <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+            <div className="flex min-w-0 items-baseline gap-1.5">
+              <h2 className="shrink-0 text-[14px] font-bold leading-none tracking-[-0.01em] text-[var(--text-primary)]">
+                Market
+              </h2>
+              <span className="truncate text-[11px] text-[var(--text-tertiary)]">
+                24h · Market-cap heatmap
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenMarkets}
+              className="shrink-0 text-[12px] font-medium text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)] hover:underline"
+            >
+              Markets →
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 whitespace-nowrap text-[11.5px] text-[var(--text-tertiary)]">
+            <span className="flex items-baseline gap-1 tabular-nums">
+              <span>Market cap</span>
+              <strong className="font-mono font-semibold text-[var(--text-primary)]">
+                {formatUsdCompact(g?.totalMarketCap ?? 0)}
+              </strong>
+              <span className={capUp ? 'font-mono text-[var(--up)]' : 'font-mono text-[var(--down)]'}>
+                {capUp ? '▲' : '▼'}
+                {Math.abs(capChange).toFixed(2)}%
+              </span>
+            </span>
+            <span className="flex shrink-0 items-baseline gap-1 tabular-nums">
+              <span>BTC</span>
+              <strong className="font-mono font-semibold text-[var(--text-primary)]">
+                {(g?.btcDominance ?? 0).toFixed(1)}%
+              </strong>
+            </span>
+          </div>
         </header>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[var(--text-tertiary)]">
-          <span className="tabular-nums">
-            Market cap {formatUsdCompact(g?.totalMarketCap ?? 0)}{' '}
-            <span className={capUp ? 'text-[var(--up)]' : 'text-[var(--down)]'}>
-              {capUp ? '▲' : '▼'}
-              {Math.abs(capChange).toFixed(2)}%
-            </span>
-          </span>
-          <span className="tabular-nums">BTC Dominance {(g?.btcDominance ?? 0).toFixed(1)}%</span>
+        <div ref={matrixRef} className="mt-2.5 min-w-0 w-full overflow-hidden">
+          <MarketCapMatrix
+            items={treemapItems}
+            width={
+              typeof window !== 'undefined' && window.innerWidth >= 1280
+                ? matrixWidth > 0 && matrixWidth <= 290
+                  ? matrixWidth
+                  : 255
+                : matrixWidth > 0
+                  ? matrixWidth
+                  : 255
+            }
+            height={210}
+            tint="even"
+            onOpen={onOpenToken}
+          />
         </div>
 
-        <div ref={matrixRef} className="mt-2.5">
-          {matrixWidth > 0 && (
-            <MarketCapMatrix
-              items={treemapItems}
-              width={matrixWidth}
-              height={210}
-              tint="even"
-              onOpen={onOpenToken}
-            />
-          )}
-        </div>
-
-        <footer className="mt-2 flex items-center justify-between text-[12px] text-[var(--text-quaternary)]">
-          <span className="tabular-nums">
-            Updated {new Date(snapshot?.updatedAt ?? Date.now()).toLocaleTimeString('en-GB')}
+        <footer className="mt-2.5 flex items-center justify-between text-[11.5px] text-[var(--text-secondary)]">
+          <span className="font-mono tabular-nums">
+            updated {new Date(now).toLocaleTimeString('en-GB', { hour12: false })}
           </span>
-          <span className="flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-primary)] shadow-[1px_1px_0px_var(--border-strong)]">
             <span className="live-dot" aria-hidden="true" />
             Live
           </span>
@@ -192,46 +236,73 @@ export function NewsMarketRail({  snapshot,
             <colgroup>
               <col style={{ width: 18 }} />
               <col />
-              <col style={{ width: 74 }} />
-              <col style={{ width: 66 }} />
+              <col style={{ width: 76 }} />
+              <col style={{ width: 82 }} />
             </colgroup>
             <thead>
-              <tr>
-                <th className="pb-1 text-[12px] font-medium text-[var(--text-tertiary)]">#</th>
-                <th className="pb-1 text-[12px] font-medium text-[var(--text-tertiary)]">Coin</th>
-                <th className="pb-1 text-right text-[12px] font-medium text-[var(--text-tertiary)]">
-                  Price
-                </th>
-                <th className="pb-1 text-right text-[12px] font-medium text-[var(--text-tertiary)]">
-                  24h
-                </th>
+              <tr className="border-b border-[var(--border-subtle)]">
+                <th className="os-th pb-1.5">#</th>
+                <th className="os-th pb-1.5">Coin</th>
+                <th className="os-th pb-1.5 pr-2.5 text-right">Price</th>
+                <th className="os-th pb-1.5 pl-1 text-right">24h</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((coin, i) => {
                 const up = coin.change24h >= 0;
+                const tick = priceTicks[coin.symbol];
                 return (
                   <tr
                     key={coin.symbol}
                     onClick={() => onOpenToken(coin.symbol)}
-                    className="cursor-pointer border-t border-[var(--surface-line)] transition-colors hover:bg-[var(--surface-sunken)]"
+                    className={`cursor-pointer border-t border-[var(--border-subtle)] transition-colors duration-300 hover:bg-[var(--bg-subtle)] ${
+                      tick === 'up'
+                        ? 'bg-emerald-500/10'
+                        : tick === 'down'
+                          ? 'bg-rose-500/10'
+                          : ''
+                    }`}
                   >
-                    <td className="py-[5px] font-mono text-[13px] tabular-nums text-[var(--text-tertiary)]">
+                    <td className="py-[5.5px] font-mono text-[12px] tabular-nums text-[var(--text-secondary)]">
                       {i + 1}
                     </td>
-                    <td className="py-[5px]">
-                      <span className="flex items-center gap-1.5">
+                    <td className="py-[5.5px]">
+                      <span className="flex min-w-0 items-center gap-1.5">
                         <CoinLogo hash={coin.icon} symbol={coin.symbol} size={16} />
-                        <span className="font-sans text-[13px] font-medium text-[var(--text-primary)]">
+                        <span className="truncate font-mono text-[12.5px] font-semibold text-[var(--text-primary)]">
                           {coin.symbol}
                         </span>
+                        {coin.onBinance && (
+                          <svg
+                            viewBox="0 0 16 16"
+                            width={11}
+                            height={11}
+                            className="shrink-0"
+                            aria-label="Listed on Binance"
+                          >
+                            <path
+                              fill="#F0B90B"
+                              d="M8 1.5 10.6 4.1 6.1 8.6 3.5 6 8 1.5Zm4.5 4.5L14.5 8l-2 2-2-2 2-2Zm-9 0 2 2-2 2-2-2 2-2Zm4.5 8.5L5.4 11.9l4.5-4.5 2.6 2.6L8 14.5Zm0-4.7L6.2 8 8 6.2 9.8 8 8 9.8Z"
+                            />
+                          </svg>
+                        )}
                       </span>
                     </td>
-                    <td className="py-[5px] text-right font-mono text-[13px] tabular-nums text-[var(--text-primary)]">
+                    <td
+                      className="py-[5.5px] pr-2.5 text-right font-mono text-[12.5px] font-semibold tabular-nums transition-colors duration-300"
+                      style={{
+                        color:
+                          tick === 'up'
+                            ? '#16A34A'
+                            : tick === 'down'
+                              ? '#DC2626'
+                              : 'var(--text-primary)',
+                      }}
+                    >
                       {moverPrice(coin.price)}
                     </td>
                     <td
-                      className={`py-[5px] text-right font-mono text-[13px] tabular-nums ${
+                      className={`py-[5.5px] pl-1 min-w-[78px] text-right font-mono text-[12.5px] font-semibold tabular-nums ${
                         up ? 'text-[var(--up)]' : 'text-[var(--down)]'
                       }`}
                     >

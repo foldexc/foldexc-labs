@@ -1,425 +1,777 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
+  ArrowDownUp,
   ArrowUpRight,
   Boxes,
-  Coins,
   RefreshCw,
   Search,
-  ShieldCheck,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
-import { useMarketData } from '../context/MarketDataProvider';
 import { useWorkspace } from '../context/WorkspaceProvider';
-import { formatPrice, formatUsdCompact } from '../services/eqnNews';
-import { fetchTerminalAssets, type TokenStats } from '../services/tradingTerminal';
-import {
-  fetchDexBoard,
-  searchDexTokens,
-  type DexToken,
-} from '../services/dexscreener';
-import { ALL_ASSETS, type AssetCategory } from '../data/terminalAssets';
+import { CoinLogo } from '../components/CoinLogo';
+import { Sparkline } from '../components/Sparkline';
 import { PAYSH_CATEGORIES, PAYSH_PROVIDERS } from '../data/payshCatalog';
 import { SMONEY_PROVIDERS } from '../data/smoneyProviders';
-import { CoinLogo } from '../components/terminal/TerminalPrimitives';
-import { DexTokenTable, type DexSortKey } from '../components/DexTokenTable';
-import { ChannelLogo } from '../components/ChannelLogo';
-import { EQN_CHANNELS } from '../data/eqnChannels';
+import { formatUsdCompact } from '../services/eqnNews';
 
 /**
- * Explore.
+ * Explore Workspace — Live App Flow Radar & Token Momentum.
  *
- * The discovery surface of the app: what can be traded, what can be
- * read and what can be called. Four lenses over the same product —
- *
- *   Tokens   — every live DEX pool, straight from DexScreener
- *   Assets   — the pairs Smoney's own terminal can route
- *   Channels — the eqn.news feeds the newswire is built from
- *   APIs     — the metered providers the AI can call
- *
- * It replaces the navigation that used to live in the left rail, so
- * the shell gives every workspace the full width of the screen.
+ * Clones the high-density app.jtx.com/explore?view=live structure in
+ * Smoney's 1-Bit Retro OS Paper & Ink aesthetic:
+ *   1. View mode switcher (Live, 1h, 24h, 7d) + category pills + search
+ *   2. Live summary strip (Net flow, Inflow/Outflow, Trades, Assets, Traders)
+ *   3. App Flow Lanes with diverging horizontal inflow/outflow bars
+ *   4. Live Token Flow & Momentum table with CoinLogo, Sparkline, and
+ *      1-click TokenDetailModal + Trade / Ask AI handoffs.
  */
 
-type Lens = 'tokens' | 'assets' | 'channels' | 'apis';
+type ExploreWindow = 'live' | '1h' | '24h' | '7d';
+type ExploreCategory = 'all' | 'solana' | 'perps' | 'memecoins' | 'ai_depin';
+type ExploreTab = 'flows' | 'apis';
+type SortKey = 'volume' | 'netFlow' | 'change' | 'mcap' | 'inflow';
 
-const LENSES: Array<{ id: Lens; label: string; icon: typeof Search }> = [
-  { id: 'tokens', label: 'Tokens', icon: Coins },
-  { id: 'assets', label: 'Assets', icon: TrendingUp },
-  { id: 'channels', label: 'Channels', icon: Boxes },
-  { id: 'apis', label: 'APIs', icon: Sparkles },
+interface AppLane {
+  id: string;
+  name: string;
+  inflowUsd: number;
+  outflowUsd: number;
+  netFlowUsd: number;
+  trades: number;
+  dominantToken: string;
+}
+
+interface ExploreToken {
+  symbol: string;
+  name: string;
+  category: 'solana' | 'perps' | 'memecoins' | 'ai_depin';
+  venue: 'SOL' | 'PERP' | 'xSTOCK';
+  price: number;
+  change24h: number;
+  marketCap: number;
+  volume24h: number;
+  inflowUsd: number;
+  outflowUsd: number;
+  netFlowUsd: number;
+  dominantApp: string;
+  iconHash?: string;
+  logoUri?: string;
+  sparkline: number[];
+  mint?: string;
+}
+
+interface ExplorePayload {
+  source: string;
+  window: ExploreWindow;
+  updatedAt: number;
+  summary: {
+    netFlowUsd: number;
+    inflowUsd: number;
+    outflowUsd: number;
+    trades: number;
+    assets: number;
+    traders: number;
+    tradesPerSec: number;
+  };
+  appLanes: AppLane[];
+  tokens: ExploreToken[];
+}
+
+const WINDOWS: Array<{ id: ExploreWindow; label: string }> = [
+  { id: 'live', label: 'Live' },
+  { id: '1h', label: '1h' },
+  { id: '24h', label: '24h' },
+  { id: '7d', label: '7d' },
 ];
 
+const CATEGORIES: Array<{ id: ExploreCategory; label: string }> = [
+  { id: 'all', label: 'All Flows' },
+  { id: 'solana', label: 'Solana DEX' },
+  { id: 'perps', label: 'Perps & Stonks' },
+  { id: 'memecoins', label: 'Memecoins' },
+  { id: 'ai_depin', label: 'AI & DePIN' },
+];
+
+const APP_GLYPHS: Record<string, string> = {
+  Axiom: 'AX',
+  GMGN: 'GM',
+  Photon: 'PH',
+  Trojan: 'TJ',
+  Phantom: 'PT',
+  Jupiter: 'JP',
+  Hyperliquid: 'HL',
+};
+
+function formatPrice(price: number): string {
+  if (!Number.isFinite(price) || price <= 0) return '$0.00';
+  if (price >= 1000) return `$${price.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  if (price >= 1) return `$${price.toFixed(2)}`;
+  if (price >= 0.01) return `$${price.toFixed(4)}`;
+  return `$${price.toFixed(6)}`;
+}
+
+function formatSignedUsd(n: number): string {
+  const abs = Math.abs(n);
+  const sign = n > 0 ? '+' : n < 0 ? '-' : '';
+  return `${sign}${formatUsdCompact(abs)}`;
+}
+
 export default function ExploreWorkspace() {
-  const [lens, setLens] = useState<Lens>('tokens');
+  const { openTokenModal, sendToTrade, sendToChat } = useWorkspace();
+  const [tab, setTab] = useState<ExploreTab>('flows');
+  const [windowMode, setWindowMode] = useState<ExploreWindow>('live');
+  const [category, setCategory] = useState<ExploreCategory>('all');
+  const [selectedApp, setSelectedApp] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [stats, setStats] = useState<Record<string, TokenStats>>({});
-  const { sendToTrade, openTokenModal, sendToChat } = useWorkspace();
-  const { bySymbol } = useMarketData();
+  const [sortKey, setSortKey] = useState<SortKey>('volume');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
-  /* ── Live DEX board ───────────────────────────────────────── */
-  const [dexTokens, setDexTokens] = useState<DexToken[]>([]);
-  const [dexLoading, setDexLoading] = useState(true);
-  const [dexError, setDexError] = useState<string | null>(null);
-  const [dexSortKey, setDexSortKey] = useState<DexSortKey>('volume');
-  const [dexSortDir, setDexSortDir] = useState<'asc' | 'desc'>('desc');
+  const [data, setData] = useState<ExplorePayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  /** Load the DEX board from the gateway. */
-  const loadDex = useMemo(
-    () => () => {
-      setDexLoading(true);
-      setDexError(null);
-      void fetchDexBoard('solana')
-        .then((list) => {
-          setDexTokens(list);
-          setDexLoading(false);
-        })
-        .catch((err: unknown) => {
-          setDexError(
-            err instanceof Error ? err.message : 'Could not load the DEX board',
-          );
-          setDexLoading(false);
-        });
-    },
-    [],
-  );
+  const [apiCategory, setApiCategory] = useState<string>('all');
 
-  useEffect(() => {
-    loadDex();
-  }, [loadDex]);
-
-  useEffect(() => {
-    let alive = true;
-    void fetchTerminalAssets().then((list) => {
-      if (!alive) return;
-      const map: Record<string, TokenStats> = {};
-      for (const s of list) map[s.symbol] = s;
-      setStats(map);
-    });
-    return () => {
-      alive = false;
-    };
+  const loadExplore = useCallback(async (win: ExploreWindow) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/explore?window=${encodeURIComponent(win)}`);
+      if (!res.ok) throw new Error(`Gateway responded ${res.status}`);
+      const json = (await res.json()) as ExplorePayload;
+      setData(json);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load explore feed');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const clean = query.trim().toLowerCase();
+  useEffect(() => {
+    void loadExplore(windowMode);
+    if (windowMode !== 'live') return;
+    const id = window.setInterval(() => void loadExplore('live'), 15_000);
+    return () => window.clearInterval(id);
+  }, [windowMode, loadExplore]);
 
-  /* ── Tokens (DexScreener) ─────────────────────────────────── */
-  /**
-   * The board, filtered by the search box.
-   *
-   * A ticker, a name or a mint address all match — a trader pastes
-   * a contract address just as often as they type a ticker.
-   */
-  const visibleDex = useMemo(() => {
-    if (clean.length === 0) return dexTokens;
-    return dexTokens.filter(
-      (t) =>
-        t.symbol.toLowerCase().includes(clean) ||
-        t.name.toLowerCase().includes(clean) ||
-        t.address.toLowerCase().includes(clean),
-    );
-  }, [dexTokens, clean]);
-
-  /** Flip the sort direction when the same column is clicked twice. */
-  const onDexSort = (key: DexSortKey) => {
-    if (key === dexSortKey) {
-      setDexSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     } else {
-      setDexSortKey(key);
-      setDexSortDir(key === 'symbol' ? 'asc' : 'desc');
+      setSortKey(key);
+      setSortDir('desc');
     }
   };
 
-  /* ── Assets ─────────────────────────────────────────────────── */
-  const assets = useMemo(() => {
-    let list = ALL_ASSETS;
-    if (clean.length > 0) {
-      list = list.filter(
-        (a) =>
-          a.symbol.toLowerCase().includes(clean) ||
-          a.name.toLowerCase().includes(clean) ||
-          (a.underlying ?? '').toLowerCase().includes(clean),
+  const visibleTokens = useMemo(() => {
+    const list = data?.tokens ?? [];
+    const q = query.trim().toLowerCase();
+    const filtered = list.filter((t) => {
+      if (category !== 'all' && t.category !== category) return false;
+      if (selectedApp && t.dominantApp.toLowerCase() !== selectedApp.toLowerCase()) return false;
+      if (!q) return true;
+      return (
+        t.symbol.toLowerCase().includes(q) ||
+        t.name.toLowerCase().includes(q) ||
+        t.dominantApp.toLowerCase().includes(q) ||
+        t.venue.toLowerCase().includes(q)
       );
-    }
-    return list;
-  }, [clean]);
+    });
 
-  /* ── Channels ───────────────────────────────────────────────── */
-  const channels = useMemo(() => {
-    if (clean.length === 0) return EQN_CHANNELS;
-    return EQN_CHANNELS.filter(
-      (c) =>
-        c.label.toLowerCase().includes(clean) ||
-        c.key.toLowerCase().includes(clean) ||
-        (c.description ?? '').toLowerCase().includes(clean),
-    );
-  }, [clean]);
+    const mult = sortDir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      switch (sortKey) {
+        case 'netFlow':
+          return (a.netFlowUsd - b.netFlowUsd) * mult;
+        case 'change':
+          return (a.change24h - b.change24h) * mult;
+        case 'mcap':
+          return (a.marketCap - b.marketCap) * mult;
+        case 'inflow':
+          return (a.inflowUsd - b.inflowUsd) * mult;
+        case 'volume':
+        default:
+          return (a.volume24h - b.volume24h) * mult;
+      }
+    });
+  }, [data, category, selectedApp, query, sortKey, sortDir]);
 
-  /* ── APIs ───────────────────────────────────────────────────── */
-  const apis = useMemo(() => {
-    let list = [...PAYSH_PROVIDERS, ...SMONEY_PROVIDERS];
-    if (clean.length > 0) {
-      list = list.filter(
-        (p) =>
-          p.title.toLowerCase().includes(clean) ||
-          p.fqn.toLowerCase().includes(clean) ||
-          p.categoryLabel.toLowerCase().includes(clean),
+  const maxLaneAbs = useMemo(() => {
+    const lanes = data?.appLanes ?? [];
+    return Math.max(1, ...lanes.map((l) => Math.max(l.inflowUsd, l.outflowUsd, Math.abs(l.netFlowUsd))));
+  }, [data]);
+
+  const maxTokenFlowAbs = useMemo(() => {
+    return Math.max(1, ...visibleTokens.map((t) => Math.max(t.inflowUsd, t.outflowUsd)));
+  }, [visibleTokens]);
+
+  const allProviders = useMemo(() => [...SMONEY_PROVIDERS, ...PAYSH_PROVIDERS], []);
+  const visibleApis = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return allProviders.filter((p) => {
+      if (apiCategory !== 'all' && p.category !== apiCategory) return false;
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.slug.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q)
       );
-    }
-    return list.slice(0, 60);
-  }, [clean]);
+    });
+  }, [allProviders, apiCategory, query]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* ── Page header ─────────────────────────────────────────── */}
-      <header className="shrink-0 border-b border-[var(--surface-line)] px-5 py-3.5">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-0">
-            <h1 className="font-display text-[19px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-              Explore
-            </h1>
-            <p className="mt-0.5 text-[12.5px] text-[var(--text-tertiary)]">
-              {ALL_ASSETS.length} tradable pairs · {EQN_CHANNELS.length} news channels ·{' '}
-              {PAYSH_PROVIDERS.length + SMONEY_PROVIDERS.length} metered APIs
-            </p>
-          </div>
-
-          {/* The lens switcher — the only filter row on this page. */}
-          <div className="ml-auto flex items-center gap-1 rounded-lg border border-[var(--surface-line)] bg-[var(--surface-card)] p-0.5">
-            {LENSES.map((l) => {
-              const on = lens === l.id;
-              return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+      <div className="mx-auto max-w-[1360px] space-y-4">
+        {/* ── Top Control & Filter Bar ──────────────────────────── */}
+        <div className="card p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Primary Surface Switcher */}
+              <div className="inline-flex rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] p-0.5">
                 <button
-                  key={l.id}
                   type="button"
-                  onClick={() => setLens(l.id)}
-                  aria-pressed={on}
-                  className={`flex h-[28px] items-center gap-1.5 rounded-md px-2.5 text-[12.5px]
-                    font-medium transition-colors ${
-                      on
-                        ? 'bg-[var(--eq-accent)] text-[var(--surface-card)]'
-                        : 'text-[var(--text-tertiary)] hover:bg-[var(--surface-sunken)] hover:text-[var(--text-secondary)]'
-                    }`}
+                  onClick={() => setTab('flows')}
+                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-1 text-xs font-semibold transition ${
+                    tab === 'flows'
+                      ? 'bg-[var(--eq-accent)] text-[var(--surface-card)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
                 >
-                  <l.icon className="h-[13px] w-[13px] shrink-0" aria-hidden="true" />
-                  {l.label}
+                  <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                  Live Flows
                 </button>
-              );
-            })}
-          </div>
-        </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('apis')}
+                  className={`inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-1 text-xs font-semibold transition ${
+                    tab === 'apis'
+                      ? 'bg-[var(--eq-accent)] text-[var(--surface-card)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Boxes className="h-3.5 w-3.5" aria-hidden="true" />
+                  pay.sh APIs ({allProviders.length})
+                </button>
+              </div>
 
-        {/* The single search field. */}
-        <div className="relative mt-3 max-w-md">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-[14px] w-[14px] -translate-y-1/2 text-[var(--text-quaternary)]"
-            aria-hidden="true"
-          />
-          <input
-            className="input !h-[34px] !pl-8 text-[13px]"
-            placeholder={
-              lens === 'tokens'
-                ? 'Search token, ticker or mint…'
-                : lens === 'assets'
-                  ? 'SOL, NVDA, Apple…'
-                  : lens === 'channels'
-                    ? 'Binance, TradFi…'
-                    : 'weather, price, email…'
-            }
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search"
-          />
-        </div>
-      </header>
-
-      {/* ── Body ─────────────────────────────────────────────────── */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-        {lens === 'tokens' && (
-          <section aria-label="Live DEX tokens">
-            <div className="mb-2.5 flex flex-wrap items-center gap-2">
-              <span className="text-[11.5px] text-[var(--text-quaternary)]">
-                Live Solana DEX pools from DexScreener · click a header to sort
-              </span>
-              <button
-                type="button"
-                onClick={loadDex}
-                className="btn-ghost ml-auto !px-2.5 !py-1 !text-[11.5px]"
-              >
-                <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                Refresh
-              </button>
-            </div>
-            <DexTokenTable
-              tokens={visibleDex}
-              loading={dexLoading}
-              error={dexError}
-              onRetry={loadDex}
-              sortKey={dexSortKey}
-              sortDir={dexSortDir}
-              onSort={onDexSort}
-              onOpen={(t) => sendToTrade(t.symbol)}
-            />
-          </section>
-        )}
-
-        {lens === 'assets' && (
-          <section aria-label="Tradable assets">
-            <div className="grid grid-cols-[minmax(0,1fr)_110px_88px] gap-2 border-b border-[var(--surface-line)] pb-1.5">
-              <span className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--text-quaternary)]">
-                Asset
-              </span>
-              <span className="text-right text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--text-quaternary)]">
-                Price
-              </span>
-              <span className="text-right text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--text-quaternary)]">
-                24h
-              </span>
-            </div>
-            <ul>
-              {assets.map((a) => {
-                const stat = stats[a.symbol];
-                const eqnCoin = bySymbol.get(a.symbol);
-                const price = stat?.price ?? eqnCoin?.price ?? a.fallbackPrice;
-                const change = stat?.change24h ?? eqnCoin?.change24h ?? 0;
-                const up = change >= 0;
-                return (
-                  <li key={a.mint} className="border-b border-[var(--surface-line)]">
-                    <div className="flex items-center gap-3 py-2">
+              {/* Window Switcher (Live, 1h, 24h, 7d) */}
+              {tab === 'flows' && (
+                <div
+                  role="radiogroup"
+                  aria-label="Flow window"
+                  className="inline-flex rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] p-0.5"
+                >
+                  {WINDOWS.map((w) => {
+                    const active = windowMode === w.id;
+                    return (
                       <button
+                        key={w.id}
                         type="button"
-                        onClick={() => openTokenModal(a.symbol)}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                      >
-                        <CoinLogo src={stat?.logoUri ?? a.logoUri} symbol={a.symbol} size={26} />
-                        <span className="min-w-0">
-                          <span className="flex items-center gap-1.5">
-                            <span className="text-[13px] font-semibold text-[var(--text-primary)]">
-                              {a.symbol}
-                            </span>
-                            {a.category === 'stonk' && (
-                              <span className="rounded border border-[var(--surface-line)] px-1 font-mono text-[8.5px] font-bold uppercase leading-[13px] text-[var(--text-quaternary)]">
-                                Eq
-                              </span>
-                            )}
-                          </span>
-                          <span className="block truncate text-[11.5px] text-[var(--text-quaternary)]">
-                            {a.underlying ?? a.name}
-                          </span>
-                        </span>
-                      </button>
-
-                      <span className="w-[110px] shrink-0 text-right font-mono text-[12.5px] tabular-nums text-[var(--text-primary)]">
-                        ${formatPrice(price)}
-                      </span>
-
-                      <span
-                        className={`w-[88px] shrink-0 text-right font-mono text-[12.5px] font-medium tabular-nums ${
-                          up ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setWindowMode(w.id)}
+                        className={`rounded-[3px] px-2.5 py-1 font-mono text-xs font-semibold transition ${
+                          active
+                            ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-[1px_1px_0px_#181818] dark:shadow-[1px_1px_0px_#000000]'
+                            : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        {up ? '+' : ''}
-                        {change.toFixed(2)}%
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => sendToTrade(a.symbol)}
-                        className="btn-ghost shrink-0 !h-[28px] !px-2.5 !text-[12px]"
-                      >
-                        Trade
+                        {w.label}
                       </button>
-                    </div>
-                  </li>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Pulsing Live indicator */}
+              <span className="inline-flex items-center gap-1.5 rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-2 py-1 font-mono text-[11px] font-semibold text-[var(--text-primary)]">
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--up)] opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--up)]" />
+                </span>
+                Live
+                {data?.summary?.tradesPerSec ? (
+                  <span className="text-[var(--text-tertiary)]">· {data.summary.tradesPerSec}/s</span>
+                ) : null}
+              </span>
+            </div>
+
+            {/* Instant Search + Refresh */}
+            <div className="flex flex-1 items-center justify-end gap-2 sm:max-w-sm">
+              <div className="relative flex-1">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-tertiary)]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={
+                    tab === 'apis'
+                      ? 'Search 79 metered APIs by name, category, or capability...'
+                      : 'Filter token, ticker, or app lane...'
+                  }
+                  className="input pl-8 text-xs"
+                  aria-label={
+                    tab === 'apis'
+                      ? 'Search 79 metered APIs by name, category, or capability'
+                      : 'Filter token, ticker, or app lane'
+                  }
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadExplore(windowMode)}
+                disabled={loading}
+                className="btn-ghost !px-2.5 !py-1.5 text-xs"
+                aria-label="Refresh explore flows"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {/* Category / Ecosystem Filter Pills */}
+          {tab === 'flows' ? (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--surface-line)] pt-3">
+              {CATEGORIES.map((c) => {
+                const active = category === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setCategory(c.id)}
+                    className={`rounded-[4px] border-[1.5px] px-2.5 py-1 text-xs font-semibold transition ${
+                      active
+                        ? 'border-[var(--ink-border)] bg-[var(--eq-accent)] text-[var(--surface-card)] shadow-[1px_1px_0px_#181818] dark:shadow-[1px_1px_0px_#000000]'
+                        : 'border-[var(--surface-line)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--ink-border)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
                 );
               })}
-            </ul>
-            {assets.length === 0 && (
-              <p className="py-10 text-center text-[13px] text-[var(--text-quaternary)]">
-                No asset matches “{query}”.
-              </p>
-            )}
-          </section>
-        )}
 
-        {lens === 'channels' && (
-          <section aria-label="News channels">
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {channels.map((c) => (
-                <li key={c.key}>
-                  <a
-                    href={`/news?ch=${c.key}`}
-                    className="card-interactive flex items-start gap-2.5 p-3"
-                  >
-                    <ChannelLogo path={c.logo} size={22} className="rounded-[4px]" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-semibold text-[var(--text-primary)]">
-                        {c.label}
-                      </span>
-                      <span className="mt-0.5 block text-[11.5px] leading-snug text-[var(--text-quaternary)]">
-                        {c.description}
-                      </span>
-                    </span>
-                    <ArrowUpRight
-                      className="h-3.5 w-3.5 shrink-0 text-[var(--text-quaternary)]"
-                      aria-hidden="true"
-                    />
-                  </a>
-                </li>
+              {selectedApp && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedApp(null)}
+                  className="ml-auto rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--text-primary)]"
+                >
+                  App: {selectedApp} ×
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--surface-line)] pt-3">
+              <button
+                type="button"
+                onClick={() => setApiCategory('all')}
+                className={`rounded-[4px] border-[1.5px] px-2.5 py-1 text-xs font-semibold transition ${
+                  apiCategory === 'all'
+                    ? 'border-[var(--ink-border)] bg-[var(--eq-accent)] text-[var(--surface-card)]'
+                    : 'border-[var(--surface-line)] bg-[var(--surface-card)] text-[var(--text-secondary)]'
+                }`}
+              >
+                All ({allProviders.length})
+              </button>
+              {PAYSH_CATEGORIES.map((cat) => (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => setApiCategory(cat.key)}
+                  className={`rounded-[4px] border-[1.5px] px-2.5 py-1 text-xs font-semibold transition ${
+                    apiCategory === cat.key
+                      ? 'border-[var(--ink-border)] bg-[var(--eq-accent)] text-[var(--surface-card)]'
+                      : 'border-[var(--surface-line)] bg-[var(--surface-card)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {cat.label}
+                </button>
               ))}
-            </ul>
-          </section>
-        )}
+            </div>
+          )}
+        </div>
 
-        {lens === 'apis' && (
-          <section aria-label="Metered APIs">
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {apis.map((p) => (
-                <li key={p.fqn}>
+        {tab === 'flows' ? (
+          <>
+            {/* ── Live Summary Strip ──────────────────────────────── */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="card px-3.5 py-2.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                  Net Flow ({windowMode})
+                </div>
+                <div
+                  className={`mt-1 font-mono text-lg font-bold tabular-nums ${
+                    (data?.summary?.netFlowUsd ?? 0) >= 0 ? 'text-[var(--up)]' : 'text-[var(--down)]'
+                  }`}
+                >
+                  {data ? formatSignedUsd(data.summary.netFlowUsd) : '—'}
+                </div>
+                <div className="mt-0.5 font-mono text-[11px] text-[var(--text-tertiary)] tabular-nums">
+                  {data
+                    ? `${formatUsdCompact(data.summary.inflowUsd)} in · ${formatUsdCompact(data.summary.outflowUsd)} out`
+                    : 'Loading…'}
+                </div>
+              </div>
+
+              <div className="card px-3.5 py-2.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                  Tracked Trades
+                </div>
+                <div className="mt-1 font-mono text-lg font-bold text-[var(--text-primary)] tabular-nums">
+                  {data ? data.summary.trades.toLocaleString('en-US') : '—'}
+                </div>
+                <div className="mt-0.5 font-mono text-[11px] text-[var(--text-tertiary)]">
+                  Multi-venue Solana &amp; HL
+                </div>
+              </div>
+
+              <div className="card px-3.5 py-2.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                  Active Assets
+                </div>
+                <div className="mt-1 font-mono text-lg font-bold text-[var(--text-primary)] tabular-nums">
+                  {data ? data.summary.assets : '—'}
+                </div>
+                <div className="mt-0.5 font-mono text-[11px] text-[var(--text-tertiary)]">
+                  Spot · Perps · xStocks
+                </div>
+              </div>
+
+              <div className="card px-3.5 py-2.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                  Active Traders
+                </div>
+                <div className="mt-1 font-mono text-lg font-bold text-[var(--text-primary)] tabular-nums">
+                  {data ? data.summary.traders.toLocaleString('en-US') : '—'}
+                </div>
+                <div className="mt-0.5 font-mono text-[11px] text-[var(--text-tertiary)]">
+                  7 Solana &amp; Perp app lanes
+                </div>
+              </div>
+            </div>
+
+            {/* ── App Flow Lanes (Diverging Inflow / Outflow Bars) ── */}
+            <section className="card overflow-hidden" aria-label="App flow lanes">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-4 py-2.5">
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4 text-[var(--text-primary)]" aria-hidden="true" />
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                    DEX / Perp Flow Lanes — Estimated Flow Attribution
+                  </h2>
+                </div>
+                <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
+                  Click an app lane to filter tokens
+                </span>
+              </div>
+
+              <div className="grid gap-2.5 p-4 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
+                {(data?.appLanes ?? []).map((lane) => {
+                  const isSelected = selectedApp?.toLowerCase() === lane.name.toLowerCase();
+                  const inPct = Math.min(100, Math.round((lane.inflowUsd / maxLaneAbs) * 100));
+                  const outPct = Math.min(100, Math.round((lane.outflowUsd / maxLaneAbs) * 100));
+                  const isPos = lane.netFlowUsd >= 0;
+
+                  return (
+                    <button
+                      key={lane.id}
+                      type="button"
+                      onClick={() => setSelectedApp(isSelected ? null : lane.name)}
+                      className={`flex flex-col justify-between rounded-[4px] border-[1.5px] p-2.5 text-left transition ${
+                        isSelected
+                          ? 'border-[var(--ink-border)] bg-[var(--surface-sunken)] shadow-[2px_2px_0px_#181818] dark:shadow-[2px_2px_0px_#000000]'
+                          : 'border-[var(--surface-line)] bg-[var(--surface-card)] hover:border-[var(--ink-border)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] border border-[var(--ink-border)] bg-[var(--surface-sunken)] font-mono text-[10px] font-bold text-[var(--text-primary)]">
+                            {APP_GLYPHS[lane.name] ?? lane.name.slice(0, 2).toUpperCase()}
+                          </span>
+                          <span className="text-xs font-bold text-[var(--text-primary)]">{lane.name}</span>
+                        </span>
+                        <span
+                          className={`font-mono text-[11px] font-bold tabular-nums ${
+                            isPos ? 'text-[var(--up)]' : 'text-[var(--down)]'
+                          }`}
+                        >
+                          {formatSignedUsd(lane.netFlowUsd)}
+                        </span>
+                      </div>
+
+                      {/* Diverging inflow / outflow bars */}
+                      <div className="mt-2.5 space-y-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-6 font-mono text-[10px] text-[var(--text-tertiary)]">IN</span>
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-[2px] bg-[var(--surface-sunken)]">
+                            <div
+                              className="h-full bg-[var(--up)]"
+                              style={{ width: `${Math.max(8, inPct)}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-6 font-mono text-[10px] text-[var(--text-tertiary)]">OUT</span>
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-[2px] bg-[var(--surface-sunken)]">
+                            <div
+                              className="h-full bg-[var(--down)]"
+                              style={{ width: `${Math.max(8, outPct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-[var(--text-tertiary)]">
+                        <span>{lane.trades.toLocaleString('en-US')} tx</span>
+                        <span className="font-semibold text-[var(--text-secondary)]">Top: {lane.dominantToken}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* ── Live Token Flow & Momentum Table ────────────────── */}
+            <section className="card overflow-hidden" aria-label="Token flow and momentum table">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-4 py-2.5">
+                <div className="flex items-center gap-2">
+                  <ArrowDownUp className="h-4 w-4 text-[var(--text-primary)]" aria-hidden="true" />
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                    Token Flow &amp; Momentum ({visibleTokens.length})
+                  </h2>
+                </div>
+                <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
+                  Click any token for interactive chart, audit &amp; 1-click trade
+                </span>
+              </div>
+
+              {error && !data ? (
+                <div className="p-6 text-center text-sm text-[var(--down)]">
+                  {error}{' '}
+                  <button
+                    type="button"
+                    onClick={() => void loadExplore(windowMode)}
+                    className="btn-ghost ml-2 text-xs"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[860px] border-collapse text-left">
+                    <thead>
+                      <tr className="border-b-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                        <th className="px-4 py-2.5">Asset</th>
+                        <th className="px-3 py-2.5 text-right">Price</th>
+                        <th className="px-3 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => toggleSort('change')}
+                            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
+                          >
+                            24h % {sortKey === 'change' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                          </button>
+                        </th>
+                        <th className="px-3 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => toggleSort('mcap')}
+                            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
+                          >
+                            Mcap {sortKey === 'mcap' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                          </button>
+                        </th>
+                        <th className="px-3 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => toggleSort('netFlow')}
+                            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
+                          >
+                            Net Flow {sortKey === 'netFlow' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                          </button>
+                        </th>
+                        <th className="px-3 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => toggleSort('volume')}
+                            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
+                          >
+                            24h Vol {sortKey === 'volume' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+                          </button>
+                        </th>
+                        <th className="px-3 py-2.5">App</th>
+                        <th className="px-4 py-2.5 text-right">24h Trend</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--surface-line)]">
+                      {visibleTokens.map((t) => {
+                        const isUp = t.change24h >= 0;
+                        const netUp = t.netFlowUsd >= 0;
+                        const flowWidth = Math.min(
+                          100,
+                          Math.max(12, Math.round((Math.abs(t.netFlowUsd) / maxTokenFlowAbs) * 100)),
+                        );
+
+                        return (
+                          <tr
+                            key={t.symbol}
+                            onClick={() => openTokenModal(t.symbol)}
+                            className="group cursor-pointer transition-colors hover:bg-[var(--surface-sunken)]"
+                          >
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center gap-2.5">
+                                <CoinLogo
+                                  hash={t.iconHash}
+                                  src={t.logoUri}
+                                  symbol={t.symbol}
+                                  size={24}
+                                />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-mono text-xs font-bold text-[var(--text-primary)]">
+                                      {t.symbol}
+                                    </span>
+                                    <span className="rounded-[3px] border border-[var(--ink-border)] bg-[var(--surface-sunken)] px-1 py-[1px] font-mono text-[9px] font-bold text-[var(--text-secondary)]">
+                                      {t.venue}
+                                    </span>
+                                  </div>
+                                  <div className="truncate text-[11px] text-[var(--text-tertiary)]">
+                                    {t.name}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums">
+                              {formatPrice(t.price)}
+                            </td>
+
+                            <td
+                              className={`px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums ${
+                                isUp ? 'text-[var(--up)]' : 'text-[var(--down)]'
+                              }`}
+                            >
+                              {isUp ? '+' : ''}
+                              {t.change24h.toFixed(2)}%
+                            </td>
+
+                            <td className="px-3 py-2.5 text-right font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+                              {t.marketCap > 0 ? formatUsdCompact(t.marketCap) : '—'}
+                            </td>
+
+                            <td className="px-3 py-2.5 text-right">
+                              <div className="ml-auto flex max-w-[140px] flex-col items-end gap-1">
+                                <span
+                                  className={`font-mono text-xs font-bold tabular-nums ${
+                                    netUp ? 'text-[var(--up)]' : 'text-[var(--down)]'
+                                  }`}
+                                >
+                                  {formatSignedUsd(t.netFlowUsd)}
+                                </span>
+                                <div className="h-1.5 w-24 overflow-hidden rounded-[2px] bg-[var(--surface-sunken)]">
+                                  <div
+                                    className={`h-full ${netUp ? 'bg-[var(--up)]' : 'bg-[var(--down)]'}`}
+                                    style={{ width: `${flowWidth}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </td>
+
+                            <td className="px-3 py-2.5 text-right font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+                              {formatUsdCompact(t.volume24h)}
+                            </td>
+
+                            <td className="px-3 py-2.5">
+                              <span className="inline-flex items-center gap-1 rounded-[3px] border border-[var(--ink-border)] bg-[var(--surface-card)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-primary)]">
+                                {t.dominantApp}
+                              </span>
+                            </td>
+
+                            <td className="px-2.5 py-2 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <Sparkline
+                                  data={t.sparkline}
+                                  width={60}
+                                  height={22}
+                                  tone={isUp ? 'up' : 'down'}
+                                  label={`${t.symbol} 24h trend`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    sendToTrade(t.symbol);
+                                  }}
+                                  className="rounded-[4px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-surface)]"
+                                  aria-label={`Trade ${t.symbol}`}
+                                >
+                                  Trade
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {!loading && visibleTokens.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={8}
+                            className="px-4 py-10 text-center text-sm text-[var(--text-tertiary)]"
+                          >
+                            No tokens match the current filter.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        ) : (
+          /* ── pay.sh Metered API Catalog ────────────────────────── */
+          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="pay.sh APIs">
+            {visibleApis.map((p) => (
+              <div key={p.slug} className="card flex flex-col justify-between p-4">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-[var(--text-primary)]">{p.title}</h3>
+                      <p className="font-mono text-[11px] text-[var(--text-tertiary)]">{p.slug}</p>
+                    </div>
+                    <span className="rounded-[3px] border border-[var(--ink-border)] bg-[var(--surface-sunken)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--text-primary)]">
+                      {p.freeTier || p.minPriceUsd <= 0 || p.maxPriceUsd <= 0
+                        ? 'FREE'
+                        : `$${p.minPriceUsd.toFixed(3)}`}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    {p.description}
+                  </p>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between border-t border-[var(--surface-line)] pt-2.5">
+                  <span className="font-mono text-[10px] uppercase text-[var(--text-tertiary)]">
+                    {p.category}
+                  </span>
                   <button
                     type="button"
                     onClick={() =>
-                      sendToChat(
-                        `Use the ${p.title} API (${p.fqn}) to answer this: `,
-                      )
+                      sendToChat(`Run ${p.title} (${p.slug}) on current Solana market conditions`)
                     }
-                    className="card-interactive flex w-full flex-col gap-1 p-3 text-left"
+                    className="btn-primary !px-2.5 !py-1 text-xs"
                   >
-                    <span className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                        {p.title}
-                      </span>
-                      <span className="shrink-0 rounded border border-[var(--surface-line)] px-1.5 font-mono text-[9.5px] font-bold uppercase leading-[15px] text-[var(--text-quaternary)]">
-                        {p.categoryLabel}
-                      </span>
-                    </span>
-                    <span className="line-clamp-2 text-[11.5px] leading-snug text-[var(--text-tertiary)]">
-                      {p.useCase}
-                    </span>
-                    <span className="mt-1 flex items-center gap-3 font-mono text-[10.5px] text-[var(--text-quaternary)]">
-                      <span>{p.endpointCount} endpoints</span>
-                      <span>·</span>
-                      <span>
-                        {p.maxPriceUsd > 0
-                          ? `$${p.minPriceUsd}–$${p.maxPriceUsd}`
-                          : 'Free tier'}
-                      </span>
-                      {p.freeTier && (
-                        <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
-                          <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                          free
-                        </span>
-                      )}
-                    </span>
+                    <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    Ask AI
+                    <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
                   </button>
-                </li>
-              ))}
-            </ul>
-            {apis.length === 0 && (
-              <p className="py-10 text-center text-[13px] text-[var(--text-quaternary)]">
-                No API matches “{query}”.
-              </p>
-            )}
+                </div>
+              </div>
+            ))}
           </section>
         )}
       </div>

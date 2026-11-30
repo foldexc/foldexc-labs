@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { CoinLogo } from './CoinLogo';
 import { formatTokenPrice, type RelatedToken } from '../services/eqnNews';
 
@@ -31,6 +32,20 @@ export function NewsAssetPill({
   const up = token.change24h >= 0;
   const priced = token.price > 0;
   const isStonk = token.assetType === 'stonk';
+
+  const prevPriceRef = useRef<number>(token.price);
+  const [tick, setTick] = useState<'up' | 'down' | null>(null);
+
+  useEffect(() => {
+    const prev = prevPriceRef.current;
+    if (prev > 0 && token.price > 0 && token.price !== prev) {
+      setTick(token.price > prev ? 'up' : 'down');
+      const t = window.setTimeout(() => setTick(null), 650);
+      prevPriceRef.current = token.price;
+      return () => window.clearTimeout(t);
+    }
+    if (token.price > 0) prevPriceRef.current = token.price;
+  }, [token.price]);
 
   const title = isStonk
     ? priced
@@ -69,8 +84,20 @@ export function NewsAssetPill({
 
       {priced && (
         <>
-          <span className="news-asset-price">{formatTokenPrice(token.price)}</span>
-          <span className="news-asset-delta">
+          <span
+            className="news-asset-price tabular-nums transition-colors duration-300"
+            style={{
+              color:
+                tick === 'up'
+                  ? 'var(--up)'
+                  : tick === 'down'
+                    ? 'var(--down)'
+                    : undefined,
+            }}
+          >
+            {formatTokenPrice(token.price)}
+          </span>
+          <span className="news-asset-delta tabular-nums">
             {up ? '▲' : '▼'}
             {Math.abs(token.change24h).toFixed(2)}%
           </span>
