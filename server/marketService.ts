@@ -153,10 +153,12 @@ export async function fetchEqnMarket(): Promise<Record<string, unknown>> {
     try {
       const raw = (await fetchJson(`${EQN_ORIGIN}/api/v1/market`)) as Record<string, unknown>;
       marketCache = { at: Date.now(), raw };
-      try {
-        fs.writeFileSync(MARKET_DISK_CACHE, JSON.stringify(raw), 'utf8');
-      } catch {
-        // ignore disk cache write errors (e.g. read-only serverless fs)
+      if (!process.env.VERCEL) {
+        try {
+          fs.writeFileSync(MARKET_DISK_CACHE, JSON.stringify(raw), 'utf8');
+        } catch {
+          // ignore disk cache write errors
+        }
       }
       return raw;
     } catch (err) {
