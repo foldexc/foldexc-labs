@@ -58,6 +58,7 @@ const EDGE_CACHE_PATHS = new Set([
   '/api/markets/history',
   '/api/markets/flow',
   '/api/explore',
+  '/api/explore/dexscreener',
   '/api/catalog',
   '/api/dex/board',
   '/api/terminal/assets',

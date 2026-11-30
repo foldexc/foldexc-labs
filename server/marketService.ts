@@ -21,6 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { EQN_DEFAULT_CHANNELS } from '../src/data/eqnChannels';
 import { ALL_ASSETS } from '../src/data/terminalAssets';
+import { loadSolanaDiscoveryPairs } from './dexscreener';
 import { loadPerpCandles } from './hyperliquidService';
 
 /* ────────────────────────────────────────────────────────────────────
@@ -629,29 +630,58 @@ export async function loadTokenDetail(
 
   if (!coin) {
     const asset = ALL_ASSETS.find((a) => a.symbol.toUpperCase() === clean);
-    if (!asset) return null;
-    coin = {
-      id: asset.symbol.toLowerCase(),
-      symbol: asset.symbol,
-      name: asset.name,
-      rank: 0,
-      price: 0,
-      marketCap: 0,
-      fdv: 0,
-      volume24h: 0,
-      change1h: 0,
-      change24h: 0,
-      change7d: 0,
-      low7d: 0,
-      high7d: 0,
-      circulating: 0,
-      maxSupply: 0,
-      icon: asset.logoUri ?? '',
-      group: asset.category === 'stonk' ? 3 : 0,
-      pair: '',
-      venues: asset.perpCoin ? ['Hyperliquid perp'] : [],
-      spark: [],
-    };
+    if (asset) {
+      coin = {
+        id: asset.symbol.toLowerCase(),
+        symbol: asset.symbol,
+        name: asset.name,
+        rank: 0,
+        price: 0,
+        marketCap: 0,
+        fdv: 0,
+        volume24h: 0,
+        change1h: 0,
+        change24h: 0,
+        change7d: 0,
+        low7d: 0,
+        high7d: 0,
+        circulating: 0,
+        maxSupply: 0,
+        icon: asset.logoUri ?? '',
+        group: asset.category === 'stonk' ? 3 : 0,
+        pair: '',
+        venues: asset.perpCoin ? ['Hyperliquid perp'] : [],
+        spark: [],
+      };
+    } else {
+      const dexPairs = await loadSolanaDiscoveryPairs().catch(() => []);
+      const dex = dexPairs.find(
+        (p) => p.symbol.toUpperCase() === clean || p.mint.toUpperCase() === clean,
+      );
+      if (!dex) return null;
+      coin = {
+        id: dex.mint,
+        symbol: dex.symbol,
+        name: dex.name,
+        rank: 0,
+        price: dex.priceUsd,
+        marketCap: dex.marketCap || dex.fdv,
+        fdv: dex.fdv || dex.marketCap,
+        volume24h: dex.volume24h,
+        change1h: dex.priceChange.h1,
+        change24h: dex.priceChange.h24,
+        change7d: dex.priceChange.h24,
+        low7d: dex.priceUsd * 0.9,
+        high7d: dex.priceUsd * 1.1,
+        circulating: dex.priceUsd > 0 && dex.marketCap > 0 ? dex.marketCap / dex.priceUsd : 0,
+        maxSupply: 0,
+        icon: dex.icon,
+        group: 0,
+        pair: '',
+        venues: [`Solana ${dex.dexId}`],
+        spark: [],
+      };
+    }
   }
 
   const pair = resolvePair(coin.symbol, coin.pair);

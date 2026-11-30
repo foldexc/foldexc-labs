@@ -47,6 +47,8 @@ import { computeFee } from '../src/services/fees';
 import {
   loadDexBoard,
   loadDexTokens,
+  loadSolanaDiscoveryPairs,
+  loadSolanaTokenDetail,
   searchDex,
   type DexChain,
 } from './dexscreener';
@@ -2384,6 +2386,24 @@ app.get('/api/markets/flow', async (_req, res) => {
  * headlines that landed inside the charted window, and the related
  * headlines themselves.
  */
+app.get('/api/token/solana/:mint', async (req, res) => {
+  const mint = String(req.params.mint ?? '').trim();
+  if (!mint) return res.status(400).json({ error: 'mint_required' });
+  const tfRaw = String(req.query.timeframe ?? req.query.tf ?? '1h').toLowerCase();
+  const timeframe: Timeframe = isTimeframe(tfRaw) ? tfRaw : '1h';
+
+  try {
+    const payload = await loadSolanaTokenDetail(mint, timeframe);
+    if (!payload) {
+      return res.status(404).json({ error: 'solana_token_not_found', mint });
+    }
+    res.json(payload);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
 app.get('/api/token/:symbol', async (req, res) => {
   const symbol = String(req.params.symbol ?? '').trim();
   if (!symbol) return res.status(400).json({ error: 'symbol_required' });
@@ -2828,6 +2848,21 @@ function synthSparkline(change24h: number, seedStr: string): number[] {
   }
   return pts;
 }
+
+app.get('/api/explore/dexscreener', async (_req, res) => {
+  try {
+    const pairs = await loadSolanaDiscoveryPairs();
+    res.json({
+      source: 'DexScreener Solana',
+      updatedAt: Date.now(),
+      total: pairs.length,
+      pairs,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'dexscreener_unavailable';
+    res.status(502).json({ error: 'dexscreener_unavailable', message });
+  }
+});
 
 app.get('/api/explore', async (req, res) => {
   const rawWin = String(req.query.window ?? 'live').trim().toLowerCase();

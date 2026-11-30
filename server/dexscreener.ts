@@ -538,3 +538,530 @@ export async function searchDex(query: string): Promise<DexToken[]> {
   writeCache(key, tokens);
   return tokens;
 }
+
+/* ────────────────────────────────────────────────────────────────────
+   Solana DexScreener Discovery Terminal (/api/explore/dexscreener)
+   ──────────────────────────────────────────────────────────────────── */
+
+export interface SolanaDiscoveryPair {
+  mint: string;
+  symbol: string;
+  name: string;
+  icon: string;
+  dexId: string;
+  pairAddress: string;
+  priceUsd: number;
+  priceChange: { m5: number; h1: number; h6: number; h24: number };
+  volume24h: number;
+  liquidityUsd: number;
+  fdv: number;
+  marketCap: number;
+  buys24h: number;
+  sells24h: number;
+  txns24h: number;
+  pairCreatedAt: number | null;
+  boostAmount: number;
+  url: string;
+}
+
+const SOLANA_DISCOVERY_TTL_MS = 15_000;
+let solanaDiscoveryCache: { at: number; pairs: SolanaDiscoveryPair[] } | null = null;
+let solanaDiscoveryInFlight: Promise<SolanaDiscoveryPair[]> | null = null;
+
+async function fetchDexJson(url: string): Promise<unknown> {
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(6_000),
+    headers: {
+      accept: 'application/json',
+      'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
+    },
+  });
+  if (!res.ok) throw new Error(`DexScreener ${res.status}`);
+  return res.json();
+}
+
+export async function loadSolanaDiscoveryPairs(): Promise<SolanaDiscoveryPair[]> {
+  if (
+    solanaDiscoveryCache &&
+    Date.now() - solanaDiscoveryCache.at < SOLANA_DISCOVERY_TTL_MS
+  ) {
+    return solanaDiscoveryCache.pairs;
+  }
+  if (solanaDiscoveryInFlight) return solanaDiscoveryInFlight;
+
+  solanaDiscoveryInFlight = (async () => {
+    try {
+      const [
+        topBoostsRes,
+        latestBoostsRes,
+        profilesRes,
+        searchSolRes,
+        searchUsdcRes,
+        searchPumpRes,
+        searchRayRes,
+        gtPage1Res,
+        gtPage2Res,
+      ] = await Promise.allSettled([
+        fetchDexJson(`${DEXSCREENER}/token-boosts/top/v1`),
+        fetchDexJson(`${DEXSCREENER}/token-boosts/latest/v1`),
+        fetchDexJson(`${DEXSCREENER}/token-profiles/latest/v1`),
+        fetchDexJson(`${DEXSCREENER}/latest/dex/search?q=SOL`),
+        fetchDexJson(`${DEXSCREENER}/latest/dex/search?q=USDC`),
+        fetchDexJson(`${DEXSCREENER}/latest/dex/search?q=pump`),
+        fetchDexJson(`${DEXSCREENER}/latest/dex/search?q=raydium`),
+        fetchDexJson('https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1'),
+        fetchDexJson('https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=2'),
+      ]);
+
+      const boostByMint = new Map<string, number>();
+      const iconByMint = new Map<string, string>();
+      const orderedMints: string[] = [];
+      const seenMint = new Set<string>();
+
+      const pushMint = (mint: string) => {
+        const clean = mint.trim();
+        if (!clean || clean === 'So11111111111111111111111111111111111111112') return;
+        if (clean === 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v') return;
+        if (!seenMint.has(clean)) {
+          seenMint.add(clean);
+          orderedMints.push(clean);
+        }
+      };
+
+      const addBoostOrProfile = (raw: Record<string, unknown>, isBoost: boolean) => {
+        if (String(raw.chainId ?? '') !== 'solana') return;
+        const mint = String(raw.tokenAddress ?? '').trim();
+        if (!mint) return;
+        if (isBoost) {
+          const amt = Number(raw.totalAmount ?? raw.amount ?? 0);
+          if (amt > 0) {
+            boostByMint.set(mint, Math.max(boostByMint.get(mint) ?? 0, amt));
+          }
+        }
+        const icon = String(raw.icon ?? '').trim();
+        if (icon && !iconByMint.has(mint)) {
+          iconByMint.set(
+            mint,
+            icon.startsWith('http') ? icon : `https://cdn.dexscreener.com/cms/images/${icon}`,
+          );
+        }
+        pushMint(mint);
+      };
+
+      const extractList = (r: PromiseSettledResult<unknown>) =>
+        r.status === 'fulfilled' && Array.isArray(r.value)
+          ? (r.value as Array<Record<string, unknown>>)
+          : [];
+
+      for (const item of extractList(topBoostsRes)) addBoostOrProfile(item, true);
+      for (const item of extractList(latestBoostsRes)) addBoostOrProfile(item, true);
+      for (const item of extractList(profilesRes)) addBoostOrProfile(item, false);
+
+      // Extract mints from GeckoTerminal trending Solana pools
+      for (const gtRes of [gtPage1Res, gtPage2Res]) {
+        if (gtRes.status !== 'fulfilled') continue;
+        const data = (gtRes.value as { data?: Array<Record<string, unknown>> })?.data;
+        if (!Array.isArray(data)) continue;
+        for (const pool of data) {
+          const rel = (pool.relationships ?? {}) as Record<string, unknown>;
+          const baseToken = (rel.base_token ?? {}) as Record<string, unknown>;
+          const baseData = (baseToken.data ?? {}) as Record<string, unknown>;
+          const id = String(baseData.id ?? '');
+          if (id.startsWith('solana_')) {
+            pushMint(id.slice('solana_'.length));
+          }
+        }
+      }
+
+      // Extract mints from DexScreener SOL / USDC / pump / raydium searches (liquidity >= $5k)
+      for (const sr of [searchSolRes, searchUsdcRes, searchPumpRes, searchRayRes]) {
+        if (sr.status !== 'fulfilled') continue;
+        const pairs = (sr.value as { pairs?: Array<Record<string, unknown>> })?.pairs;
+        if (!Array.isArray(pairs)) continue;
+        for (const pair of pairs) {
+          if (String(pair.chainId ?? '') !== 'solana') continue;
+          const liq = Number(((pair.liquidity ?? {}) as Record<string, unknown>).usd ?? 0);
+          if (liq < 5_000) continue;
+          const base = (pair.baseToken ?? {}) as Record<string, unknown>;
+          pushMint(String(base.address ?? ''));
+        }
+      }
+
+      const targetMints = orderedMints.slice(0, 150);
+      const chunks: string[][] = [];
+      for (let i = 0; i < targetMints.length; i += 30) {
+        chunks.push(targetMints.slice(i, i + 30));
+      }
+
+      const batchResults = await Promise.allSettled(
+        chunks.map((chunk) =>
+          fetchDexJson(`${DEXSCREENER}/latest/dex/tokens/${chunk.join(',')}`),
+        ),
+      );
+
+      const bestByMint = new Map<string, Record<string, unknown>>();
+      for (const br of batchResults) {
+        if (br.status !== 'fulfilled') continue;
+        const pairs = (br.value as { pairs?: Array<Record<string, unknown>> })?.pairs;
+        if (!Array.isArray(pairs)) continue;
+        for (const pair of pairs) {
+          if (String(pair.chainId ?? '') !== 'solana') continue;
+          const base = (pair.baseToken ?? {}) as Record<string, unknown>;
+          const mint = String(base.address ?? '').trim();
+          if (!mint) continue;
+          const liq = Number(((pair.liquidity ?? {}) as Record<string, unknown>).usd ?? 0);
+          if (liq <= 0) continue;
+          const prev = bestByMint.get(mint);
+          const prevLiq = prev
+            ? Number(((prev.liquidity ?? {}) as Record<string, unknown>).usd ?? 0)
+            : -1;
+          if (liq > prevLiq) bestByMint.set(mint, pair);
+        }
+      }
+
+      const out: SolanaDiscoveryPair[] = [];
+      for (const [mint, pair] of bestByMint.entries()) {
+        const base = (pair.baseToken ?? {}) as Record<string, unknown>;
+        const priceUsd = Number(pair.priceUsd ?? 0);
+        const vol = (pair.volume ?? {}) as Record<string, unknown>;
+        const volume24h = Number(vol.h24 ?? 0);
+        const liq = (pair.liquidity ?? {}) as Record<string, unknown>;
+        const liquidityUsd = Number(liq.usd ?? 0);
+        if (!Number.isFinite(priceUsd) || priceUsd <= 0 || volume24h <= 0 || liquidityUsd <= 1000) {
+          continue;
+        }
+        const pc = (pair.priceChange ?? {}) as Record<string, unknown>;
+        const tx = ((pair.txns ?? {}) as Record<string, unknown>).h24 as
+          | Record<string, unknown>
+          | undefined;
+        const buys24h = Number(tx?.buys ?? 0);
+        const sells24h = Number(tx?.sells ?? 0);
+        const info = (pair.info ?? {}) as Record<string, unknown>;
+        const icon = String(info.imageUrl ?? '').trim() || iconByMint.get(mint) || '';
+
+        out.push({
+          mint,
+          symbol: String(base.symbol ?? '').trim() || mint.slice(0, 6),
+          name: String(base.name ?? '').trim() || String(base.symbol ?? mint.slice(0, 6)),
+          icon,
+          dexId: String(pair.dexId ?? 'solana').toLowerCase(),
+          pairAddress: String(pair.pairAddress ?? ''),
+          priceUsd,
+          priceChange: {
+            m5: Number(pc.m5 ?? 0),
+            h1: Number(pc.h1 ?? 0),
+            h6: Number(pc.h6 ?? 0),
+            h24: Number(pc.h24 ?? 0),
+          },
+          volume24h,
+          liquidityUsd,
+          fdv: Number(pair.fdv ?? 0),
+          marketCap: Number(pair.marketCap ?? pair.fdv ?? 0),
+          buys24h,
+          sells24h,
+          txns24h: buys24h + sells24h,
+          pairCreatedAt: pair.pairCreatedAt ? Number(pair.pairCreatedAt) : null,
+          boostAmount: boostByMint.get(mint) ?? 0,
+          url: String(pair.url ?? ''),
+        });
+      }
+
+      out.sort((a, b) => b.volume24h - a.volume24h);
+      if (out.length > 0) {
+        solanaDiscoveryCache = { at: Date.now(), pairs: out };
+      }
+      return out.length > 0 ? out : (solanaDiscoveryCache?.pairs ?? []);
+    } catch {
+      return solanaDiscoveryCache?.pairs ?? [];
+    } finally {
+      solanaDiscoveryInFlight = null;
+    }
+  })();
+
+  return solanaDiscoveryInFlight;
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   Solana Token Detail Modal Payload (/api/token/solana/:mint)
+   ──────────────────────────────────────────────────────────────────── */
+
+export interface SolanaTokenHolder {
+  address: string;
+  amount: string;
+  uiAmount: number;
+  pct: number;
+}
+
+export interface SolanaTokenAudit {
+  mintAuthority: string | null;
+  freezeAuthority: string | null;
+  lpLockedPct: number | null;
+  score: number | null;
+  riskLevel: string | null;
+  rugged: boolean;
+}
+
+export interface SolanaTokenDetailPayload {
+  source: string;
+  mint: string;
+  timeframe: string;
+  chartSource: string;
+  pair: {
+    symbol: string;
+    name: string;
+    icon: string;
+    dexId: string;
+    pairAddress: string;
+    pairCreatedAt: number | null;
+    url: string;
+    priceUsd: number;
+    priceChange: { m5: number; h1: number; h6: number; h24: number };
+    volume: { m5: number; h1: number; h6: number; h24: number };
+    liquidityUsd: number;
+    fdv: number;
+    marketCap: number;
+    txns: {
+      m5: { buys: number; sells: number };
+      h1: { buys: number; sells: number };
+      h6: { buys: number; sells: number };
+      h24: { buys: number; sells: number };
+    };
+    websites: Array<{ label?: string; url: string }>;
+    socials: Array<{ type: string; url: string }>;
+  };
+  series: Array<{ t: number; o: number; h: number; l: number; c: number; v: number }>;
+  holders: {
+    totalSupplyUi: number;
+    top10Pct: number;
+    list: SolanaTokenHolder[];
+  } | null;
+  audit: SolanaTokenAudit | null;
+  updatedAt: number;
+}
+
+const solanaTokenDetailCache = new Map<
+  string,
+  { at: number; payload: SolanaTokenDetailPayload }
+>();
+const SOLANA_TOKEN_DETAIL_TTL_MS = 20_000;
+
+async function solanaRpc(method: string, params: unknown[]): Promise<unknown> {
+  const endpoints = [
+    'https://solana-rpc.publicnode.com',
+    'https://api.mainnet-beta.solana.com',
+  ];
+  let lastErr: unknown;
+  for (const rpcUrl of endpoints) {
+    try {
+      const res = await fetch(rpcUrl, {
+        method: 'POST',
+        signal: AbortSignal.timeout(5_000),
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      });
+      if (!res.ok) throw new Error(`Solana RPC ${res.status}`);
+      const json = (await res.json()) as { result?: unknown; error?: unknown };
+      if (json.error) throw new Error('Solana RPC error');
+      return json.result;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr ?? new Error('Solana RPC unavailable');
+}
+
+export async function loadSolanaTokenDetail(
+  mint: string,
+  timeframe: '15m' | '1h' | '4h' | '1d' = '1h',
+): Promise<SolanaTokenDetailPayload | null> {
+  const cleanMint = mint.trim();
+  const key = `${cleanMint}:${timeframe}`;
+  const cached = solanaTokenDetailCache.get(key);
+  if (cached && Date.now() - cached.at < SOLANA_TOKEN_DETAIL_TTL_MS) {
+    return cached.payload;
+  }
+
+  // 1. DexScreener pair details
+  const dexRaw = (await fetchDexJson(
+    `${DEXSCREENER}/latest/dex/tokens/${encodeURIComponent(cleanMint)}`,
+  ).catch(() => null)) as { pairs?: Array<Record<string, unknown>> } | null;
+
+  const solPairs = (Array.isArray(dexRaw?.pairs) ? dexRaw.pairs : []).filter(
+    (p) => String(p.chainId ?? '') === 'solana',
+  );
+  solPairs.sort((a, b) => {
+    const la = Number(((a.liquidity ?? {}) as Record<string, unknown>).usd ?? 0);
+    const lb = Number(((b.liquidity ?? {}) as Record<string, unknown>).usd ?? 0);
+    return lb - la;
+  });
+
+  const best = solPairs[0];
+  if (!best) return null;
+
+  const base = (best.baseToken ?? {}) as Record<string, unknown>;
+  const symbol = String(base.symbol ?? '').trim() || cleanMint.slice(0, 6);
+  const name = String(base.name ?? '').trim() || symbol;
+  const pairAddress = String(best.pairAddress ?? '');
+  const info = (best.info ?? {}) as Record<string, unknown>;
+  const pc = (best.priceChange ?? {}) as Record<string, unknown>;
+  const vol = (best.volume ?? {}) as Record<string, unknown>;
+  const liq = (best.liquidity ?? {}) as Record<string, unknown>;
+  const txns = (best.txns ?? {}) as Record<string, Record<string, unknown>>;
+
+  const gtMap: Record<string, { tf: string; agg: number }> = {
+    '15m': { tf: 'minute', agg: 15 },
+    '1h': { tf: 'hour', agg: 1 },
+    '4h': { tf: 'hour', agg: 4 },
+    '1d': { tf: 'day', agg: 1 },
+  };
+  const gt = gtMap[timeframe] ?? gtMap['1h'];
+
+  // 2. Parallel: GeckoTerminal OHLCV + Solana RPC Holders + RugCheck Audit
+  const [ohlcvRes, supplyRes, largestRes, rugRes] = await Promise.allSettled([
+    pairAddress
+      ? fetchDexJson(
+          `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(pairAddress)}/ohlcv/${gt.tf}?aggregate=${gt.agg}&limit=360`,
+        )
+      : Promise.resolve(null),
+    solanaRpc('getTokenSupply', [cleanMint]),
+    solanaRpc('getTokenLargestAccounts', [cleanMint]),
+    fetchDexJson(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(cleanMint)}/report/summary`),
+  ]);
+
+  // Parse GeckoTerminal OHLCV
+  let series: Array<{ t: number; o: number; h: number; l: number; c: number; v: number }> = [];
+  if (ohlcvRes.status === 'fulfilled' && ohlcvRes.value) {
+    const list = (
+      ohlcvRes.value as { data?: { attributes?: { ohlcv_list?: unknown[][] } } }
+    )?.data?.attributes?.ohlcv_list;
+    if (Array.isArray(list)) {
+      series = list
+        .map((row) => ({
+          t: Number(row[0]) * 1000,
+          o: Number(row[1]),
+          h: Number(row[2]),
+          l: Number(row[3]),
+          c: Number(row[4]),
+          v: Number(row[5]),
+        }))
+        .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0)
+        .sort((a, b) => a.t - b.t);
+    }
+  }
+
+  // Parse Solana RPC Top 10 Holders
+  let holders: SolanaTokenDetailPayload['holders'] = null;
+  if (supplyRes.status === 'fulfilled' && largestRes.status === 'fulfilled') {
+    const supVal = (supplyRes.value as { value?: { amount?: string; uiAmount?: number } })?.value;
+    const totalRaw = Number(supVal?.amount ?? 0);
+    const totalUi = Number(supVal?.uiAmount ?? 0);
+    const accounts = (
+      largestRes.value as {
+        value?: Array<{ address?: string; amount?: string; uiAmount?: number }>;
+      }
+    )?.value;
+    if (totalRaw > 0 && Array.isArray(accounts) && accounts.length > 0) {
+      const list: SolanaTokenHolder[] = accounts.slice(0, 10).map((acc) => {
+        const amtNum = Number(acc.amount ?? 0);
+        const pct = totalRaw > 0 ? (amtNum / totalRaw) * 100 : 0;
+        return {
+          address: String(acc.address ?? ''),
+          amount: String(acc.amount ?? '0'),
+          uiAmount: Number(acc.uiAmount ?? 0),
+          pct,
+        };
+      });
+      const top10Pct = list.reduce((s, h) => s + h.pct, 0);
+      holders = { totalSupplyUi: totalUi, top10Pct, list };
+    }
+  }
+
+  // Parse RugCheck Audit
+  let audit: SolanaTokenAudit | null = null;
+  if (rugRes.status === 'fulfilled' && rugRes.value && typeof rugRes.value === 'object') {
+    const rug = rugRes.value as Record<string, unknown>;
+    const tokenMeta = (rug.tokenMeta ?? {}) as Record<string, unknown>;
+    const risks = Array.isArray(rug.risks) ? (rug.risks as Array<Record<string, unknown>>) : [];
+    const topRisk = risks[0];
+    const lpObj = (rug.markets as Array<Record<string, unknown>> | undefined)?.[0]?.lp as
+      | Record<string, unknown>
+      | undefined;
+    const lpPctRaw = rug.lpLockedPct ?? lpObj?.lpLockedPct;
+    audit = {
+      mintAuthority:
+        tokenMeta.mintAuthority === null || tokenMeta.mintAuthority === undefined
+          ? null
+          : String(tokenMeta.mintAuthority || '') || null,
+      freezeAuthority:
+        tokenMeta.freezeAuthority === null || tokenMeta.freezeAuthority === undefined
+          ? null
+          : String(tokenMeta.freezeAuthority || '') || null,
+      lpLockedPct:
+        lpPctRaw !== undefined && lpPctRaw !== null && Number.isFinite(Number(lpPctRaw))
+          ? Number(lpPctRaw)
+          : null,
+      score: Number.isFinite(Number(rug.score)) ? Number(rug.score) : null,
+      riskLevel: topRisk?.level ? String(topRisk.level) : risks.length === 0 ? 'good' : null,
+      rugged: Boolean(rug.rugged),
+    };
+  }
+
+  const websites = Array.isArray(info.websites)
+    ? (info.websites as Array<Record<string, unknown>>)
+        .map((w) => ({ label: w.label ? String(w.label) : undefined, url: String(w.url ?? '') }))
+        .filter((w) => w.url.startsWith('http'))
+    : [];
+
+  const socials = Array.isArray(info.socials)
+    ? (info.socials as Array<Record<string, unknown>>)
+        .map((s) => ({ type: String(s.type ?? 'social').toLowerCase(), url: String(s.url ?? '') }))
+        .filter((s) => s.url.startsWith('http'))
+    : [];
+
+  const payload: SolanaTokenDetailPayload = {
+    source: 'DexScreener + GeckoTerminal + Solana RPC',
+    mint: cleanMint,
+    timeframe,
+    chartSource: `Solana DEX · ${symbol}/USDC`,
+    pair: {
+      symbol,
+      name,
+      icon: String(info.imageUrl ?? ''),
+      dexId: String(best.dexId ?? 'solana').toLowerCase(),
+      pairAddress,
+      pairCreatedAt: best.pairCreatedAt ? Number(best.pairCreatedAt) : null,
+      url: String(best.url ?? ''),
+      priceUsd: Number(best.priceUsd ?? 0),
+      priceChange: {
+        m5: Number(pc.m5 ?? 0),
+        h1: Number(pc.h1 ?? 0),
+        h6: Number(pc.h6 ?? 0),
+        h24: Number(pc.h24 ?? 0),
+      },
+      volume: {
+        m5: Number(vol.m5 ?? 0),
+        h1: Number(vol.h1 ?? 0),
+        h6: Number(vol.h6 ?? 0),
+        h24: Number(vol.h24 ?? 0),
+      },
+      liquidityUsd: Number(liq.usd ?? 0),
+      fdv: Number(best.fdv ?? 0),
+      marketCap: Number(best.marketCap ?? best.fdv ?? 0),
+      txns: {
+        m5: { buys: Number(txns.m5?.buys ?? 0), sells: Number(txns.m5?.sells ?? 0) },
+        h1: { buys: Number(txns.h1?.buys ?? 0), sells: Number(txns.h1?.sells ?? 0) },
+        h6: { buys: Number(txns.h6?.buys ?? 0), sells: Number(txns.h6?.sells ?? 0) },
+        h24: { buys: Number(txns.h24?.buys ?? 0), sells: Number(txns.h24?.sells ?? 0) },
+      },
+      websites,
+      socials,
+    },
+    series,
+    holders,
+    audit,
+    updatedAt: Date.now(),
+  };
+
+  solanaTokenDetailCache.set(key, { at: Date.now(), payload });
+  return payload;
+}

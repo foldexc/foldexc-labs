@@ -1,0 +1,581 @@
+import { useEffect, useState } from 'react';
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Loader2,
+  ShieldCheck,
+  ShieldAlert,
+  TrendingDown,
+  TrendingUp,
+  Users,
+  X,
+  Zap,
+} from 'lucide-react';
+import { CoinLogo } from './CoinLogo';
+import { PriceChart } from './PriceChart';
+import { TIMEFRAMES, TIMEFRAME_LABEL, type Timeframe } from '../services/tokenDetail';
+import { formatUsdCompact } from '../services/eqnNews';
+
+interface SolanaTokenHolder {
+  address: string;
+  amount: string;
+  uiAmount: number;
+  pct: number;
+}
+
+interface SolanaTokenAudit {
+  mintAuthority: string | null;
+  freezeAuthority: string | null;
+  lpLockedPct: number | null;
+  score: number | null;
+  riskLevel: string | null;
+  rugged: boolean;
+}
+
+interface SolanaTokenDetailPayload {
+  source: string;
+  mint: string;
+  timeframe: string;
+  chartSource: string;
+  pair: {
+    symbol: string;
+    name: string;
+    icon: string;
+    dexId: string;
+    pairAddress: string;
+    pairCreatedAt: number | null;
+    url: string;
+    priceUsd: number;
+    priceChange: { m5: number; h1: number; h6: number; h24: number };
+    volume: { m5: number; h1: number; h6: number; h24: number };
+    liquidityUsd: number;
+    fdv: number;
+    marketCap: number;
+    txns: {
+      m5: { buys: number; sells: number };
+      h1: { buys: number; sells: number };
+      h6: { buys: number; sells: number };
+      h24: { buys: number; sells: number };
+    };
+    websites: Array<{ label?: string; url: string }>;
+    socials: Array<{ type: string; url: string }>;
+  };
+  series: Array<{ t: number; o: number; h: number; l: number; c: number; v: number }>;
+  holders: {
+    totalSupplyUi: number;
+    top10Pct: number;
+    list: SolanaTokenHolder[];
+  } | null;
+  audit: SolanaTokenAudit | null;
+  updatedAt: number;
+}
+
+function formatPriceUsd(v: number): string {
+  if (!Number.isFinite(v) || v <= 0) return '$0.00';
+  if (v >= 1000) return `$${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  if (v >= 1) return `$${v.toFixed(3)}`;
+  if (v >= 0.01) return `$${v.toFixed(4)}`;
+  if (v >= 0.0001) return `$${v.toFixed(6)}`;
+  return `$${v.toExponential(2)}`;
+}
+
+function formatAge(createdAt: number | null): string {
+  if (!createdAt) return '—';
+  const mins = Math.max(1, Math.floor((Date.now() - createdAt) / 60_000));
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d`;
+}
+
+function shortAddr(addr: string): string {
+  if (addr.length <= 12) return addr;
+  return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+}
+
+export function SolanaTokenModal({
+  mint,
+  onClose,
+  onTrade,
+}: {
+  mint: string;
+  onClose: () => void;
+  onTrade: (symbol: string) => void;
+}) {
+  const [timeframe, setTimeframe] = useState<Timeframe>('1h');
+  const [tab, setTab] = useState<'chart' | 'holders'>('chart');
+  const [data, setData] = useState<SolanaTokenDetailPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [copiedAddr, setCopiedAddr] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTab('chart');
+  }, [mint]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetch(`/api/token/solana/${encodeURIComponent(mint)}?timeframe=${timeframe}`, {
+      cache: 'no-store',
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as SolanaTokenDetailPayload;
+      })
+      .then((json) => {
+        if (!cancelled) setData(json);
+      })
+      .catch((err: Error) => {
+        if (!cancelled) setError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mint, timeframe]);
+
+  const copyText = (value: string) => {
+    void navigator.clipboard?.writeText(value);
+    setCopiedAddr(value);
+    window.setTimeout(() => setCopiedAddr((cur) => (cur === value ? null : cur)), 1400);
+  };
+
+  const pair = data?.pair;
+  const up = (pair?.priceChange.h24 ?? 0) >= 0;
+  const buys24 = pair?.txns.h24.buys ?? 0;
+  const sells24 = pair?.txns.h24.sells ?? 0;
+  const totalTxns24 = buys24 + sells24;
+  const buyRatioPct = totalTxns24 > 0 ? (buys24 / totalTxns24) * 100 : 50;
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto p-4 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${pair?.symbol ?? mint} Solana token details`}
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
+        aria-label="Close modal"
+      />
+
+      <div className="os-card relative z-10 my-4 w-full max-w-[820px] overflow-hidden">
+        {/* ── Header ────────────────────────────────────────────── */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-5 py-3.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <CoinLogo src={pair?.icon} symbol={pair?.symbol ?? mint.slice(0, 4)} size={32} />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-mono text-[17px] font-bold text-[var(--text-primary)]">
+                  {pair?.symbol ?? mint.slice(0, 6)}
+                </h2>
+                {pair?.name && (
+                  <span className="truncate text-[13px] text-[var(--text-tertiary)]">
+                    {pair.name}
+                  </span>
+                )}
+                {pair?.dexId && (
+                  <span className="rounded-[3px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-1.5 py-[1px] font-mono text-[10px] font-bold uppercase text-[var(--text-primary)]">
+                    {pair.dexId}
+                  </span>
+                )}
+                {pair?.pairCreatedAt && (
+                  <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
+                    Age {formatAge(pair.pairCreatedAt)}
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-tertiary)]">
+                <span>{shortAddr(mint)}</span>
+                <button
+                  type="button"
+                  onClick={() => copyText(mint)}
+                  className="inline-flex items-center gap-0.5 hover:text-[var(--text-primary)]"
+                  title="Copy mint address"
+                >
+                  {copiedAddr === mint ? (
+                    <Check className="h-3 w-3 text-[#16A34A]" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {pair && (
+              <button
+                type="button"
+                onClick={() => {
+                  onTrade(pair.symbol);
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-[4px] border-[1.5px] border-[var(--border-strong)] bg-[#16A34A] px-3 py-1.5 font-mono text-[12px] font-bold text-white transition hover:brightness-110"
+              >
+                <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                Trade {pair.symbol}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="os-btn flex h-8 w-8 items-center justify-center"
+              aria-label="Close"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {loading && !data ? (
+          <div className="flex items-center justify-center gap-2 py-20 font-mono text-[12.5px] text-[var(--text-tertiary)]">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading DexScreener, GeckoTerminal, Solana RPC & Audit…
+          </div>
+        ) : error && !data ? (
+          <div className="p-8 text-center text-[13px] text-[var(--text-secondary)]">
+            {error}
+          </div>
+        ) : data && pair ? (
+          <>
+            {/* ── Price Hero + Buy/Sell Ratio + Socials ─────────── */}
+            <div className="grid grid-cols-1 gap-4 border-b border-[var(--border-subtle)] px-5 py-4 md:grid-cols-[1fr_280px]">
+              <div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-mono text-[28px] font-bold leading-none tabular-nums text-[var(--text-primary)]">
+                    {formatPriceUsd(pair.priceUsd)}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 font-mono text-[12px] font-bold tabular-nums ${
+                      up
+                        ? 'border-[#16A34A] bg-[#16A34A]/10 text-[#16A34A]'
+                        : 'border-[#DC2626] bg-[#DC2626]/10 text-[#DC2626]'
+                    }`}
+                  >
+                    {up ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
+                    {up ? '+' : '−'}
+                    {Math.abs(pair.priceChange.h24).toFixed(2)}% 24h
+                  </span>
+                </div>
+
+                <div className="mt-2.5 flex flex-wrap items-center gap-4 font-mono text-[11.5px] tabular-nums">
+                  {[
+                    { label: '5M', val: pair.priceChange.m5 },
+                    { label: '1H', val: pair.priceChange.h1 },
+                    { label: '6H', val: pair.priceChange.h6 },
+                  ].map((m) => (
+                    <span key={m.label} className="text-[var(--text-tertiary)]">
+                      {m.label}{' '}
+                      <span className={m.val >= 0 ? 'font-semibold text-[var(--up)]' : 'font-semibold text-[var(--down)]'}>
+                        {m.val >= 0 ? '+' : '−'}
+                        {Math.abs(m.val).toFixed(2)}%
+                      </span>
+                    </span>
+                  ))}
+                </div>
+
+                {/* Official Websites & Socials (only links that exist) */}
+                {(pair.websites.length > 0 || pair.socials.length > 0 || pair.url) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    {pair.websites.map((w) => (
+                      <a
+                        key={w.url}
+                        href={w.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                      >
+                        {w.label || 'Website'}
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    ))}
+                    {pair.socials.map((s) => (
+                      <a
+                        key={s.url}
+                        href={s.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium uppercase text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                      >
+                        {s.type}
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    ))}
+                    {pair.url && (
+                      <a
+                        href={pair.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                      >
+                        DexScreener
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Buy/Sell Ratio Bar */}
+              <div className="flex flex-col justify-center rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5">
+                <div className="flex items-center justify-between font-mono text-[11px] font-semibold">
+                  <span className="text-[var(--up)]">Buys {buys24.toLocaleString('en-US')}</span>
+                  <span className="text-[var(--text-tertiary)]">24H Txns</span>
+                  <span className="text-[var(--down)]">Sells {sells24.toLocaleString('en-US')}</span>
+                </div>
+                <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
+                  <div className="h-full bg-[#16A34A]" style={{ width: `${buyRatioPct}%` }} />
+                  <div className="h-full bg-[#DC2626]" style={{ width: `${100 - buyRatioPct}%` }} />
+                </div>
+                <div className="mt-1.5 flex justify-between font-mono text-[10.5px] text-[var(--text-tertiary)]">
+                  <span>{buyRatioPct.toFixed(1)}% buy</span>
+                  <span>{(100 - buyRatioPct).toFixed(1)}% sell</span>
+                </div>
+              </div>
+            </div>
+
+            {/* ── Tabs + Timeframe Controls ───────────────────────── */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-2.5">
+              <div className="flex items-center gap-1.5" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'chart'}
+                  onClick={() => setTab('chart')}
+                  className={`rounded-[4px] border px-2.5 py-1 text-[12px] font-semibold transition-colors ${
+                    tab === 'chart'
+                      ? 'border-[var(--border-strong)] bg-[var(--text-primary)] text-[var(--bg-surface)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Chart
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'holders'}
+                  onClick={() => setTab('holders')}
+                  className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-[12px] font-semibold transition-colors ${
+                    tab === 'holders'
+                      ? 'border-[var(--border-strong)] bg-[var(--text-primary)] text-[var(--bg-surface)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  Top Holders
+                  {data.holders && (
+                    <span className="font-mono text-[10.5px] opacity-80">
+                      ({data.holders.top10Pct.toFixed(1)}%)
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {tab === 'chart' && (
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
+                    {data.chartSource}
+                  </span>
+                  <div className="inline-flex items-center gap-0.5 rounded-[4px] border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-subtle)] p-0.5">
+                    {TIMEFRAMES.map((tf) => (
+                      <button
+                        key={tf}
+                        type="button"
+                        onClick={() => setTimeframe(tf)}
+                        aria-pressed={timeframe === tf}
+                        className={`rounded-[3px] px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                          timeframe === tf
+                            ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[1px_1px_0px_#181818]'
+                            : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {TIMEFRAME_LABEL[tf]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* ── Main Body ───────────────────────────────────────── */}
+            <div className="space-y-4 p-5">
+              {tab === 'chart' ? (
+                <div className="relative min-w-0">
+                  {loading && (
+                    <div className="pointer-events-none absolute right-2.5 top-2 z-20 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--text-tertiary)]">
+                      Loading {TIMEFRAME_LABEL[timeframe]}…
+                    </div>
+                  )}
+                  <PriceChart
+                    series={data.series}
+                    eventTimes={[]}
+                    up={up}
+                    height={260}
+                    showVolume={true}
+                    showPrice={true}
+                  />
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-[4px] border border-[var(--border-subtle)]">
+                  {data.holders && data.holders.list.length > 0 ? (
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                          <th className="os-th px-3 py-2">#</th>
+                          <th className="os-th px-3 py-2">Holder Account</th>
+                          <th className="os-th px-3 py-2 text-right">Amount</th>
+                          <th className="os-th px-3 py-2 text-right">% Supply</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.holders.list.map((h, idx) => (
+                          <tr
+                            key={h.address}
+                            className="border-b border-[var(--border-subtle)] last:border-b-0"
+                          >
+                            <td className="px-3 py-2 font-mono text-[11.5px] text-[var(--text-tertiary)]">
+                              {idx + 1}
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex items-center gap-2 font-mono text-[12px]">
+                                <span className="text-[var(--text-primary)]">
+                                  {shortAddr(h.address)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => copyText(h.address)}
+                                  className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                                  title="Copy holder address"
+                                >
+                                  {copiedAddr === h.address ? (
+                                    <Check className="h-3 w-3 text-[#16A34A]" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                </button>
+                                <a
+                                  href={`https://solscan.io/account/${h.address}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[var(--text-tertiary)] hover:text-[var(--accent-blue)]"
+                                  title="View on Solscan"
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-[12px] tabular-nums text-[var(--text-secondary)]">
+                              {h.uiAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                                  <div
+                                    className="h-full bg-[var(--accent-blue)]"
+                                    style={{ width: `${Math.min(100, h.pct)}%` }}
+                                  />
+                                </div>
+                                <span className="w-12 text-right font-mono text-[12px] font-semibold tabular-nums text-[var(--text-primary)]">
+                                  {h.pct.toFixed(2)}%
+                                </span>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <div className="px-4 py-8 text-center font-mono text-[12px] text-[var(--text-tertiary)]">
+                      Holder distribution unavailable from Solana RPC right now.
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Security / Audit Strip (only shown if RugCheck returned data) */}
+              {data.audit && (
+                <div className="flex flex-wrap items-center gap-2 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[11.5px]">
+                  <span className="inline-flex items-center gap-1 font-mono font-bold text-[var(--text-primary)]">
+                    {data.audit.rugged || data.audit.riskLevel === 'danger' ? (
+                      <ShieldAlert className="h-3.5 w-3.5 text-[#DC2626]" />
+                    ) : (
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#16A34A]" />
+                    )}
+                    On-Chain Audit
+                  </span>
+                  <span className="rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono">
+                    Mint Authority:{' '}
+                    <strong className={data.audit.mintAuthority ? 'text-[#D97706]' : 'text-[#16A34A]'}>
+                      {data.audit.mintAuthority ? 'Active' : 'Disabled'}
+                    </strong>
+                  </span>
+                  <span className="rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono">
+                    Freeze Authority:{' '}
+                    <strong className={data.audit.freezeAuthority ? 'text-[#DC2626]' : 'text-[#16A34A]'}>
+                      {data.audit.freezeAuthority ? 'Active' : 'Disabled'}
+                    </strong>
+                  </span>
+                  {data.audit.lpLockedPct !== null && (
+                    <span className="rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono">
+                      LP Locked: <strong>{data.audit.lpLockedPct.toFixed(1)}%</strong>
+                    </span>
+                  )}
+                  {data.audit.riskLevel && (
+                    <span className="rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono uppercase">
+                      Risk: <strong>{data.audit.riskLevel}</strong>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* 4-Card Stats Grid */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-[4px] border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-2.5">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                    Market Cap
+                  </div>
+                  <div className="mt-1 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                    {pair.marketCap > 0 ? formatUsdCompact(pair.marketCap) : '—'}
+                  </div>
+                </div>
+                <div className="rounded-[4px] border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-2.5">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                    FDV
+                  </div>
+                  <div className="mt-1 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                    {pair.fdv > 0 ? formatUsdCompact(pair.fdv) : '—'}
+                  </div>
+                </div>
+                <div className="rounded-[4px] border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-2.5">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                    24H Volume
+                  </div>
+                  <div className="mt-1 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                    {formatUsdCompact(pair.volume.h24)}
+                  </div>
+                </div>
+                <div className="rounded-[4px] border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-2.5">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                    Liquidity
+                  </div>
+                  <div className="mt-1 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                    {formatUsdCompact(pair.liquidityUsd)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}

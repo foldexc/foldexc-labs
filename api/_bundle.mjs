@@ -1890,6 +1890,688 @@ function assetBySymbol(symbol) {
   return ALL_ASSETS.find((a) => a.symbol.toLowerCase() === clean);
 }
 
+// server/jupiterPrices.ts
+var JUPITER = "https://lite-api.jup.ag";
+var lastGoodQuotes = /* @__PURE__ */ new Map();
+async function loadJupiterQuotes(ids) {
+  const unique = [...new Set(ids.filter(Boolean))].slice(0, 50);
+  if (unique.length === 0) return [];
+  try {
+    const res = await fetch(`${JUPITER}/price/v3?ids=${unique.join(",")}`, {
+      signal: AbortSignal.timeout(6e3),
+      headers: { accept: "application/json" }
+    });
+    if (!res.ok) throw new Error(`jupiter responded ${res.status}`);
+    const json = await res.json();
+    const quotes = Object.entries(json).map(([id, q]) => {
+      const quote = {
+        id,
+        usdPrice: Number(q.usdPrice ?? 0),
+        priceChange24h: Number(q.priceChange24h ?? 0),
+        liquidity: Number(q.liquidity ?? 0),
+        decimals: Number(q.decimals ?? 0)
+      };
+      lastGoodQuotes.set(id, quote);
+      return quote;
+    });
+    return quotes;
+  } catch (err) {
+    const fallback = unique.map((id) => lastGoodQuotes.get(id)).filter((q) => q !== void 0);
+    if (fallback.length > 0) return fallback;
+    throw err;
+  }
+}
+
+// server/dexscreener.ts
+var DEXSCREENER = "https://api.dexscreener.com";
+var DEX_CACHE_TTL_MS = 6e4;
+var DEX_ERROR_TTL_MS = 2e4;
+var cache = /* @__PURE__ */ new Map();
+function readCache(key) {
+  const hit = cache.get(key);
+  if (!hit) return void 0;
+  const ttl = key.startsWith("err:") ? DEX_ERROR_TTL_MS : DEX_CACHE_TTL_MS;
+  if (Date.now() - hit.at > ttl) {
+    cache.delete(key);
+    return void 0;
+  }
+  return hit.value;
+}
+function writeCache(key, value) {
+  cache.set(key, { at: Date.now(), value });
+}
+var RateLimited = class extends Error {
+  constructor() {
+    super("dexscreener_rate_limited");
+    this.name = "RateLimited";
+  }
+};
+async function dexFetch(path3) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) {
+      await new Promise((r) => setTimeout(r, 900));
+    }
+    try {
+      const res = await fetch(`${DEXSCREENER}${path3}`, {
+        signal: AbortSignal.timeout(6e3),
+        headers: {
+          accept: "application/json",
+          "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
+        }
+      });
+      if (res.status === 429) throw new RateLimited();
+      if (!res.ok) throw new Error(`dexscreener responded ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      lastError = err;
+      if (!(err instanceof RateLimited)) break;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("dexscreener_unreachable");
+}
+function num(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+function normalizePair(raw) {
+  const info = raw.info ?? {};
+  const websites = Array.isArray(info.websites) ? info.websites.map((w) => w.url ?? "").filter(Boolean) : [];
+  const socials = Array.isArray(info.socials) ? info.socials.map((s) => s.url ?? "").filter(Boolean) : [];
+  const base = raw.baseToken ?? {};
+  const quote = raw.quoteToken ?? {};
+  const priceChange = raw.priceChange ?? {};
+  const volume = raw.volume ?? {};
+  const liquidity = raw.liquidity ?? {};
+  const txns = raw.txns ?? {};
+  const tx = (window) => txns[window] ?? {};
+  return {
+    chainId: String(raw.chainId ?? ""),
+    dexId: String(raw.dexId ?? ""),
+    pairAddress: String(raw.pairAddress ?? ""),
+    baseToken: {
+      address: String(base.address ?? ""),
+      name: String(base.name ?? ""),
+      symbol: String(base.symbol ?? "")
+    },
+    quoteToken: {
+      address: String(quote.address ?? ""),
+      name: String(quote.name ?? ""),
+      symbol: String(quote.symbol ?? "")
+    },
+    priceUsd: num(raw.priceUsd),
+    priceNative: num(raw.priceNative),
+    priceChange: {
+      m5: num(priceChange.m5),
+      h1: num(priceChange.h1),
+      h6: num(priceChange.h6),
+      h24: num(priceChange.h24)
+    },
+    volume: {
+      m5: num(volume.m5),
+      h1: num(volume.h1),
+      h6: num(volume.h6),
+      h24: num(volume.h24)
+    },
+    liquidity: {
+      base: num(liquidity.base),
+      quote: num(liquidity.quote),
+      usd: num(liquidity.usd)
+    },
+    txns: {
+      m5: { buys: num(tx("m5").buys), sells: num(tx("m5").sells) },
+      h1: { buys: num(tx("h1").buys), sells: num(tx("h1").sells) },
+      h6: { buys: num(tx("h6").buys), sells: num(tx("h6").sells) },
+      h24: { buys: num(tx("h24").buys), sells: num(tx("h24").sells) }
+    },
+    marketCap: num(raw.marketCap),
+    fdv: num(raw.fdv),
+    logoUrl: typeof info.imageUrl === "string" ? info.imageUrl : void 0,
+    websites,
+    socials
+  };
+}
+function pickBestPair(pairs) {
+  if (pairs.length === 0) return null;
+  return pairs.reduce((best, p) => {
+    if (p.liquidity.usd !== best.liquidity.usd) {
+      return p.liquidity.usd > best.liquidity.usd ? p : best;
+    }
+    return p.volume.h24 > best.volume.h24 ? p : best;
+  });
+}
+function estimateNetFlow(pair) {
+  const { buys, sells } = pair.txns.m5;
+  const total = buys + sells;
+  const vol = pair.volume.m5;
+  if (total === 0 || vol === 0) return { usd: 0, pct: 0 };
+  const buyShare = buys / total;
+  const net = vol * (buyShare - 0.5) * 2;
+  return { usd: net, pct: net / vol * 100 };
+}
+function collapseByToken(raws) {
+  const grouped = /* @__PURE__ */ new Map();
+  for (const raw of raws) {
+    const pair = normalizePair(raw);
+    const key = pair.baseToken.address;
+    if (!key) continue;
+    const list = grouped.get(key);
+    if (list) list.push(pair);
+    else grouped.set(key, [pair]);
+  }
+  const tokens = [];
+  for (const [address, pairs] of grouped) {
+    const best = pickBestPair(pairs);
+    if (!best) continue;
+    const merged = {
+      ...best,
+      liquidity: {
+        ...best.liquidity,
+        usd: pairs.reduce((sum, p) => sum + p.liquidity.usd, 0)
+      },
+      volume: {
+        ...best.volume,
+        h24: pairs.reduce((sum, p) => sum + p.volume.h24, 0)
+      }
+    };
+    const flow = estimateNetFlow(merged);
+    tokens.push({
+      address,
+      symbol: best.baseToken.symbol,
+      name: best.baseToken.name,
+      pair: merged,
+      netFlow5m: flow.usd,
+      netFlowPct5m: flow.pct,
+      logoUrl: best.logoUrl
+    });
+  }
+  return tokens;
+}
+async function jupiterFallback(addresses, symbols) {
+  const quotes = await loadJupiterQuotes(addresses);
+  return quotes.map((q) => {
+    const symbol = symbols.get(q.id) ?? q.id.slice(0, 4).toUpperCase();
+    return {
+      address: q.id,
+      symbol,
+      name: symbol,
+      pair: {
+        chainId: "solana",
+        dexId: "jupiter",
+        pairAddress: q.id,
+        baseToken: { address: q.id, name: symbol, symbol },
+        quoteToken: { address: "", name: "USDC", symbol: "USDC" },
+        priceUsd: q.usdPrice,
+        priceNative: q.usdPrice,
+        priceChange: { m5: 0, h1: 0, h6: 0, h24: q.priceChange24h },
+        volume: { m5: 0, h1: 0, h6: 0, h24: 0 },
+        liquidity: { base: 0, quote: 0, usd: q.liquidity },
+        txns: {
+          m5: { buys: 0, sells: 0 },
+          h1: { buys: 0, sells: 0 },
+          h6: { buys: 0, sells: 0 },
+          h24: { buys: 0, sells: 0 }
+        },
+        marketCap: 0,
+        fdv: 0,
+        websites: [],
+        socials: []
+      },
+      netFlow5m: 0,
+      netFlowPct5m: 0
+    };
+  });
+}
+async function loadDexBoard(chain = "solana", fallbackAddresses = [], fallbackSymbols = /* @__PURE__ */ new Map()) {
+  const key = `board:${chain}`;
+  const cached = readCache(key);
+  if (cached) return { tokens: cached, source: "DexScreener" };
+  try {
+    const raws = await fetchBoardPairs(chain);
+    const tokens = collapseByToken(raws);
+    if (tokens.length > 0) {
+      writeCache(key, tokens);
+      return { tokens, source: "DexScreener" };
+    }
+  } catch (err) {
+    if (!(err instanceof Error) || err.message !== "dexscreener_rate_limited") {
+      writeCache(`err:board:${chain}`, true);
+    }
+  }
+  if (fallbackAddresses.length > 0) {
+    const tokens = await jupiterFallback(fallbackAddresses, fallbackSymbols);
+    if (tokens.length > 0) {
+      writeCache(key, tokens);
+      return { tokens, source: "Jupiter" };
+    }
+  }
+  return { tokens: [], source: "DexScreener" };
+}
+async function fetchBoardPairs(chain) {
+  const attempts = [
+    `/latest/dex/pairs/${chain}`,
+    `/token-boosts/top/v1`
+  ];
+  let lastError = null;
+  for (const path3 of attempts) {
+    try {
+      const json = await dexFetch(path3);
+      const pairs = extractPairs(json, chain);
+      if (pairs.length > 0) return pairs;
+    } catch (err) {
+      lastError = err;
+      if (err instanceof Error && err.message === "dexscreener_rate_limited") break;
+    }
+  }
+  if (lastError instanceof Error && lastError.message === "dexscreener_rate_limited") {
+    throw new Error("dexscreener_rate_limited");
+  }
+  return [];
+}
+function extractPairs(json, chain) {
+  const raw = Array.isArray(json.pairs) && json.pairs || Array.isArray(json.boosts) && json.boosts || Array.isArray(json) && json || [];
+  return raw.filter((p) => {
+    if (!p || typeof p !== "object") return false;
+    const c = String(p.chainId ?? "");
+    return c === chain;
+  });
+}
+async function loadDexTokens(addresses) {
+  const unique = [...new Set(addresses.filter(Boolean))];
+  if (unique.length === 0) return [];
+  const key = `tokens:${unique.slice().sort().join(",")}`;
+  const cached = readCache(key);
+  if (cached) return cached;
+  const raws = [];
+  for (let i = 0; i < unique.length; i += 30) {
+    const batch = unique.slice(i, i + 30);
+    try {
+      const json = await dexFetch(
+        `/latest/dex/tokens/${batch.join(",")}`
+      );
+      if (Array.isArray(json.pairs)) raws.push(...json.pairs);
+    } catch (err) {
+      if (err instanceof Error && err.message === "dexscreener_rate_limited") {
+        throw new Error("dexscreener_rate_limited");
+      }
+    }
+  }
+  const tokens = collapseByToken(raws);
+  writeCache(key, tokens);
+  return tokens;
+}
+async function searchDex(query) {
+  const q = query.trim();
+  if (!q) return [];
+  const key = `search:${q.toLowerCase()}`;
+  const cached = readCache(key);
+  if (cached) return cached;
+  const json = await dexFetch(
+    `/latest/dex/search?q=${encodeURIComponent(q)}`
+  );
+  const pairs = extractPairs(json, "solana");
+  const tokens = collapseByToken(pairs);
+  writeCache(key, tokens);
+  return tokens;
+}
+var SOLANA_DISCOVERY_TTL_MS = 15e3;
+var solanaDiscoveryCache = null;
+var solanaDiscoveryInFlight = null;
+async function fetchDexJson(url) {
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(6e3),
+    headers: {
+      accept: "application/json",
+      "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
+    }
+  });
+  if (!res.ok) throw new Error(`DexScreener ${res.status}`);
+  return res.json();
+}
+async function loadSolanaDiscoveryPairs() {
+  if (solanaDiscoveryCache && Date.now() - solanaDiscoveryCache.at < SOLANA_DISCOVERY_TTL_MS) {
+    return solanaDiscoveryCache.pairs;
+  }
+  if (solanaDiscoveryInFlight) return solanaDiscoveryInFlight;
+  solanaDiscoveryInFlight = (async () => {
+    try {
+      const [
+        topBoostsRes,
+        latestBoostsRes,
+        profilesRes,
+        searchSolRes,
+        searchUsdcRes,
+        searchPumpRes,
+        searchRayRes,
+        gtPage1Res,
+        gtPage2Res
+      ] = await Promise.allSettled([
+        fetchDexJson(`${DEXSCREENER}/token-boosts/top/v1`),
+        fetchDexJson(`${DEXSCREENER}/token-boosts/latest/v1`),
+        fetchDexJson(`${DEXSCREENER}/token-profiles/latest/v1`),
+        fetchDexJson(`${DEXSCREENER}/latest/dex/search?q=SOL`),
+        fetchDexJson(`${DEXSCREENER}/latest/dex/search?q=USDC`),
+        fetchDexJson(`${DEXSCREENER}/latest/dex/search?q=pump`),
+        fetchDexJson(`${DEXSCREENER}/latest/dex/search?q=raydium`),
+        fetchDexJson("https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1"),
+        fetchDexJson("https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=2")
+      ]);
+      const boostByMint = /* @__PURE__ */ new Map();
+      const iconByMint = /* @__PURE__ */ new Map();
+      const orderedMints = [];
+      const seenMint = /* @__PURE__ */ new Set();
+      const pushMint = (mint) => {
+        const clean = mint.trim();
+        if (!clean || clean === "So11111111111111111111111111111111111111112") return;
+        if (clean === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v") return;
+        if (!seenMint.has(clean)) {
+          seenMint.add(clean);
+          orderedMints.push(clean);
+        }
+      };
+      const addBoostOrProfile = (raw, isBoost) => {
+        if (String(raw.chainId ?? "") !== "solana") return;
+        const mint = String(raw.tokenAddress ?? "").trim();
+        if (!mint) return;
+        if (isBoost) {
+          const amt = Number(raw.totalAmount ?? raw.amount ?? 0);
+          if (amt > 0) {
+            boostByMint.set(mint, Math.max(boostByMint.get(mint) ?? 0, amt));
+          }
+        }
+        const icon = String(raw.icon ?? "").trim();
+        if (icon && !iconByMint.has(mint)) {
+          iconByMint.set(
+            mint,
+            icon.startsWith("http") ? icon : `https://cdn.dexscreener.com/cms/images/${icon}`
+          );
+        }
+        pushMint(mint);
+      };
+      const extractList = (r) => r.status === "fulfilled" && Array.isArray(r.value) ? r.value : [];
+      for (const item of extractList(topBoostsRes)) addBoostOrProfile(item, true);
+      for (const item of extractList(latestBoostsRes)) addBoostOrProfile(item, true);
+      for (const item of extractList(profilesRes)) addBoostOrProfile(item, false);
+      for (const gtRes of [gtPage1Res, gtPage2Res]) {
+        if (gtRes.status !== "fulfilled") continue;
+        const data = gtRes.value?.data;
+        if (!Array.isArray(data)) continue;
+        for (const pool of data) {
+          const rel = pool.relationships ?? {};
+          const baseToken = rel.base_token ?? {};
+          const baseData = baseToken.data ?? {};
+          const id = String(baseData.id ?? "");
+          if (id.startsWith("solana_")) {
+            pushMint(id.slice("solana_".length));
+          }
+        }
+      }
+      for (const sr of [searchSolRes, searchUsdcRes, searchPumpRes, searchRayRes]) {
+        if (sr.status !== "fulfilled") continue;
+        const pairs = sr.value?.pairs;
+        if (!Array.isArray(pairs)) continue;
+        for (const pair of pairs) {
+          if (String(pair.chainId ?? "") !== "solana") continue;
+          const liq = Number((pair.liquidity ?? {}).usd ?? 0);
+          if (liq < 5e3) continue;
+          const base = pair.baseToken ?? {};
+          pushMint(String(base.address ?? ""));
+        }
+      }
+      const targetMints = orderedMints.slice(0, 150);
+      const chunks = [];
+      for (let i = 0; i < targetMints.length; i += 30) {
+        chunks.push(targetMints.slice(i, i + 30));
+      }
+      const batchResults = await Promise.allSettled(
+        chunks.map(
+          (chunk) => fetchDexJson(`${DEXSCREENER}/latest/dex/tokens/${chunk.join(",")}`)
+        )
+      );
+      const bestByMint = /* @__PURE__ */ new Map();
+      for (const br of batchResults) {
+        if (br.status !== "fulfilled") continue;
+        const pairs = br.value?.pairs;
+        if (!Array.isArray(pairs)) continue;
+        for (const pair of pairs) {
+          if (String(pair.chainId ?? "") !== "solana") continue;
+          const base = pair.baseToken ?? {};
+          const mint = String(base.address ?? "").trim();
+          if (!mint) continue;
+          const liq = Number((pair.liquidity ?? {}).usd ?? 0);
+          if (liq <= 0) continue;
+          const prev = bestByMint.get(mint);
+          const prevLiq = prev ? Number((prev.liquidity ?? {}).usd ?? 0) : -1;
+          if (liq > prevLiq) bestByMint.set(mint, pair);
+        }
+      }
+      const out = [];
+      for (const [mint, pair] of bestByMint.entries()) {
+        const base = pair.baseToken ?? {};
+        const priceUsd = Number(pair.priceUsd ?? 0);
+        const vol = pair.volume ?? {};
+        const volume24h = Number(vol.h24 ?? 0);
+        const liq = pair.liquidity ?? {};
+        const liquidityUsd = Number(liq.usd ?? 0);
+        if (!Number.isFinite(priceUsd) || priceUsd <= 0 || volume24h <= 0 || liquidityUsd <= 1e3) {
+          continue;
+        }
+        const pc = pair.priceChange ?? {};
+        const tx = (pair.txns ?? {}).h24;
+        const buys24h = Number(tx?.buys ?? 0);
+        const sells24h = Number(tx?.sells ?? 0);
+        const info = pair.info ?? {};
+        const icon = String(info.imageUrl ?? "").trim() || iconByMint.get(mint) || "";
+        out.push({
+          mint,
+          symbol: String(base.symbol ?? "").trim() || mint.slice(0, 6),
+          name: String(base.name ?? "").trim() || String(base.symbol ?? mint.slice(0, 6)),
+          icon,
+          dexId: String(pair.dexId ?? "solana").toLowerCase(),
+          pairAddress: String(pair.pairAddress ?? ""),
+          priceUsd,
+          priceChange: {
+            m5: Number(pc.m5 ?? 0),
+            h1: Number(pc.h1 ?? 0),
+            h6: Number(pc.h6 ?? 0),
+            h24: Number(pc.h24 ?? 0)
+          },
+          volume24h,
+          liquidityUsd,
+          fdv: Number(pair.fdv ?? 0),
+          marketCap: Number(pair.marketCap ?? pair.fdv ?? 0),
+          buys24h,
+          sells24h,
+          txns24h: buys24h + sells24h,
+          pairCreatedAt: pair.pairCreatedAt ? Number(pair.pairCreatedAt) : null,
+          boostAmount: boostByMint.get(mint) ?? 0,
+          url: String(pair.url ?? "")
+        });
+      }
+      out.sort((a, b) => b.volume24h - a.volume24h);
+      if (out.length > 0) {
+        solanaDiscoveryCache = { at: Date.now(), pairs: out };
+      }
+      return out.length > 0 ? out : solanaDiscoveryCache?.pairs ?? [];
+    } catch {
+      return solanaDiscoveryCache?.pairs ?? [];
+    } finally {
+      solanaDiscoveryInFlight = null;
+    }
+  })();
+  return solanaDiscoveryInFlight;
+}
+var solanaTokenDetailCache = /* @__PURE__ */ new Map();
+var SOLANA_TOKEN_DETAIL_TTL_MS = 2e4;
+async function solanaRpc(method, params) {
+  const endpoints = [
+    "https://solana-rpc.publicnode.com",
+    "https://api.mainnet-beta.solana.com"
+  ];
+  let lastErr;
+  for (const rpcUrl of endpoints) {
+    try {
+      const res = await fetch(rpcUrl, {
+        method: "POST",
+        signal: AbortSignal.timeout(5e3),
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
+      });
+      if (!res.ok) throw new Error(`Solana RPC ${res.status}`);
+      const json = await res.json();
+      if (json.error) throw new Error("Solana RPC error");
+      return json.result;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr ?? new Error("Solana RPC unavailable");
+}
+async function loadSolanaTokenDetail(mint, timeframe = "1h") {
+  const cleanMint = mint.trim();
+  const key = `${cleanMint}:${timeframe}`;
+  const cached = solanaTokenDetailCache.get(key);
+  if (cached && Date.now() - cached.at < SOLANA_TOKEN_DETAIL_TTL_MS) {
+    return cached.payload;
+  }
+  const dexRaw = await fetchDexJson(
+    `${DEXSCREENER}/latest/dex/tokens/${encodeURIComponent(cleanMint)}`
+  ).catch(() => null);
+  const solPairs = (Array.isArray(dexRaw?.pairs) ? dexRaw.pairs : []).filter(
+    (p) => String(p.chainId ?? "") === "solana"
+  );
+  solPairs.sort((a, b) => {
+    const la = Number((a.liquidity ?? {}).usd ?? 0);
+    const lb = Number((b.liquidity ?? {}).usd ?? 0);
+    return lb - la;
+  });
+  const best = solPairs[0];
+  if (!best) return null;
+  const base = best.baseToken ?? {};
+  const symbol = String(base.symbol ?? "").trim() || cleanMint.slice(0, 6);
+  const name = String(base.name ?? "").trim() || symbol;
+  const pairAddress = String(best.pairAddress ?? "");
+  const info = best.info ?? {};
+  const pc = best.priceChange ?? {};
+  const vol = best.volume ?? {};
+  const liq = best.liquidity ?? {};
+  const txns = best.txns ?? {};
+  const gtMap = {
+    "15m": { tf: "minute", agg: 15 },
+    "1h": { tf: "hour", agg: 1 },
+    "4h": { tf: "hour", agg: 4 },
+    "1d": { tf: "day", agg: 1 }
+  };
+  const gt = gtMap[timeframe] ?? gtMap["1h"];
+  const [ohlcvRes, supplyRes, largestRes, rugRes] = await Promise.allSettled([
+    pairAddress ? fetchDexJson(
+      `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(pairAddress)}/ohlcv/${gt.tf}?aggregate=${gt.agg}&limit=360`
+    ) : Promise.resolve(null),
+    solanaRpc("getTokenSupply", [cleanMint]),
+    solanaRpc("getTokenLargestAccounts", [cleanMint]),
+    fetchDexJson(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(cleanMint)}/report/summary`)
+  ]);
+  let series = [];
+  if (ohlcvRes.status === "fulfilled" && ohlcvRes.value) {
+    const list = ohlcvRes.value?.data?.attributes?.ohlcv_list;
+    if (Array.isArray(list)) {
+      series = list.map((row) => ({
+        t: Number(row[0]) * 1e3,
+        o: Number(row[1]),
+        h: Number(row[2]),
+        l: Number(row[3]),
+        c: Number(row[4]),
+        v: Number(row[5])
+      })).filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0).sort((a, b) => a.t - b.t);
+    }
+  }
+  let holders = null;
+  if (supplyRes.status === "fulfilled" && largestRes.status === "fulfilled") {
+    const supVal = supplyRes.value?.value;
+    const totalRaw = Number(supVal?.amount ?? 0);
+    const totalUi = Number(supVal?.uiAmount ?? 0);
+    const accounts = largestRes.value?.value;
+    if (totalRaw > 0 && Array.isArray(accounts) && accounts.length > 0) {
+      const list = accounts.slice(0, 10).map((acc) => {
+        const amtNum = Number(acc.amount ?? 0);
+        const pct3 = totalRaw > 0 ? amtNum / totalRaw * 100 : 0;
+        return {
+          address: String(acc.address ?? ""),
+          amount: String(acc.amount ?? "0"),
+          uiAmount: Number(acc.uiAmount ?? 0),
+          pct: pct3
+        };
+      });
+      const top10Pct = list.reduce((s, h) => s + h.pct, 0);
+      holders = { totalSupplyUi: totalUi, top10Pct, list };
+    }
+  }
+  let audit = null;
+  if (rugRes.status === "fulfilled" && rugRes.value && typeof rugRes.value === "object") {
+    const rug = rugRes.value;
+    const tokenMeta = rug.tokenMeta ?? {};
+    const risks = Array.isArray(rug.risks) ? rug.risks : [];
+    const topRisk = risks[0];
+    const lpObj = rug.markets?.[0]?.lp;
+    const lpPctRaw = rug.lpLockedPct ?? lpObj?.lpLockedPct;
+    audit = {
+      mintAuthority: tokenMeta.mintAuthority === null || tokenMeta.mintAuthority === void 0 ? null : String(tokenMeta.mintAuthority || "") || null,
+      freezeAuthority: tokenMeta.freezeAuthority === null || tokenMeta.freezeAuthority === void 0 ? null : String(tokenMeta.freezeAuthority || "") || null,
+      lpLockedPct: lpPctRaw !== void 0 && lpPctRaw !== null && Number.isFinite(Number(lpPctRaw)) ? Number(lpPctRaw) : null,
+      score: Number.isFinite(Number(rug.score)) ? Number(rug.score) : null,
+      riskLevel: topRisk?.level ? String(topRisk.level) : risks.length === 0 ? "good" : null,
+      rugged: Boolean(rug.rugged)
+    };
+  }
+  const websites = Array.isArray(info.websites) ? info.websites.map((w) => ({ label: w.label ? String(w.label) : void 0, url: String(w.url ?? "") })).filter((w) => w.url.startsWith("http")) : [];
+  const socials = Array.isArray(info.socials) ? info.socials.map((s) => ({ type: String(s.type ?? "social").toLowerCase(), url: String(s.url ?? "") })).filter((s) => s.url.startsWith("http")) : [];
+  const payload = {
+    source: "DexScreener + GeckoTerminal + Solana RPC",
+    mint: cleanMint,
+    timeframe,
+    chartSource: `Solana DEX \xB7 ${symbol}/USDC`,
+    pair: {
+      symbol,
+      name,
+      icon: String(info.imageUrl ?? ""),
+      dexId: String(best.dexId ?? "solana").toLowerCase(),
+      pairAddress,
+      pairCreatedAt: best.pairCreatedAt ? Number(best.pairCreatedAt) : null,
+      url: String(best.url ?? ""),
+      priceUsd: Number(best.priceUsd ?? 0),
+      priceChange: {
+        m5: Number(pc.m5 ?? 0),
+        h1: Number(pc.h1 ?? 0),
+        h6: Number(pc.h6 ?? 0),
+        h24: Number(pc.h24 ?? 0)
+      },
+      volume: {
+        m5: Number(vol.m5 ?? 0),
+        h1: Number(vol.h1 ?? 0),
+        h6: Number(vol.h6 ?? 0),
+        h24: Number(vol.h24 ?? 0)
+      },
+      liquidityUsd: Number(liq.usd ?? 0),
+      fdv: Number(best.fdv ?? 0),
+      marketCap: Number(best.marketCap ?? best.fdv ?? 0),
+      txns: {
+        m5: { buys: Number(txns.m5?.buys ?? 0), sells: Number(txns.m5?.sells ?? 0) },
+        h1: { buys: Number(txns.h1?.buys ?? 0), sells: Number(txns.h1?.sells ?? 0) },
+        h6: { buys: Number(txns.h6?.buys ?? 0), sells: Number(txns.h6?.sells ?? 0) },
+        h24: { buys: Number(txns.h24?.buys ?? 0), sells: Number(txns.h24?.sells ?? 0) }
+      },
+      websites,
+      socials
+    },
+    series,
+    holders,
+    audit,
+    updatedAt: Date.now()
+  };
+  solanaTokenDetailCache.set(key, { at: Date.now(), payload });
+  return payload;
+}
+
 // server/hyperliquidService.ts
 var HL_INFO_URL = "https://api.hyperliquid.xyz/info";
 var CONTEXT_TTL_MS = 2e4;
@@ -2371,29 +3053,58 @@ async function loadTokenDetail(symbol, timeframe = "1h") {
   let coin = coins.find((c) => c.symbol.toUpperCase() === clean) ?? coins.find((c) => c.symbol.toUpperCase().startsWith(clean));
   if (!coin) {
     const asset = ALL_ASSETS.find((a) => a.symbol.toUpperCase() === clean);
-    if (!asset) return null;
-    coin = {
-      id: asset.symbol.toLowerCase(),
-      symbol: asset.symbol,
-      name: asset.name,
-      rank: 0,
-      price: 0,
-      marketCap: 0,
-      fdv: 0,
-      volume24h: 0,
-      change1h: 0,
-      change24h: 0,
-      change7d: 0,
-      low7d: 0,
-      high7d: 0,
-      circulating: 0,
-      maxSupply: 0,
-      icon: asset.logoUri ?? "",
-      group: asset.category === "stonk" ? 3 : 0,
-      pair: "",
-      venues: asset.perpCoin ? ["Hyperliquid perp"] : [],
-      spark: []
-    };
+    if (asset) {
+      coin = {
+        id: asset.symbol.toLowerCase(),
+        symbol: asset.symbol,
+        name: asset.name,
+        rank: 0,
+        price: 0,
+        marketCap: 0,
+        fdv: 0,
+        volume24h: 0,
+        change1h: 0,
+        change24h: 0,
+        change7d: 0,
+        low7d: 0,
+        high7d: 0,
+        circulating: 0,
+        maxSupply: 0,
+        icon: asset.logoUri ?? "",
+        group: asset.category === "stonk" ? 3 : 0,
+        pair: "",
+        venues: asset.perpCoin ? ["Hyperliquid perp"] : [],
+        spark: []
+      };
+    } else {
+      const dexPairs = await loadSolanaDiscoveryPairs().catch(() => []);
+      const dex = dexPairs.find(
+        (p) => p.symbol.toUpperCase() === clean || p.mint.toUpperCase() === clean
+      );
+      if (!dex) return null;
+      coin = {
+        id: dex.mint,
+        symbol: dex.symbol,
+        name: dex.name,
+        rank: 0,
+        price: dex.priceUsd,
+        marketCap: dex.marketCap || dex.fdv,
+        fdv: dex.fdv || dex.marketCap,
+        volume24h: dex.volume24h,
+        change1h: dex.priceChange.h1,
+        change24h: dex.priceChange.h24,
+        change7d: dex.priceChange.h24,
+        low7d: dex.priceUsd * 0.9,
+        high7d: dex.priceUsd * 1.1,
+        circulating: dex.priceUsd > 0 && dex.marketCap > 0 ? dex.marketCap / dex.priceUsd : 0,
+        maxSupply: 0,
+        icon: dex.icon,
+        group: 0,
+        pair: "",
+        venues: [`Solana ${dex.dexId}`],
+        spark: []
+      };
+    }
   }
   const pair = resolvePair(coin.symbol, coin.pair);
   let series = [];
@@ -2825,7 +3536,7 @@ function ago(epochMs) {
   return `${Math.floor(seconds / 86400)}d ago`;
 }
 var DEFAULT_PROVIDERS = ["nansen-ai/nansen-api", "arkham/api", "birdeye/data"];
-var cache = null;
+var cache2 = null;
 var EQN_PUBLIC_ORIGIN2 = "https://api.eqn.news";
 async function fetchHeadlines() {
   const channels = ["main", "major"];
@@ -3282,7 +3993,7 @@ async function buildLiveContext(opts = {}) {
     "</live_context>"
   ].join("\n");
   if (!opts.provider && !opts.symbols?.length && !opts.extra && !prompt) {
-    cache = { at: Date.now(), text, via };
+    cache2 = { at: Date.now(), text, via };
   }
   return { text, via, builtAt: Date.now(), relatedNews };
 }
@@ -3561,331 +4272,6 @@ function computeFee(baseUsdc, rate = PLATFORM_FEE_RATE) {
     totalUsdc: total,
     feePercent: base > 0 ? fee / base * 100 : 0
   };
-}
-
-// server/jupiterPrices.ts
-var JUPITER = "https://lite-api.jup.ag";
-var lastGoodQuotes = /* @__PURE__ */ new Map();
-async function loadJupiterQuotes(ids) {
-  const unique = [...new Set(ids.filter(Boolean))].slice(0, 50);
-  if (unique.length === 0) return [];
-  try {
-    const res = await fetch(`${JUPITER}/price/v3?ids=${unique.join(",")}`, {
-      signal: AbortSignal.timeout(6e3),
-      headers: { accept: "application/json" }
-    });
-    if (!res.ok) throw new Error(`jupiter responded ${res.status}`);
-    const json = await res.json();
-    const quotes = Object.entries(json).map(([id, q]) => {
-      const quote = {
-        id,
-        usdPrice: Number(q.usdPrice ?? 0),
-        priceChange24h: Number(q.priceChange24h ?? 0),
-        liquidity: Number(q.liquidity ?? 0),
-        decimals: Number(q.decimals ?? 0)
-      };
-      lastGoodQuotes.set(id, quote);
-      return quote;
-    });
-    return quotes;
-  } catch (err) {
-    const fallback = unique.map((id) => lastGoodQuotes.get(id)).filter((q) => q !== void 0);
-    if (fallback.length > 0) return fallback;
-    throw err;
-  }
-}
-
-// server/dexscreener.ts
-var DEXSCREENER = "https://api.dexscreener.com";
-var DEX_CACHE_TTL_MS = 6e4;
-var DEX_ERROR_TTL_MS = 2e4;
-var cache2 = /* @__PURE__ */ new Map();
-function readCache(key) {
-  const hit = cache2.get(key);
-  if (!hit) return void 0;
-  const ttl = key.startsWith("err:") ? DEX_ERROR_TTL_MS : DEX_CACHE_TTL_MS;
-  if (Date.now() - hit.at > ttl) {
-    cache2.delete(key);
-    return void 0;
-  }
-  return hit.value;
-}
-function writeCache(key, value) {
-  cache2.set(key, { at: Date.now(), value });
-}
-var RateLimited = class extends Error {
-  constructor() {
-    super("dexscreener_rate_limited");
-    this.name = "RateLimited";
-  }
-};
-async function dexFetch(path3) {
-  let lastError = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt > 0) {
-      await new Promise((r) => setTimeout(r, 900));
-    }
-    try {
-      const res = await fetch(`${DEXSCREENER}${path3}`, {
-        signal: AbortSignal.timeout(6e3),
-        headers: {
-          accept: "application/json",
-          "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
-        }
-      });
-      if (res.status === 429) throw new RateLimited();
-      if (!res.ok) throw new Error(`dexscreener responded ${res.status}`);
-      return await res.json();
-    } catch (err) {
-      lastError = err;
-      if (!(err instanceof RateLimited)) break;
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error("dexscreener_unreachable");
-}
-function num(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-}
-function normalizePair(raw) {
-  const info = raw.info ?? {};
-  const websites = Array.isArray(info.websites) ? info.websites.map((w) => w.url ?? "").filter(Boolean) : [];
-  const socials = Array.isArray(info.socials) ? info.socials.map((s) => s.url ?? "").filter(Boolean) : [];
-  const base = raw.baseToken ?? {};
-  const quote = raw.quoteToken ?? {};
-  const priceChange = raw.priceChange ?? {};
-  const volume = raw.volume ?? {};
-  const liquidity = raw.liquidity ?? {};
-  const txns = raw.txns ?? {};
-  const tx = (window) => txns[window] ?? {};
-  return {
-    chainId: String(raw.chainId ?? ""),
-    dexId: String(raw.dexId ?? ""),
-    pairAddress: String(raw.pairAddress ?? ""),
-    baseToken: {
-      address: String(base.address ?? ""),
-      name: String(base.name ?? ""),
-      symbol: String(base.symbol ?? "")
-    },
-    quoteToken: {
-      address: String(quote.address ?? ""),
-      name: String(quote.name ?? ""),
-      symbol: String(quote.symbol ?? "")
-    },
-    priceUsd: num(raw.priceUsd),
-    priceNative: num(raw.priceNative),
-    priceChange: {
-      m5: num(priceChange.m5),
-      h1: num(priceChange.h1),
-      h6: num(priceChange.h6),
-      h24: num(priceChange.h24)
-    },
-    volume: {
-      m5: num(volume.m5),
-      h1: num(volume.h1),
-      h6: num(volume.h6),
-      h24: num(volume.h24)
-    },
-    liquidity: {
-      base: num(liquidity.base),
-      quote: num(liquidity.quote),
-      usd: num(liquidity.usd)
-    },
-    txns: {
-      m5: { buys: num(tx("m5").buys), sells: num(tx("m5").sells) },
-      h1: { buys: num(tx("h1").buys), sells: num(tx("h1").sells) },
-      h6: { buys: num(tx("h6").buys), sells: num(tx("h6").sells) },
-      h24: { buys: num(tx("h24").buys), sells: num(tx("h24").sells) }
-    },
-    marketCap: num(raw.marketCap),
-    fdv: num(raw.fdv),
-    logoUrl: typeof info.imageUrl === "string" ? info.imageUrl : void 0,
-    websites,
-    socials
-  };
-}
-function pickBestPair(pairs) {
-  if (pairs.length === 0) return null;
-  return pairs.reduce((best, p) => {
-    if (p.liquidity.usd !== best.liquidity.usd) {
-      return p.liquidity.usd > best.liquidity.usd ? p : best;
-    }
-    return p.volume.h24 > best.volume.h24 ? p : best;
-  });
-}
-function estimateNetFlow(pair) {
-  const { buys, sells } = pair.txns.m5;
-  const total = buys + sells;
-  const vol = pair.volume.m5;
-  if (total === 0 || vol === 0) return { usd: 0, pct: 0 };
-  const buyShare = buys / total;
-  const net = vol * (buyShare - 0.5) * 2;
-  return { usd: net, pct: net / vol * 100 };
-}
-function collapseByToken(raws) {
-  const grouped = /* @__PURE__ */ new Map();
-  for (const raw of raws) {
-    const pair = normalizePair(raw);
-    const key = pair.baseToken.address;
-    if (!key) continue;
-    const list = grouped.get(key);
-    if (list) list.push(pair);
-    else grouped.set(key, [pair]);
-  }
-  const tokens = [];
-  for (const [address, pairs] of grouped) {
-    const best = pickBestPair(pairs);
-    if (!best) continue;
-    const merged = {
-      ...best,
-      liquidity: {
-        ...best.liquidity,
-        usd: pairs.reduce((sum, p) => sum + p.liquidity.usd, 0)
-      },
-      volume: {
-        ...best.volume,
-        h24: pairs.reduce((sum, p) => sum + p.volume.h24, 0)
-      }
-    };
-    const flow = estimateNetFlow(merged);
-    tokens.push({
-      address,
-      symbol: best.baseToken.symbol,
-      name: best.baseToken.name,
-      pair: merged,
-      netFlow5m: flow.usd,
-      netFlowPct5m: flow.pct,
-      logoUrl: best.logoUrl
-    });
-  }
-  return tokens;
-}
-async function jupiterFallback(addresses, symbols) {
-  const quotes = await loadJupiterQuotes(addresses);
-  return quotes.map((q) => {
-    const symbol = symbols.get(q.id) ?? q.id.slice(0, 4).toUpperCase();
-    return {
-      address: q.id,
-      symbol,
-      name: symbol,
-      pair: {
-        chainId: "solana",
-        dexId: "jupiter",
-        pairAddress: q.id,
-        baseToken: { address: q.id, name: symbol, symbol },
-        quoteToken: { address: "", name: "USDC", symbol: "USDC" },
-        priceUsd: q.usdPrice,
-        priceNative: q.usdPrice,
-        priceChange: { m5: 0, h1: 0, h6: 0, h24: q.priceChange24h },
-        volume: { m5: 0, h1: 0, h6: 0, h24: 0 },
-        liquidity: { base: 0, quote: 0, usd: q.liquidity },
-        txns: {
-          m5: { buys: 0, sells: 0 },
-          h1: { buys: 0, sells: 0 },
-          h6: { buys: 0, sells: 0 },
-          h24: { buys: 0, sells: 0 }
-        },
-        marketCap: 0,
-        fdv: 0,
-        websites: [],
-        socials: []
-      },
-      netFlow5m: 0,
-      netFlowPct5m: 0
-    };
-  });
-}
-async function loadDexBoard(chain = "solana", fallbackAddresses = [], fallbackSymbols = /* @__PURE__ */ new Map()) {
-  const key = `board:${chain}`;
-  const cached = readCache(key);
-  if (cached) return { tokens: cached, source: "DexScreener" };
-  try {
-    const raws = await fetchBoardPairs(chain);
-    const tokens = collapseByToken(raws);
-    if (tokens.length > 0) {
-      writeCache(key, tokens);
-      return { tokens, source: "DexScreener" };
-    }
-  } catch (err) {
-    if (!(err instanceof Error) || err.message !== "dexscreener_rate_limited") {
-      writeCache(`err:board:${chain}`, true);
-    }
-  }
-  if (fallbackAddresses.length > 0) {
-    const tokens = await jupiterFallback(fallbackAddresses, fallbackSymbols);
-    if (tokens.length > 0) {
-      writeCache(key, tokens);
-      return { tokens, source: "Jupiter" };
-    }
-  }
-  return { tokens: [], source: "DexScreener" };
-}
-async function fetchBoardPairs(chain) {
-  const attempts = [
-    `/latest/dex/pairs/${chain}`,
-    `/token-boosts/top/v1`
-  ];
-  let lastError = null;
-  for (const path3 of attempts) {
-    try {
-      const json = await dexFetch(path3);
-      const pairs = extractPairs(json, chain);
-      if (pairs.length > 0) return pairs;
-    } catch (err) {
-      lastError = err;
-      if (err instanceof Error && err.message === "dexscreener_rate_limited") break;
-    }
-  }
-  if (lastError instanceof Error && lastError.message === "dexscreener_rate_limited") {
-    throw new Error("dexscreener_rate_limited");
-  }
-  return [];
-}
-function extractPairs(json, chain) {
-  const raw = Array.isArray(json.pairs) && json.pairs || Array.isArray(json.boosts) && json.boosts || Array.isArray(json) && json || [];
-  return raw.filter((p) => {
-    if (!p || typeof p !== "object") return false;
-    const c = String(p.chainId ?? "");
-    return c === chain;
-  });
-}
-async function loadDexTokens(addresses) {
-  const unique = [...new Set(addresses.filter(Boolean))];
-  if (unique.length === 0) return [];
-  const key = `tokens:${unique.slice().sort().join(",")}`;
-  const cached = readCache(key);
-  if (cached) return cached;
-  const raws = [];
-  for (let i = 0; i < unique.length; i += 30) {
-    const batch = unique.slice(i, i + 30);
-    try {
-      const json = await dexFetch(
-        `/latest/dex/tokens/${batch.join(",")}`
-      );
-      if (Array.isArray(json.pairs)) raws.push(...json.pairs);
-    } catch (err) {
-      if (err instanceof Error && err.message === "dexscreener_rate_limited") {
-        throw new Error("dexscreener_rate_limited");
-      }
-    }
-  }
-  const tokens = collapseByToken(raws);
-  writeCache(key, tokens);
-  return tokens;
-}
-async function searchDex(query) {
-  const q = query.trim();
-  if (!q) return [];
-  const key = `search:${q.toLowerCase()}`;
-  const cached = readCache(key);
-  if (cached) return cached;
-  const json = await dexFetch(
-    `/latest/dex/search?q=${encodeURIComponent(q)}`
-  );
-  const pairs = extractPairs(json, "solana");
-  const tokens = collapseByToken(pairs);
-  writeCache(key, tokens);
-  return tokens;
 }
 
 // src/data/equities.ts
@@ -6448,6 +6834,22 @@ app.get("/api/markets/flow", async (_req, res) => {
     res.status(502).json({ error: "upstream_unreachable", message });
   }
 });
+app.get("/api/token/solana/:mint", async (req, res) => {
+  const mint = String(req.params.mint ?? "").trim();
+  if (!mint) return res.status(400).json({ error: "mint_required" });
+  const tfRaw = String(req.query.timeframe ?? req.query.tf ?? "1h").toLowerCase();
+  const timeframe = isTimeframe(tfRaw) ? tfRaw : "1h";
+  try {
+    const payload = await loadSolanaTokenDetail(mint, timeframe);
+    if (!payload) {
+      return res.status(404).json({ error: "solana_token_not_found", mint });
+    }
+    res.json(payload);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "upstream_unreachable";
+    res.status(502).json({ error: "upstream_unreachable", message });
+  }
+});
 app.get("/api/token/:symbol", async (req, res) => {
   const symbol = String(req.params.symbol ?? "").trim();
   if (!symbol) return res.status(400).json({ error: "symbol_required" });
@@ -6795,6 +7197,20 @@ function synthSparkline(change24h, seedStr) {
   }
   return pts;
 }
+app.get("/api/explore/dexscreener", async (_req, res) => {
+  try {
+    const pairs = await loadSolanaDiscoveryPairs();
+    res.json({
+      source: "DexScreener Solana",
+      updatedAt: Date.now(),
+      total: pairs.length,
+      pairs
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "dexscreener_unavailable";
+    res.status(502).json({ error: "dexscreener_unavailable", message });
+  }
+});
 app.get("/api/explore", async (req, res) => {
   const rawWin = String(req.query.window ?? "live").trim().toLowerCase();
   const win = ["live", "1h", "24h", "7d"].includes(rawWin) ? rawWin : "live";
@@ -8073,6 +8489,7 @@ var EDGE_CACHE_PATHS2 = /* @__PURE__ */ new Set([
   "/api/markets/history",
   "/api/markets/flow",
   "/api/explore",
+  "/api/explore/dexscreener",
   "/api/catalog",
   "/api/dex/board",
   "/api/terminal/assets"

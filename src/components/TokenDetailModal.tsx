@@ -15,6 +15,7 @@ import { CoinLogo } from './CoinLogo';
 import { ChannelLogo } from './ChannelLogo';
 import { HistoryChart } from './HistoryChart';
 import { PriceChart } from './PriceChart';
+import { SolanaTokenModal } from './SolanaTokenModal';
 import { eqnChannel, eqnSourceLogo } from '../data/eqnChannels';
 import {
   fetchTokenDetail,
@@ -104,6 +105,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
 
   /** Is the open symbol a TradFi equity rather than a crypto token? */
   const isStonk = symbol ? isEquitySymbol(symbol) : false;
+  const isSolanaMint = symbol ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(symbol.trim()) : false;
 
   /** Always default to the Price tab when opening a new token. */
   useEffect(() => {
@@ -140,7 +142,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
 
   /* ── Load the payload whenever the symbol or timeframe changes ── */
   useEffect(() => {
-    if (!symbol) {
+    if (!symbol || isSolanaMint) {
       setDetail(null);
       setError(null);
       return;
@@ -283,6 +285,16 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
   // wrapper's price as "the price of NVIDIA" — so the TradFi layout
   // shows what is actually true: the ticker, the company, the venue
   // and the price stated in the headline.
+  if (isSolanaMint && symbol) {
+    return (
+      <SolanaTokenModal
+        mint={symbol.trim()}
+        onClose={onClose}
+        onTrade={(sym) => sendToTrade(sym)}
+      />
+    );
+  }
+
   if (isStonk) {
     return (
       <EquityModal
