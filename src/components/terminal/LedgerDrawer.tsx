@@ -129,8 +129,8 @@ export function LedgerDrawer({
 
   return (
     <section
-      className="flex shrink-0 flex-col border-t [background:var(--term-panel)]
-        [border-color:var(--term-line)]"
+      className="flex shrink-0 flex-col border-t border-[#D8D3C8] dark:border-[#2E2D2A]
+        [background:var(--term-panel)]"
       style={{ height: 'var(--term-ledger-h)' }}
       aria-label="Account ledger"
     >

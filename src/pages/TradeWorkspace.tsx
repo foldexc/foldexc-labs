@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowLeftRight, RefreshCw, Sparkles } from 'lucide-react';
 import {
   ALL_ASSETS,
@@ -835,20 +836,31 @@ export default function TradeWorkspace() {
           }
         />
 
-        {/* Zone 2 — chart + ledger drawer */}
+        {/* Zone 2 & 3 — upper (chart + order book) & lower (continuous ledger dock) */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <ChartPanel
-            symbol={asset.symbol}
-            mode={mode}
-            candles={candles}
-            livePrice={livePrice}
-            timeframe={timeframe}
-            onTimeframeChange={setTimeframe}
-            newsEvents={newsEvents}
-            onEventClick={(event) =>
-              sendToChat(`Analyse this ${asset.symbol} headline: ${event.title}`)
-            }
-          />
+          <div className="flex min-h-0 flex-1">
+            {/* Zone 2 — chart */}
+            <ChartPanel
+              symbol={asset.symbol}
+              mode={mode}
+              candles={candles}
+              livePrice={livePrice}
+              timeframe={timeframe}
+              onTimeframeChange={setTimeframe}
+              newsEvents={newsEvents}
+              onEventClick={(event) =>
+                sendToChat(`Analyse this ${asset.symbol} headline: ${event.title}`)
+              }
+            />
+
+            {/* Zone 3 — order book + trades */}
+            <OrderBookColumn
+              book={book}
+              tape={tape}
+              symbol={asset.symbol}
+              onPickPrice={handlePickPrice}
+            />
+          </div>
 
           <LedgerDrawer
             holdings={holdings}
@@ -862,14 +874,6 @@ export default function TradeWorkspace() {
             stats={stats}
           />
         </div>
-
-        {/* Zone 3 — order book + trades */}
-        <OrderBookColumn
-          book={book}
-          tape={tape}
-          symbol={asset.symbol}
-          onPickPrice={handlePickPrice}
-        />
 
         {/* Zone 4 — execution ticket */}
         <ExecutionPanel
@@ -926,22 +930,51 @@ export default function TradeWorkspace() {
           )}
         </div>
 
-        <div className="hidden items-center gap-3 sm:flex">
-          <a href="#privacy" onClick={(e) => e.preventDefault()} className="hover:[color:var(--term-fg)]">
+        <div className="hidden items-center gap-4 text-[13px] font-medium text-[#4A4842] dark:text-[#B8B4AC] sm:flex">
+          <Link
+            to="/privacy"
+            className="transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
+          >
             Privacy
-          </a>
-          <a href="#terms" onClick={(e) => e.preventDefault()} className="hover:[color:var(--term-fg)]">
+          </Link>
+          <Link
+            to="/terms"
+            className="transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
+          >
             Terms
+          </Link>
+          <Link
+            to="/docs"
+            className="transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
+          >
+            Docs
+          </Link>
+          <span className="opacity-35" aria-hidden="true">
+            |
+          </span>
+          <a
+            href="https://x.com/foldexc"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="X"
+            title="X"
+            className="inline-flex items-center transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
+          >
+            <svg className="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+            </svg>
           </a>
-          <span className="opacity-40">|</span>
-          <a href="https://x.com" target="_blank" rel="noopener noreferrer" aria-label="X" className="hover:[color:var(--term-fg)]">
-            𝕏
-          </a>
-          <a href="https://discord.com" target="_blank" rel="noopener noreferrer" className="hover:[color:var(--term-fg)]">
-            Discord
-          </a>
-          <a href="https://t.me" target="_blank" rel="noopener noreferrer" className="hover:[color:var(--term-fg)]">
-            Telegram
+          <a
+            href="https://t.me/foldexc"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Telegram"
+            title="Telegram"
+            className="inline-flex items-center transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
+          >
+            <svg className="h-4 w-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z" />
+            </svg>
           </a>
         </div>
       </div>
