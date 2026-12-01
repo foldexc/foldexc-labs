@@ -103,8 +103,23 @@ export function ChannelRail({
           ))}
         </div>
 
-        {/* ── The pinned "all news" row ───────────────────────── */}
+        {/* ── Tokens.xyz Registry Feed + "all news" row ────────── */}
         <div className="news-rail-divider" role="presentation" />
+
+        <button
+          type="button"
+          onClick={() => onSelect('tokens_xyz')}
+          aria-pressed={active === 'tokens_xyz'}
+          className="news-channel-btn mb-1"
+          data-active={active === 'tokens_xyz'}
+          data-accent="true"
+          title="@tokens Registry (Tokens.xyz)"
+        >
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] bg-[#1B4D2E] font-mono text-[9px] font-bold text-white dark:bg-[#4ADE80] dark:text-[#161513]">
+            T
+          </span>
+          <span className="min-w-0 flex-1 truncate text-left">@tokens Registry</span>
+        </button>
 
         <button
           type="button"

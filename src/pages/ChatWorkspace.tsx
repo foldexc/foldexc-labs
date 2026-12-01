@@ -128,7 +128,7 @@ export default function ChatWorkspace() {
                   type="button"
                   onClick={() => {
                     const samplePrompt =
-                      'Analyze Solana DEX liquidity, funding rates, and top market movers today';
+                      'Compare Drift/Jupiter Solana perp funding rates, open interest, and top Solana prediction market odds';
                     pushRecent(samplePrompt);
                     void send(samplePrompt);
                   }}

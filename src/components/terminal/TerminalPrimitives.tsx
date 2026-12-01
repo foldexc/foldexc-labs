@@ -82,7 +82,7 @@ export function CoinLogo({
 }: {
   src?: string;
   symbol: string;
-  category?: 'crypto' | 'stonk';
+  category?: 'crypto' | 'stonk' | 'prediction';
   size?: number;
   className?: string;
 }) {

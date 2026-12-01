@@ -77,7 +77,7 @@ export interface TokenStats {
   logoUri?: string;
   name: string;
   /** Optional terminal discovery/routing metadata for dynamic pairs. */
-  category?: 'crypto' | 'stonk';
+  category?: 'crypto' | 'stonk' | 'prediction';
   underlying?: string;
   decimals?: number;
   venue?: 'xstock' | 'ondo' | 'native';
@@ -85,6 +85,16 @@ export interface TokenStats {
   perpCoin?: string;
   maxLeverage?: number;
   openInterest?: number;
+  openInterestUsd?: number;
+  fundingRate1h?: number;
+  predictionMeta?: {
+    question: string;
+    yesPrice: number;
+    noPrice: number;
+    resolutionDate: string;
+    oracleSource: string;
+    category: string;
+  };
   /** The audit flags behind the pre-trade safety score. */
   audit: TokenAudit;
   source: 'live' | 'fallback';
@@ -616,8 +626,8 @@ export function shortMint(mint: string, size = 4): string {
   return `${mint.slice(0, size)}…${mint.slice(-size)}`;
 }
 
-/** The Solana Explorer link for a transaction signature. */
+/** The Solscan link for a Solana transaction signature. */
 export function explorerTx(signature: string): string {
   const cluster = CONFIG.network === 'mainnet-beta' ? '' : `?cluster=${CONFIG.network}`;
-  return `https://explorer.solana.com/tx/${signature}${cluster}`;
+  return `https://solscan.io/tx/${signature}${cluster}`;
 }

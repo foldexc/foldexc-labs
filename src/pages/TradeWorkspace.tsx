@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ALL_ASSETS,
   CRYPTO_ASSETS,
@@ -81,6 +82,7 @@ const ASSETS_REFRESH_MS = 3_000;
 const PERP_REFRESH_MS = 6_000;
 
 export default function TradeWorkspace() {
+  const [searchParams] = useSearchParams();
   const { handoffSymbol, clearSymbolHandoff, sendToChat } = useWorkspace();
   const { address } = useFoldexcWallet();
 
@@ -375,16 +377,42 @@ export default function TradeWorkspace() {
     return () => window.clearInterval(timer);
   }, [loadLedger]);
 
-  /* ── A symbol handed from Markets / News lands in the terminal ─ */
+  /* ── A symbol handed from Markets / News / URL query lands in the terminal ─ */
+  const urlSymbol = searchParams.get('symbol') ?? searchParams.get('asset') ?? '';
+  const urlMint = searchParams.get('mint') ?? '';
+
   useEffect(() => {
-    if (!handoffSymbol) return;
-    const target = assetBySymbol(handoffSymbol);
-    if (target) setSymbol(target.symbol);
-    clearSymbolHandoff();
-  }, [handoffSymbol, clearSymbolHandoff]);
+    const rawTarget = (handoffSymbol || urlSymbol || urlMint).trim();
+    if (!rawTarget) return;
+
+    const upper = rawTarget.toUpperCase();
+    const cleanRoot = upper.replace(/X$/i, '');
+    const match =
+      allKnownAssets.find(
+        (a) =>
+          (urlMint && a.mint.toUpperCase() === urlMint.toUpperCase()) ||
+          a.mint.toUpperCase() === upper ||
+          a.symbol.toUpperCase() === upper ||
+          a.symbol.toUpperCase() === `${cleanRoot}X` ||
+          a.symbol.replace(/x$/i, '').toUpperCase() === cleanRoot,
+      ) ?? assetBySymbol(rawTarget);
+
+    if (match) {
+      setSymbol(match.symbol);
+      if (filter !== 'all' && filter !== match.category) {
+        setFilter('all');
+      }
+      if (handoffSymbol) clearSymbolHandoff();
+    }
+  }, [handoffSymbol, urlSymbol, urlMint, allKnownAssets, filter, clearSymbolHandoff]);
 
   /* ── Risk guard for the active pair ─────────────────────────── */
   useEffect(() => {
+    if (asset.category === 'prediction' || asset.mint.startsWith('pred:')) {
+      setRiskScore(95);
+      setRiskBlocked(false);
+      return;
+    }
     let cancelled = false;
     void analyzeToken(asset.mint, asset.symbol)
       .then((report) => {
@@ -823,7 +851,22 @@ export default function TradeWorkspace() {
       {/* ── Top header bar ──────────────────────────────────────── */}
       <TerminalHeader
         asset={asset}
-        stats={market?.stats ?? stats[symbol] ?? null}
+        stats={
+          market?.stats || stats[symbol]
+            ? {
+                ...(stats[symbol] ?? market!.stats),
+                ...(market?.stats ?? {}),
+                fundingRate1h:
+                  market?.stats?.fundingRate1h ??
+                  stats[symbol]?.fundingRate1h ??
+                  perp?.context?.funding,
+                openInterestUsd:
+                  market?.stats?.openInterestUsd ??
+                  stats[symbol]?.openInterestUsd ??
+                  perp?.context?.openInterest,
+              }
+            : null
+        }
         mode={mode}
         perpCoin={asset.perpCoin ?? null}
         markPrice={ws.livePrice ?? perp?.context?.markPx ?? 0}

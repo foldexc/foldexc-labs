@@ -27,6 +27,8 @@ import { FOLDEXC_PROVIDERS } from '../src/data/foldexcProviders';
 import { ALL_ASSETS } from '../src/data/terminalAssets';
 import { decodeCoins, fetchEqnMarket } from './marketService';
 import { hlInfo } from './hyperliquidService';
+import { fetchSolanaPerpMarkets, getSolanaPredictions } from './solanaPerpsService';
+import { resolveTokensXyzAsset } from './tokensXyzService';
 
 /* ────────────────────────────────────────────────────────────────────
    Formatting helpers
@@ -792,6 +794,52 @@ export async function buildLiveContext(opts: LiveContextOptions = {}): Promise<L
 
   const news = newsBlock(headlines);
   if (news) sections.push(news);
+
+  // Solana-Native Perps (Drift / Jupiter) & Prediction Markets snapshot
+  const solPerps = await fetchSolanaPerpMarkets().catch(() => []);
+  const solPreds = getSolanaPredictions();
+  if (solPerps.length > 0 || solPreds.length > 0) {
+    const perpLines = solPerps
+      .slice(0, 5)
+      .map(
+        (p) =>
+          `  - ${p.marketName}: mark ${price(p.markPrice)}, 1h funding ${p.fundingRate1h >= 0 ? '+' : ''}${p.fundingRate1h.toFixed(4)}%, OI ${usd(p.openInterestUsd)}, 24h vol ${usd(p.volume24hUsd)} (${p.venue})`,
+      );
+    const predLines = solPreds
+      .slice(0, 6)
+      .map(
+        (m) =>
+          `  - ${m.symbol} ("${m.question}"): YES ${Math.round(m.yesPrice * 100)}¢ / NO ${Math.round(m.noPrice * 100)}¢, OI ${usd(m.openInterestUsd)}, resolves ${m.resolutionDate}`,
+      );
+    sections.push(
+      [
+        'Solana-Native Perps (Drift / Jupiter Perps, SPL USDC settled):',
+        ...perpLines,
+        'Solana On-Chain Prediction Markets (Binary CLOB, SPL USDC):',
+        ...predLines,
+      ].join('\n'),
+    );
+    via.push('Drift/Jupiter Perps & Solana Predictions');
+  }
+
+  // Tokens.xyz canonical registry & risk enrichment for mentioned symbols
+  const targetSym = opts.symbols?.[0];
+  if (targetSym) {
+    const txz = await resolveTokensXyzAsset(targetSym).catch(() => null);
+    if (txz) {
+      const variantLines = txz.variants
+        .slice(0, 3)
+        .map((v) => `${v.name} (${v.kind}: ${v.mint})`);
+      sections.push(
+        [
+          `Tokens.xyz Canonical Registry (${txz.symbol} / assetId: ${txz.assetId}):`,
+          `  - Risk Score: ${txz.risk.score ?? 'N/A'}/100 (Grade ${txz.risk.grade ?? 'N/A'}, ${txz.risk.label ?? txz.risk.tone})`,
+          `  - Solana Variants: ${variantLines.join(', ') || txz.mint || 'Native'}`,
+        ].join('\n'),
+      );
+      via.push('Tokens.xyz Registry v1');
+    }
+  }
 
   const providers = providerBlock(opts.provider);
   if (providers) {

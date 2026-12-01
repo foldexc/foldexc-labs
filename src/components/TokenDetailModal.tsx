@@ -227,6 +227,44 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
     provider?: string;
   } | null>(null);
   const [deskReadLoading, setDeskReadLoading] = useState(false);
+  const [txzMeta, setTxzMeta] = useState<{
+    assetId: string;
+    mint?: string;
+    score: number | null;
+    tone: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!symbol) {
+      setTxzMeta(null);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/tokens-xyz/asset/${encodeURIComponent(symbol)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          json: {
+            assetId?: string;
+            mint?: string;
+            risk?: { score?: number | null; tone?: string };
+          } | null,
+        ) => {
+          if (!cancelled && json?.assetId) {
+            setTxzMeta({
+              assetId: json.assetId,
+              mint: json.mint,
+              score: json.risk?.score ?? null,
+              tone: json.risk?.tone ?? 'safe',
+            });
+          }
+        },
+      )
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [symbol]);
 
   useEffect(() => {
     if (!coin) {
@@ -356,6 +394,15 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                   {v}
                 </span>
               ))}
+              {txzMeta && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full border border-[#1B4D2E]/30 bg-[#1B4D2E]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]"
+                  title={`Tokens.xyz Canonical Registry (${txzMeta.assetId})`}
+                >
+                  Tokens.xyz Verified{txzMeta.score !== null ? ` · ${txzMeta.score}/100` : ''}
+                  {txzMeta.mint ? ` · ${txzMeta.mint.slice(0, 4)}…${txzMeta.mint.slice(-4)}` : ''}
+                </span>
+              )}
             </div>
           </div>
 

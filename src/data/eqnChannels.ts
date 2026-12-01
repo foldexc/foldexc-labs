@@ -50,7 +50,7 @@ export const EQN_CHANNELS: EqnChannel[] = [
   { key: 'tier3', label: 'Tier-3', description: 'Tier-3 exchanges', group: 'list', kind: 'listing', logo: 'src/gate.webp' },
   { key: 'korea', label: 'Korea', description: 'Korean exchanges', group: 'list', kind: 'listing', logo: 'src/upbit.webp' },
   { key: 'alpha', label: 'Alpha', description: 'Binance Alpha', group: 'list', kind: 'listing', logo: 'src/binance.webp' },
-  { key: 'hl', label: 'Hyperliquid', description: 'Hyperliquid', group: 'list', kind: 'news', logo: 'src/hyperliquid.webp' },
+  { key: 'hl', label: 'Solana Perps', description: 'Solana Perps (Drift / Jupiter / Hyperliquid)', group: 'list', kind: 'news', logo: 'src/hyperliquid.webp' },
   { key: 'major', label: 'Big Moves', description: 'Large price moves', group: 'mkt', kind: 'major' },
   { key: 'tfmoves', label: 'US Stocks', description: 'US stocks with large moves', group: 'mkt', kind: 'major' },
   { key: 'oi', label: 'OI', description: 'Open interest changes', group: 'mkt', kind: 'oi', noisy: true },
@@ -129,7 +129,7 @@ export const EQN_CHANNEL_RAIL: EqnChannelRailGroup[] = [
       { key: 'tier3', label: 'Tier-3 Exchanges', logo: 'src/gate.webp' },
       { key: 'korea', label: 'Korean Exchanges', logo: 'src/upbit.webp' },
       { key: 'alpha', label: 'Binance Alpha', logo: 'src/binance.webp' },
-      { key: 'hl', label: 'Hyperliquid', logo: 'src/hyperliquid.webp' },
+      { key: 'hl', label: 'Solana Perps', logo: 'src/hyperliquid.webp' },
     ],
   },
   {

@@ -20,7 +20,7 @@
  */
 
 /** Which side of the terminal a pair belongs to. */
-export type AssetCategory = 'crypto' | 'stonk';
+export type AssetCategory = 'crypto' | 'stonk' | 'prediction';
 
 /** Where a spot leg's mint comes from. */
 export type SpotVenue = 'xstock' | 'ondo' | 'native';

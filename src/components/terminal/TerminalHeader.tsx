@@ -116,6 +116,15 @@ export function TerminalHeader({
                 Eq
               </span>
             )}
+            {asset.category === 'prediction' && (
+              <span
+                className="shrink-0 rounded-full bg-[#1B4D2E]/15 px-1.5 py-[2px] text-[8.5px] font-semibold uppercase
+                  leading-none text-[#1B4D2E] dark:bg-[#4ADE80]/20 dark:text-[#4ADE80]"
+                title="Solana On-Chain Prediction Market"
+              >
+                Pred
+              </span>
+            )}
           </div>
           <div className="mt-1 flex items-center gap-1.5">
             {isPerps && perpCoin ? (
@@ -198,12 +207,43 @@ export function TerminalHeader({
           <Num>{formatCompactUsd(stats?.volume24h ?? 0)}</Num>
         </Stat>
       )}
-      {!isPerps && (stats?.marketCap ?? 0) > 0 && (
+      {stats?.fundingRate1h !== undefined && asset.category !== 'prediction' && (
+        <Stat label="Funding (1h)">
+          <Num style={{ color: deltaTone(stats.fundingRate1h) }}>
+            {stats.fundingRate1h >= 0 ? '+' : ''}
+            {stats.fundingRate1h.toFixed(4)}%
+          </Num>
+        </Stat>
+      )}
+      {(stats?.openInterestUsd ?? stats?.openInterest ?? 0) > 0 && (
+        <Stat label="Open Interest">
+          <Num>{formatCompactUsd(stats?.openInterestUsd ?? stats?.openInterest ?? 0)}</Num>
+        </Stat>
+      )}
+      {asset.category === 'prediction' && stats?.predictionMeta && (
+        <>
+          <Stat label="Implied YES / NO">
+            <Num>
+              <span style={{ color: 'var(--term-up)' }}>
+                {Math.round(stats.predictionMeta.yesPrice * 100)}¢
+              </span>
+              {' / '}
+              <span style={{ color: 'var(--term-down)' }}>
+                {Math.round(stats.predictionMeta.noPrice * 100)}¢
+              </span>
+            </Num>
+          </Stat>
+          <Stat label="Resolves">
+            <Num>{stats.predictionMeta.resolutionDate}</Num>
+          </Stat>
+        </>
+      )}
+      {!isPerps && asset.category !== 'prediction' && (stats?.marketCap ?? 0) > 0 && (
         <Stat label="Market Cap">
           <Num>{formatCompactUsd(stats?.marketCap ?? 0)}</Num>
         </Stat>
       )}
-      {!isPerps && (stats?.fdv ?? 0) > 0 && (
+      {!isPerps && asset.category !== 'prediction' && (stats?.fdv ?? 0) > 0 && (
         <Stat label="FDV">
           <Num>{formatCompactUsd(stats?.fdv ?? 0)}</Num>
         </Stat>

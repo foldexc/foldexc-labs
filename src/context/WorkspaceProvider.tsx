@@ -95,7 +95,7 @@ interface WorkspaceContextValue {
    * The Trade workspace consumes and clears it.
    */
   handoffSymbol: string | null;
-  sendToTrade: (symbol: string) => void;
+  sendToTrade: (symbol: string, mint?: string) => void;
   clearSymbolHandoff: () => void;
   /**
    * The token whose detail modal is open, or `null` when it is closed.
@@ -178,9 +178,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const clearHandoff = useCallback(() => setHandoffPrompt(null), []);
 
   const sendToTrade = useCallback(
-    (symbol: string) => {
-      setHandoffSymbol(symbol);
-      navigate('/trade');
+    (symbol: string, mint?: string) => {
+      const clean = symbol.trim().toUpperCase();
+      if (!clean) return;
+      setHandoffSymbol(clean);
+      const qs = new URLSearchParams({ symbol: clean });
+      if (mint && !mint.startsWith('pred:') && !mint.startsWith('hl:')) {
+        qs.set('mint', mint);
+      }
+      navigate(`/trade?${qs.toString()}`);
     },
     [navigate],
   );

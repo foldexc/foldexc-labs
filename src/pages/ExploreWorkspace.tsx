@@ -48,14 +48,48 @@ interface DexScreenerResponse {
   pairs: SolanaDiscoveryPair[];
 }
 
-type FilterMode = 'all' | 'boosted' | 'trending1h' | 'highVol';
+type FilterMode =
+  | 'all'
+  | 'boosted'
+  | 'trending1h'
+  | 'highVol'
+  | 'txz_trending'
+  | 'txz_stocks'
+  | 'txz_rwas'
+  | 'txz_lsts'
+  | 'txz_etfs'
+  | 'txz_metals';
 type SortKey = 'volume24h' | 'liquidityUsd' | 'marketCap' | 'h1' | 'h24' | 'txns24h';
 
-const FILTERS: Array<{ id: FilterMode; label: string }> = [
+interface TokensXyzCuratedItem {
+  assetId: string;
+  name: string;
+  symbol: string;
+  category: string;
+  mint?: string;
+  region?: string | null;
+  industry?: string | null;
+  imageUrl?: string;
+  price?: number;
+  change24h?: number;
+  volume24h?: number;
+  liquidity?: number;
+  marketCap?: number;
+  riskScore?: number;
+  grade?: string;
+}
+
+const FILTERS: Array<{ id: FilterMode; label: string; curatedKey?: string }> = [
   { id: 'all', label: 'All Solana' },
   { id: 'boosted', label: 'Top Boosted' },
   { id: 'trending1h', label: 'Trending 1H' },
   { id: 'highVol', label: 'High Volume' },
+  { id: 'txz_trending', label: 'Trending', curatedKey: 'trending' },
+  { id: 'txz_stocks', label: 'Stocks', curatedKey: 'stocks' },
+  { id: 'txz_rwas', label: 'RWAs', curatedKey: 'rwas' },
+  { id: 'txz_lsts', label: 'LSTs', curatedKey: 'lsts' },
+  { id: 'txz_etfs', label: 'ETFs', curatedKey: 'etfs' },
+  { id: 'txz_metals', label: 'Metals', curatedKey: 'metals' },
 ];
 
 function formatPriceUsd(v: number): string {
@@ -88,6 +122,7 @@ export function ExploreWorkspace() {
   const { openTokenModal, tokenModalSymbol, sendToTrade } = useWorkspace();
 
   const [data, setData] = useState<DexScreenerResponse | null>(null);
+  const [curatedByCat, setCuratedByCat] = useState<Record<string, TokensXyzCuratedItem[]>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,6 +150,12 @@ export function ExploreWorkspace() {
 
   useEffect(() => {
     void fetchDiscovery();
+    fetch('/api/tokens-xyz/curated')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: { byCategory?: Record<string, TokensXyzCuratedItem[]> } | null) => {
+        if (json?.byCategory) setCuratedByCat(json.byCategory);
+      })
+      .catch(() => undefined);
     const timer = window.setInterval(() => void fetchDiscovery(), 15_000);
     return () => window.clearInterval(timer);
   }, [fetchDiscovery]);
@@ -311,7 +352,110 @@ export function ExploreWorkspace() {
           </div>
         </div>
 
-        {/* ── DexScreener Live Table ──────────────────────────── */}
+        {/* ── Tokens.xyz Curated Table or DexScreener Live Table ── */}
+        {filter.startsWith('txz_') ? (
+          <div className="os-card overflow-hidden">
+            {(() => {
+              const cKey = FILTERS.find((f) => f.id === filter)?.curatedKey ?? 'trending';
+              const q = search.trim().toLowerCase();
+              const items = (curatedByCat[cKey] ?? []).filter(
+                (it) =>
+                  !q ||
+                  it.symbol.toLowerCase().includes(q) ||
+                  it.name.toLowerCase().includes(q) ||
+                  it.assetId.toLowerCase().includes(q) ||
+                  (it.mint ?? '').toLowerCase().includes(q),
+              );
+              if (items.length === 0) {
+                return (
+                  <div className="px-6 py-12 text-center font-mono text-[12.5px] text-[var(--text-tertiary)]">
+                    No Tokens.xyz {cKey} assets match your filter.
+                  </div>
+                );
+              }
+              return (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-[12.5px]">
+                    <thead>
+                      <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                        <th className="px-4 py-2.5">Asset (Tokens.xyz)</th>
+                        <th className="px-3 py-2.5">Canonical ID</th>
+                        <th className="px-3 py-2.5 text-right">Price</th>
+                        <th className="px-3 py-2.5 text-right">24h %</th>
+                        <th className="px-3 py-2.5 text-right">Risk Score</th>
+                        <th className="px-4 py-2.5 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                      {items.map((item) => (
+                        <tr
+                          key={`${item.assetId}-${item.mint ?? item.symbol}`}
+                          onClick={() => openTokenModal(item.mint || item.symbol)}
+                          className="cursor-pointer transition-colors hover:bg-[var(--bg-subtle)]"
+                        >
+                          <td className="px-4 py-2.5">
+                            <div className="flex items-center gap-2.5">
+                              <CoinLogo
+                                src={item.imageUrl}
+                                symbol={item.symbol}
+                                category={item.category === 'stocks' ? 'stonk' : 'crypto'}
+                                size={24}
+                              />
+                              <div>
+                                <div className="font-semibold text-[var(--text-primary)]">
+                                  {item.symbol}
+                                </div>
+                                <div className="text-[11px] text-[var(--text-tertiary)]">
+                                  {item.name}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 font-mono text-[11.5px] text-[var(--text-secondary)]">
+                            <span className="rounded border border-[var(--border-subtle)] px-1.5 py-0.5">
+                              {item.assetId}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono font-medium text-[var(--text-primary)]">
+                            {formatPriceUsd(item.price ?? 0)}
+                          </td>
+                          <td
+                            className={`px-3 py-2.5 text-right font-mono font-medium ${
+                              (item.change24h ?? 0) >= 0
+                                ? 'text-[#15803D] dark:text-[#4ADE80]'
+                                : 'text-[#B91C1C] dark:text-[#F87171]'
+                            }`}
+                          >
+                            {(item.change24h ?? 0) >= 0 ? '+' : ''}
+                            {(item.change24h ?? 0).toFixed(2)}%
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono">
+                            <span className="rounded-full border border-[#1B4D2E]/30 bg-[#1B4D2E]/10 px-2 py-0.5 text-[11px] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]">
+                              {item.riskScore ?? 90}/100
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sendToTrade(item.symbol);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:border-[#1B4D2E] hover:text-[#1B4D2E] dark:hover:border-[#4ADE80] dark:hover:text-[#4ADE80]"
+                            >
+                              Trade
+                              <ArrowUpRight className="h-3 w-3" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })()}
+          </div>
+        ) : (
         <div className="os-card overflow-hidden">
           {error && allPairs.length === 0 ? (
             <div className="px-6 py-12 text-center">
@@ -535,6 +679,7 @@ export function ExploreWorkspace() {
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );

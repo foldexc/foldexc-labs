@@ -14,6 +14,7 @@ import { eqnChannel, eqnSourceLogo } from '../data/eqnChannels';
 import { registerFeedEquities } from '../services/feedEquities';
 import { ChannelLogo } from '../components/ChannelLogo';
 import { ArticleReader } from '../components/ArticleReader';
+import { AssetInfoModal } from '../components/AssetInfoModal';
 import { ChannelRail } from '../components/ChannelRail';
 import { NewsAssetPill } from '../components/NewsAssetPill';
 import { NewsContextCard } from '../components/NewsContextCard';
@@ -98,6 +99,7 @@ export default function NewsWorkspace() {
   const [channelTotal, setChannelTotal] = useState(0);
   /** The story open in the in-app article reader. */
   const [reading, setReading] = useState<NewsStory | null>(null);
+  const [inspectAsset, setInspectAsset] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const storyParam = searchParams.get('story');
   const [activeStory, setActiveStory] = useState<NewsStory | null>(null);
@@ -167,6 +169,48 @@ export default function NewsWorkspace() {
   async function load() {
     setError(null);
     try {
+      if (channel === 'tokens_xyz') {
+        const res = await fetch('/api/tokens-xyz/news');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = (await res.json()) as {
+          items?: Array<{
+            title: string;
+            url: string;
+            image?: string;
+            publishedAt: number;
+            source: string;
+            summary?: string;
+          }>;
+        };
+        const mapped: NewsStory[] = (json.items ?? []).map((item, idx) => ({
+          id: `txz-${idx}-${item.publishedAt}`,
+          time: item.publishedAt || Date.now() - idx * 60_000,
+          channels: ['tokens_xyz'],
+          channel: 'tokens_xyz',
+          channelLabel: '@tokens',
+          kind: 'tweet',
+          source: item.source || '@tokens',
+          sourceIcon: item.image,
+          title: item.title,
+          titleZh: '',
+          summary: item.summary ?? '',
+          points: [],
+          paragraphs: item.summary ? [item.summary] : [],
+          coins: [],
+          relatedTokens: [],
+          url: item.url,
+          sourceUrl: item.url,
+        }));
+        setFeed({
+          source: 'tokens.xyz',
+          channels: ['tokens_xyz'],
+          total: mapped.length,
+          nextCursor: null,
+          items: mapped,
+        });
+        return;
+      }
+
       const channels = channel ? [channel] : undefined;
       const next = await fetchNews({ limit: 60, channels });
       const sorted = [...(next.items ?? [])].sort((a, b) => b.time - a.time);
@@ -437,7 +481,7 @@ export default function NewsWorkspace() {
                           highlighted={flashIds.has(String(item.id))}
                           onAsk={sendToChat}
                           onTrade={sendToTrade}
-                          onOpenToken={openTokenModal}
+                          onOpenToken={(sym) => setInspectAsset(sym)}
                           onOpenArticle={() => openArticle(item)}
                           coinBySymbol={bySymbol}
                         />
@@ -464,10 +508,18 @@ export default function NewsWorkspace() {
       <ArticleReader
         story={reading}
         onClose={() => setReading(null)}
-        onOpenToken={openTokenModal}
+        onOpenToken={(sym) => setInspectAsset(sym)}
         onTrade={sendToTrade}
         onAsk={sendToChat}
       />
+
+      {inspectAsset && (
+        <AssetInfoModal
+          assetId={inspectAsset}
+          symbol={inspectAsset}
+          onClose={() => setInspectAsset(null)}
+        />
+      )}
     </div>
   );
 }

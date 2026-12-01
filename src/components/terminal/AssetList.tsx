@@ -28,7 +28,7 @@ import { CoinLogo, Num, deltaTone } from './TerminalPrimitives';
  * above the chart has no tabs of its own, so the same control is never
  * rendered twice on one screen.
  */
-type ExtraFilter = 'all' | 'crypto' | 'stonk' | 'solana_dex' | 'gainers';
+type ExtraFilter = 'all' | 'crypto' | 'stonk' | 'prediction' | 'solana_dex' | 'gainers';
 
 const FILTERS: Array<{
   id: ExtraFilter;
@@ -37,6 +37,7 @@ const FILTERS: Array<{
   { id: 'all', label: 'All' },
   { id: 'crypto', label: 'Crypto' },
   { id: 'stonk', label: 'Stonks' },
+  { id: 'prediction', label: 'Predictions' },
   { id: 'solana_dex', label: 'Solana DEX' },
   { id: 'gainers', label: 'Top Gainers' },
 ];
@@ -195,6 +196,8 @@ export function AssetList({
       list = list.filter((a) => a.category === 'crypto');
     } else if (extraFilter === 'stonk' || filter === 'stonk') {
       list = list.filter((a) => a.category === 'stonk');
+    } else if (extraFilter === 'prediction' || filter === 'prediction') {
+      list = list.filter((a) => a.category === 'prediction');
     } else if (extraFilter === 'solana_dex') {
       list = list.filter((a) => a.category === 'crypto' && !a.mint.startsWith('hl:'));
     } else if (extraFilter === 'gainers') {
@@ -505,6 +508,15 @@ export function AssetList({
                         EQ
                       </span>
                     )}
+                    {asset.category === 'prediction' && (
+                      <span
+                        className="shrink-0 rounded bg-[#1B4D2E]/15 px-[3px] text-[8px] font-semibold uppercase
+                          leading-[12px] text-[#1B4D2E] dark:bg-[#4ADE80]/20 dark:text-[#4ADE80]"
+                        title="Solana On-Chain Prediction Market"
+                      >
+                        PRED
+                      </span>
+                    )}
                   </div>
                   <div className="mt-[2px] truncate text-[10px] leading-none [color:var(--term-fg-3)]">
                     {asset.underlying ?? asset.name}
@@ -550,7 +562,9 @@ export function AssetList({
                         : 'var(--term-fg)',
                 }}
               >
-                ${formatPrice(price)}
+                {asset.category === 'prediction'
+                  ? `${Math.round(price * 100)}¢`
+                  : `$${formatPrice(price)}`}
               </Num>
 
               {/* 24h */}

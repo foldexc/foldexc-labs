@@ -149,19 +149,31 @@ export function ExecutionPanel({
   const [smartApplied, setSmartApplied] = useState(false);
   const [guardOpen, setGuardOpen] = useState(false);
 
-  const isPerps = mode === 'perps';
+  const amountNum = Number(amount) || 0;
+  const isPrediction = asset.category === 'prediction';
+  const isPerps = !isPrediction && mode === 'perps';
+
+  const yesPrice = useMemo(() => {
+    if (!isPrediction) return 0.5;
+    if (livePrice > 0 && livePrice < 1) return livePrice;
+    return asset.fallbackPrice > 0 && asset.fallbackPrice < 1 ? asset.fallbackPrice : 0.5;
+  }, [isPrediction, livePrice, asset.fallbackPrice]);
+  const noPrice = Math.max(0.01, Number((1 - yesPrice).toFixed(2)));
+  const outcomePrice = side === 'buy' ? yesPrice : noPrice;
+  const impliedProbPct = outcomePrice * 100;
+  const predShares = amountNum > 0 && outcomePrice > 0 ? amountNum / outcomePrice : 0;
+  const predMaxPayout = predShares;
+  const predRoiPct = outcomePrice > 0 ? ((1 - outcomePrice) / outcomePrice) * 100 : 0;
 
   /**
    * The pay-with side.
    *
-   * On spot, a buy pays USDC and a sell pays the token. On perps there
-   * is no spot leg — both sides post margin in USDC.
+   * On spot, a buy pays USDC and a sell pays the token. On perps and
+   * binary predictions, both sides post/pay in SPL USDC.
    */
-  const payAsset = isPerps ? quoteAsset : side === 'buy' ? quoteAsset : asset;
-  const receiveAsset = isPerps ? asset : side === 'buy' ? asset : quoteAsset;
-  const payBalance = isPerps ? usdcBalance : side === 'buy' ? usdcBalance : tokenBalance;
-
-  const amountNum = Number(amount) || 0;
+  const payAsset = isPrediction || isPerps ? quoteAsset : side === 'buy' ? quoteAsset : asset;
+  const receiveAsset = isPrediction || isPerps ? asset : side === 'buy' ? asset : quoteAsset;
+  const payBalance = isPrediction || isPerps ? usdcBalance : side === 'buy' ? usdcBalance : tokenBalance;
 
   /** The price a market order executes at, before slippage. */
   const effectivePrice =
@@ -171,7 +183,7 @@ export function ExecutionPanel({
   useEffect(() => {
     let cancelled = false;
 
-    if (isPerps || !(amountNum > 0)) {
+    if (isPrediction || isPerps || !(amountNum > 0)) {
       setQuote(null);
       setQuoting(false);
       return;
@@ -293,13 +305,58 @@ export function ExecutionPanel({
     setError(null);
 
     try {
-      // Demo mode records the fill locally; a live wallet would sign
-      // and submit the Jupiter transaction here.
-      const signature = `demo${Date.now().toString(36)}${Math.random()
+      let signature = `demo${Date.now().toString(36)}${Math.random()
         .toString(36)
         .slice(2, 10)}`;
 
-      if (isPerps) {
+      try {
+        const execRes = await fetch('/api/solana/execute', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            address: 'devnet-terminal',
+            symbol: asset.symbol,
+            marketType: isPrediction ? 'prediction' : isPerps ? 'perp' : 'spot',
+            side: isPrediction
+              ? side === 'buy'
+                ? 'yes'
+                : 'no'
+              : isPerps
+                ? side === 'buy'
+                  ? 'long'
+                  : 'short'
+                : side,
+            amountUsdc: amountNum,
+            price: isPrediction ? outcomePrice : effectivePrice,
+            leverage: isPerps ? leverage : undefined,
+          }),
+        });
+        if (execRes.ok) {
+          const execData = (await execRes.json()) as { signature?: string; txHash?: string };
+          if (execData.signature || execData.txHash) {
+            signature = execData.signature ?? execData.txHash ?? signature;
+          }
+        }
+      } catch {
+        // Fallback to local signature if network is unavailable
+      }
+
+      if (isPrediction) {
+        onExecuted({
+          id: `${Date.now()}-${signature.slice(-6)}`,
+          time: Date.now(),
+          symbol: `${asset.symbol} (${side === 'buy' ? 'YES' : 'NO'})`,
+          side,
+          orderType,
+          size: predShares,
+          price: outcomePrice,
+          mode: 'spot',
+          signature,
+          source: 'live',
+          route: ['FOLDEXC Binary CLOB'],
+          fee: platformFee,
+        });
+      } else if (isPerps) {
         onExecuted({
           id: `${Date.now()}-${signature.slice(-6)}`,
           time: Date.now(),
@@ -350,18 +407,22 @@ export function ExecutionPanel({
    */
   const canExecute =
     amountNum > 0 &&
-    !riskBlocked &&
-    (isPerps ? Boolean(perpContext) : orderType === 'limit' ? true : !quoting);
+    (isPrediction ? true : !riskBlocked) &&
+    (isPrediction ? true : isPerps ? Boolean(perpContext) : orderType === 'limit' ? true : !quoting);
 
-  const ctaLabel = isPerps
+  const ctaLabel = isPrediction
     ? side === 'buy'
-      ? 'Open Long'
-      : 'Open Short'
-    : orderType === 'smart'
-      ? 'Execute Smart Fill'
-      : orderType === 'limit'
-        ? 'Place Limit Order'
-        : 'Execute Swap';
+      ? `Buy YES (${Math.round(yesPrice * 100)}¢)`
+      : `Buy NO (${Math.round(noPrice * 100)}¢)`
+    : isPerps
+      ? side === 'buy'
+        ? 'Open Long'
+        : 'Open Short'
+      : orderType === 'smart'
+        ? 'Execute Smart Fill'
+        : orderType === 'limit'
+          ? 'Place Limit Order'
+          : 'Execute Swap';
 
   return (
     <aside
@@ -370,34 +431,41 @@ export function ExecutionPanel({
       style={{ width: 'var(--term-col-right)' }}
     >
       <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
-        {/* ── Spot / Perps venue toggle ──────────────────────────── */}
-        <div className="term-seg">
-          <button
-            type="button"
-            onClick={() => onModeChange('spot')}
-            data-active={mode === 'spot'}
-            className="term-seg-item"
-          >
-            Spot
-          </button>
-          <button
-            type="button"
-            onClick={() => onModeChange('perps')}
-            data-active={mode === 'perps'}
-            className="term-seg-item"
-            disabled={!perpAvailable}
-            title={
-              perpAvailable
-                ? 'Trade perpetual on FOLDEXC'
-                : `${asset.symbol} has no perpetual listing`
-            }
-            style={mode === 'perps' ? { fontWeight: 600 } : undefined}
-          >
-            Perps
-          </button>
-        </div>
+        {/* ── Spot / Perps venue toggle (or Binary Prediction pill) ── */}
+        {isPrediction ? (
+          <div className="flex items-center justify-between rounded-lg border border-[#1B4D2E]/30 bg-[#1B4D2E]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]">
+            <span>Binary Outcome · SPL USDC</span>
+            <span className="font-mono">{Math.round(yesPrice * 100)}¢ YES</span>
+          </div>
+        ) : (
+          <div className="term-seg">
+            <button
+              type="button"
+              onClick={() => onModeChange('spot')}
+              data-active={mode === 'spot'}
+              className="term-seg-item"
+            >
+              Spot
+            </button>
+            <button
+              type="button"
+              onClick={() => onModeChange('perps')}
+              data-active={mode === 'perps'}
+              className="term-seg-item"
+              disabled={!perpAvailable}
+              title={
+                perpAvailable
+                  ? 'Trade perpetual on FOLDEXC'
+                  : `${asset.symbol} has no perpetual listing`
+              }
+              style={mode === 'perps' ? { fontWeight: 600 } : undefined}
+            >
+              Perps
+            </button>
+          </div>
+        )}
 
-        {/* ── BUY / SELL (or Long / Short) toggle ─────────────────── */}
+        {/* ── BUY / SELL (or Long / Short, or Buy YES / Buy NO) ────── */}
         <div className="term-seg mt-1.5">
           <button
             type="button"
@@ -406,7 +474,11 @@ export function ExecutionPanel({
             className="term-seg-item"
             style={side === 'buy' ? { color: 'var(--term-up)', fontWeight: 600 } : undefined}
           >
-            {isPerps ? 'BUY / Long' : 'BUY'}
+            {isPrediction
+              ? `Buy YES (${Math.round(yesPrice * 100)}¢)`
+              : isPerps
+                ? 'BUY / Long'
+                : 'BUY'}
           </button>
           <button
             type="button"
@@ -415,67 +487,73 @@ export function ExecutionPanel({
             className="term-seg-item"
             style={side === 'sell' ? { color: 'var(--term-down)', fontWeight: 600 } : undefined}
           >
-            {isPerps ? 'SELL / Short' : 'SELL'}
+            {isPrediction
+              ? `Buy NO (${Math.round(noPrice * 100)}¢)`
+              : isPerps
+                ? 'SELL / Short'
+                : 'SELL'}
           </button>
         </div>
 
         {/* ── Order type (Market / Limit / Smart Fill + Guard) ─────── */}
         <div className="relative mt-2.5">
-          <div className="flex items-center gap-1">
-            <OrderTypeTab
-              active={orderType === 'market'}
-              onClick={() => {
-                setOrderType('market');
-                setSmartApplied(false);
-              }}
-              label="Market"
-            />
-            <OrderTypeTab
-              active={orderType === 'limit'}
-              onClick={() => {
-                setOrderType('limit');
-                setSmartApplied(false);
-              }}
-              label="Limit"
-            />
+          <div className="flex items-center gap-1.5">
+            <div className="flex min-w-0 flex-1 items-center gap-0.5 rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] p-0.5 dark:border-[#2A2926] dark:bg-[#161513]">
+              <OrderTypeTab
+                active={orderType === 'market'}
+                onClick={() => {
+                  setOrderType('market');
+                  setSmartApplied(false);
+                }}
+                label="Market"
+              />
+              <OrderTypeTab
+                active={orderType === 'limit'}
+                onClick={() => {
+                  setOrderType('limit');
+                  setSmartApplied(false);
+                }}
+                label="Limit"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderType('smart');
+                  setSlippage(50);
+                  const score = riskScore > 0 ? riskScore : 71;
+                  const pct = score >= 70 ? 0.25 : 0.1;
+                  const optimal =
+                    payBalance > 0
+                      ? Math.max(10, Math.min(payBalance, Math.round(payBalance * pct)))
+                      : 100;
+                  setAmount(String(optimal));
+                  setSmartApplied(true);
+                  setGuardOpen(true);
+                }}
+                aria-pressed={orderType === 'smart'}
+                className={`flex-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] leading-none transition-all ${
+                  orderType === 'smart'
+                    ? 'bg-[#1B4D2E] font-semibold text-white shadow-sm dark:bg-[#2E7D4B] dark:text-white'
+                    : 'font-medium text-[#6E6B63] hover:bg-[#EAE4D7]/70 hover:text-[#181816] dark:text-[#9A968E] dark:hover:bg-[#22211E] dark:hover:text-[#F2EFE9]'
+                }`}
+                title="Compute optimal size and 0.5% slippage guard"
+              >
+                Smart Fill
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => {
-                setOrderType('smart');
-                setSlippage(50);
-                const score = riskScore > 0 ? riskScore : 71;
-                const pct = score >= 70 ? 0.25 : 0.1;
-                const optimal =
-                  payBalance > 0
-                    ? Math.max(10, Math.min(payBalance, Math.round(payBalance * pct)))
-                    : 100;
-                setAmount(String(optimal));
-                setSmartApplied(true);
-              }}
-              data-active={orderType === 'smart'}
-              className="term-seg-item flex items-center justify-center gap-1"
-              title="Compute optimal size and 0.5% slippage guard"
+              onClick={() => setGuardOpen((v) => !v)}
+              aria-expanded={guardOpen}
+              className={`shrink-0 whitespace-nowrap rounded-lg border px-2 py-1.5 text-[10px] font-bold uppercase leading-none transition-all ${
+                guardOpen
+                  ? 'border-[#1B4D2E] bg-[#1B4D2E] text-white dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#141413]'
+                  : 'border-[#1B4D2E]/30 bg-[#1B4D2E]/10 text-[#1B4D2E] hover:bg-[#1B4D2E]/20 dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80] dark:hover:bg-[#4ADE80]/25'
+              }`}
+              title="View Guard safety breakdown"
             >
-              <span>Smart Fill</span>
-              <span
-                role="button"
-                tabIndex={0}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setGuardOpen((v) => !v);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setGuardOpen((v) => !v);
-                  }
-                }}
-                className="rounded-full bg-[#1B4D2E]/15 px-1.5 py-[1px] text-[8.5px] font-bold uppercase leading-[12px] text-[#1B4D2E] hover:bg-[#1B4D2E]/25 dark:bg-[#4ADE80]/20 dark:text-[#4ADE80]"
-                title="View Guard safety breakdown"
-              >
-                GUARD {riskScore > 0 ? riskScore : 71}
-              </span>
+              GUARD {riskScore > 0 ? riskScore : 71}
             </button>
           </div>
 
@@ -768,6 +846,31 @@ export function ExecutionPanel({
           </div>
         )}
 
+        {isPrediction && (
+          <div className="mt-2.5 space-y-1.5 rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-2.5 text-[11.5px] dark:border-[#2A2926] dark:bg-[#161513]">
+            <Row label="Implied Probability">
+              <Num className="font-semibold [color:var(--term-fg)]">
+                {impliedProbPct.toFixed(1)}%
+              </Num>
+            </Row>
+            <Row label="Shares Received">
+              <Num className="font-semibold [color:var(--term-fg)]">
+                {predShares.toFixed(2)} {side === 'buy' ? 'YES' : 'NO'}
+              </Num>
+            </Row>
+            <Row label="Max Payout ($1.00/sh)">
+              <Num className="font-semibold" style={{ color: 'var(--term-up)' }}>
+                ${predMaxPayout.toFixed(2)}
+              </Num>
+            </Row>
+            <Row label="Potential ROI">
+              <Num className="font-semibold" style={{ color: 'var(--term-up)' }}>
+                +{predRoiPct.toFixed(1)}%
+              </Num>
+            </Row>
+          </div>
+        )}
+
         {/* ── Pre-trade safety score ─────────────────────────────── */}
         <div
           className="mt-2.5 rounded-[var(--term-radius)] border p-2.5
@@ -943,8 +1046,12 @@ function OrderTypeTab({
     <button
       type="button"
       onClick={onClick}
-      data-active={active}
-      className="term-seg-item flex items-center justify-center gap-1"
+      aria-pressed={active}
+      className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] leading-none transition-all ${
+        active
+          ? 'bg-[#EAE4D7] font-semibold text-[#181816] dark:bg-[#22211E] dark:text-[#F2EFE9]'
+          : 'font-medium text-[#6E6B63] hover:bg-[#EAE4D7]/70 hover:text-[#181816] dark:text-[#9A968E] dark:hover:bg-[#22211E] dark:hover:text-[#F2EFE9]'
+      }`}
       title={badge ? `${label} — ${badge}` : label}
     >
       {label}

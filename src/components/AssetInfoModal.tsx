@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Loader2, X } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, ExternalLink, Loader2, X } from 'lucide-react';
 import { CoinLogo } from './CoinLogo';
+import { useWorkspace } from '../context/WorkspaceProvider';
 
 export interface AssetInfoModalProps {
   /** Symbol or Solana mint address to inspect. */
@@ -10,7 +11,7 @@ export interface AssetInfoModalProps {
   name?: string;
   mint?: string;
   logoUri?: string;
-  category?: 'crypto' | 'stonk';
+  category?: 'crypto' | 'stonk' | 'prediction';
   onClose: () => void;
 }
 
@@ -79,6 +80,25 @@ function shortAddr(addr: string): string {
   return `${addr.slice(0, 4)}…${addr.slice(-4)}`;
 }
 
+export interface TokensXyzAssetInfo {
+  assetId: string;
+  symbol: string;
+  name: string;
+  risk: {
+    score: number | null;
+    grade: string | null;
+    label: string | null;
+    tone: string;
+  };
+  variants: Array<{
+    kind: string;
+    mint: string;
+    name: string;
+    issuer?: string;
+    market?: { price?: number; liquidity?: number };
+  }>;
+}
+
 export function AssetInfoModal({
   assetId,
   symbol: fallbackSymbol,
@@ -88,7 +108,9 @@ export function AssetInfoModal({
   category,
   onClose,
 }: AssetInfoModalProps) {
+  const { sendToTrade } = useWorkspace();
   const [data, setData] = useState<AssetInfoResponse | null>(null);
+  const [tokensXyz, setTokensXyz] = useState<TokensXyzAssetInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
 
@@ -103,13 +125,18 @@ export function AssetInfoModal({
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetch(`/api/asset/info/${encodeURIComponent(assetId)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (!cancelled) {
-          setData(json as AssetInfoResponse | null);
-          setLoading(false);
-        }
+    setTokensXyz(null);
+    Promise.allSettled([
+      fetch(`/api/asset/info/${encodeURIComponent(assetId)}`).then((r) => (r.ok ? r.json() : null)),
+      fetch(`/api/tokens-xyz/asset/${encodeURIComponent(fallbackSymbol || assetId)}`).then((r) =>
+        r.ok ? r.json() : null,
+      ),
+    ])
+      .then(([infoRes, txzRes]) => {
+        if (cancelled) return;
+        if (infoRes.status === 'fulfilled') setData(infoRes.value as AssetInfoResponse | null);
+        if (txzRes.status === 'fulfilled') setTokensXyz(txzRes.value as TokensXyzAssetInfo | null);
+        setLoading(false);
       })
       .catch(() => {
         if (!cancelled) setLoading(false);
@@ -117,7 +144,7 @@ export function AssetInfoModal({
     return () => {
       cancelled = true;
     };
-  }, [assetId]);
+  }, [assetId, fallbackSymbol]);
 
   const displayName = data?.name ?? fallbackName ?? fallbackSymbol ?? assetId;
   const displaySymbol = data?.symbol ?? fallbackSymbol ?? assetId;
@@ -167,13 +194,25 @@ export function AssetInfoModal({
               size={36}
             />
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-editorial truncate text-[22px] font-bold leading-tight text-[#181816] dark:text-[#F2EFE9]">
                   {displayName}
                 </h2>
                 <span className="font-mono text-xs font-semibold text-[#6E6B63] dark:text-[#9A968E]">
                   {displaySymbol}
                 </span>
+                {tokensXyz && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                      tokensXyz.risk.tone === 'safe'
+                        ? 'border-[#1B4D2E]/30 bg-[#1B4D2E]/10 text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]'
+                        : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                    }`}
+                  >
+                    Tokens.xyz Verified Registry
+                    {tokensXyz.risk.score !== null ? ` · ${tokensXyz.risk.score}/100` : ''}
+                  </span>
+                )}
               </div>
               <div className="mt-1 flex items-center gap-2 font-mono text-[11.5px] text-[#6E6B63] dark:text-[#9A968E]">
                 <span>{shortAddr(displayMint)}</span>
@@ -209,6 +248,18 @@ export function AssetInfoModal({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                sendToTrade(displaySymbol, displayMint);
+                onClose();
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-[#1B4D2E]/30 bg-[#1B4D2E]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#1B4D2E] transition-colors hover:bg-[#1B4D2E] hover:text-white dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80] dark:hover:bg-[#4ADE80] dark:hover:text-[#161513]"
+              title={`Trade ${displaySymbol} on /trade`}
+            >
+              Trade {displaySymbol}
+              <ArrowUpRight className="h-3 w-3" />
+            </button>
             <span className="rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-2.5 py-0.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-[#181816] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]">
               {assetClass}
             </span>
@@ -306,6 +357,14 @@ export function AssetInfoModal({
                           : undefined
                     }
                   />
+                  <InfoRow
+                    label="Router"
+                    value={
+                      category === 'prediction'
+                        ? 'Solana Prediction · Binary CLOB'
+                        : 'Solana Perp · Drift / Jupiter Router'
+                    }
+                  />
                   {data?.onChain.activeAddresses24h ? (
                     <InfoRow
                       label="Active Addresses (24h)"
@@ -370,6 +429,39 @@ export function AssetInfoModal({
                   />
                 </div>
               </div>
+
+              {tokensXyz && tokensXyz.variants.length > 0 && (
+                <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
+                  <div className="mb-2 flex items-center justify-between">
+                    <h3 className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#6E6B63] dark:text-[#9A968E]">
+                      Solana Variants
+                    </h3>
+                    <span className="font-mono text-[10.5px] font-medium text-[#1B4D2E] dark:text-[#4ADE80]">
+                      assetId: {tokensXyz.assetId}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {tokensXyz.variants.slice(0, 4).map((v) => (
+                      <div
+                        key={v.mint}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[#DDD7C9] px-2.5 py-1.5 text-[11.5px] dark:border-[#2A2926]"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-medium text-[#181816] dark:text-[#F2EFE9]">
+                            {v.name}
+                          </span>
+                          <span className="ml-1.5 rounded bg-[#EAE4D7] px-1 py-0.5 font-mono text-[9.5px] uppercase text-[#6E6B63] dark:bg-[#22211E] dark:text-[#9A968E]">
+                            {v.kind}
+                          </span>
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] text-[#6E6B63] dark:text-[#9A968E]">
+                          {shortAddr(v.mint)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

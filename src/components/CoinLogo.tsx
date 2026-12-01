@@ -396,7 +396,7 @@ export function CoinLogo({
   /** Ticker symbol, used for CDN fallback and monogram initials. */
   symbol?: string;
   /** Optional asset category (`stonk` triggers equity logo resolution). */
-  category?: 'crypto' | 'stonk';
+  category?: 'crypto' | 'stonk' | 'prediction';
   /** Rendered box size in pixels. */
   size?: number;
   className?: string;

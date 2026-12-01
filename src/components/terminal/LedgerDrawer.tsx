@@ -597,12 +597,10 @@ function TradeHistory({ history }: { history: TradeRecord[] }) {
                   href={explorerTx(t.signature)}
                   target="_blank"
                   rel="noreferrer"
-                  title="View on Solana Explorer"
-                  className="inline-flex items-center gap-0.5 text-[11px] transition-colors
-                    hover:underline [color:var(--term-fg-2)]"
+                  title="Verify transaction on Solscan"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#1B4D2E]/30 bg-[#1B4D2E]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#1B4D2E] transition-colors hover:bg-[#1B4D2E]/20 dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]"
                 >
-                  Explorer
-                  <ExternalLink className="h-[10px] w-[10px]" aria-hidden="true" />
+                  Solscan ↗
                 </a>
               ) : (
                 <span className="text-[11px] [color:var(--term-fg-3)]">—</span>

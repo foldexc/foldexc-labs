@@ -48,18 +48,18 @@ const DOC_PAGES: DocPage[] = [
     id: 'overview',
     category: 'GETTING STARTED',
     title: 'Overview',
-    lead: 'FOLDEXC is a non-custodial Solana trading terminal, AI research desk, and x402 micropayment gateway built for sub-second market execution.',
+    lead: 'FOLDEXC is a non-custodial Solana-Native Perps & Prediction Markets terminal, AI research desk, and x402 micropayment gateway built for sub-second market execution.',
     sections: [
       {
         id: 'what-is-foldexc',
         heading: 'What is FOLDEXC',
         paragraphs: [
-          'FOLDEXC unifies five live financial surfaces—AI Chat, 24/7 Newswire, Global Markets, DEX Explore, and the Pro Trading Terminal—into one Warm Paper Editorial workspace.',
-          'Rather than locking users behind monthly SaaS subscriptions, FOLDEXC routes live market intelligence through 81 pay-per-call x402 endpoints settled in USDC on Solana.',
+          'FOLDEXC unifies Solana-native perpetual futures (Drift Protocol & Jupiter Perps), on-chain Binary Prediction Markets (YES/NO CLOB), 152 tokenized equities, and AI-powered x402 intelligence into one monochromatic Warm Paper workspace.',
+          'All perpetual margining and binary outcome settlements clear in SPL USDC (EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v) with verifiable Solana Devnet / Solscan transaction signatures.',
         ],
         callout: {
-          title: 'Zero Custody, Full Transparency',
-          body: 'Private keys never leave your browser wallet. Every swap, perpetual order, and x402 micropayment is signed client-side with verifiable on-chain or gateway receipts.',
+          title: 'Solana Perps + Binary Predictions + x402',
+          body: 'Private keys never leave your browser wallet. Every perp position, prediction share fill, and x402 micropayment produces a verifiable Solscan or gateway receipt.',
         },
       },
       {
@@ -179,13 +179,14 @@ const DOC_PAGES: DocPage[] = [
     id: 'pro-terminal',
     category: 'CORE WORKSPACES',
     title: 'Sub-Second Pro Terminal',
-    lead: 'A 4-zone trading layout combining live WebSocket order books, multi-timeframe candlesticks, tokenized equities, and a unified portfolio dock.',
+    lead: 'A 4-zone Solana Perps & Prediction Markets layout combining Drift/Jupiter Perps, Binary YES/NO outcome tickets, live WebSocket order books, and Solscan-verified trade history.',
     sections: [
       {
         id: 'four-zone-grid',
-        heading: '4-Zone Architectural Grid',
+        heading: 'Perps, Stonks & Binary Predictions',
         paragraphs: [
-          'Zone 1 lists searchable Crypto and Stonks pairs with instant watchlist filtering. Zone 2 renders TradingView-grade candlesticks paired with the bottom Ledger Dock (Balances, Open Orders, TWAP, Trade History, Transfers). Zone 3 streams live L2 Order Book depth and real-time Trades, while Zone 4 houses the Spot/Perp execution ticket.',
+          'Zone 1 filters Crypto Perps (SOL-PERP, BTC-PERP, JUP-PERP), 152 Tokenized Stonks, and 14 Solana On-Chain Prediction Markets. Zone 2 renders price or probability (0%-100%) charts above the Ledger Dock with clickable Solscan ↗ transaction badges.',
+          'Selecting a Prediction Market automatically switches Zone 4 to the Binary Outcome Ticket (Buy YES / Buy NO) showing implied probability, shares received, max $1.00/share payout, and potential ROI.',
         ],
       },
       {
@@ -286,6 +287,27 @@ wss://stream.binance.com:9443/stream  # Spot Crypto depth20@100ms + aggTrade`,
     ],
   },
   {
+    id: 'tokens-xyz-registry',
+    category: 'PROTOCOL & API',
+    title: 'Tokens.xyz Registry & Risk',
+    lead: 'Canonical Solana token resolution, multi-variant SPL mint mapping, and 0-100 risk scoring powered by the Solana Foundation Tokens.xyz API (v1/v2).',
+    sections: [
+      {
+        id: 'canonical-resolution',
+        heading: 'Canonical Asset & Variant Resolution',
+        paragraphs: [
+          'FOLDEXC integrates https://api.tokens.xyz/v1 to resolve any Solana symbol or SPL mint into its canonical assetId, issuer variants (Native, Backed xStock, Ondo Global Markets, Wrapped), and live risk summary (0-100 Market Score & Grade).',
+          'Curated lists (Trending, Stocks, RWAs, LSTs, ETFs, Metals) power /explore, live @tokens announcements stream into /news, and canonical registry metadata enriches AI Chat and AssetInfoModal.',
+        ],
+        code: {
+          label: 'GET /api/tokens-xyz/asset/SOL',
+          language: 'bash',
+          snippet: `curl https://foldexc.vercel.app/api/tokens-xyz/asset/SOL`,
+        },
+      },
+    ],
+  },
+  {
     id: 'api-reference',
     category: 'PROTOCOL & API',
     title: 'API Reference',
@@ -300,11 +322,14 @@ wss://stream.binance.com:9443/stream  # Spot Crypto depth20@100ms + aggTrade`,
         table: {
           headers: ['Method', 'Endpoint', 'Description'],
           rows: [
-            ['GET', '/api/health', 'Gateway health, network, and endpoint count'],
-            ['GET', '/api/catalog', 'Full 81-endpoint x402 provider catalog'],
-            ['GET', '/api/terminal/assets', 'Live Crypto & 152 Stonks market snapshot'],
+            ['GET', '/api/tokens-xyz/curated', 'Tokens.xyz curated lists (Stocks, RWAs, LSTs, ETFs)'],
+            ['GET', '/api/tokens-xyz/asset/:idOrMint', 'Canonical assetId, SPL variants & 0-100 risk score'],
+            ['GET', '/api/tokens-xyz/news', 'Live Tokens.xyz @tokens registry news feed'],
+            ['GET', '/api/solana/perps', 'Live Drift Protocol / Jupiter Perps funding & OI'],
+            ['GET', '/api/solana/predictions', 'Live Solana on-chain binary prediction markets'],
+            ['POST', '/api/solana/execute', 'Execute Perp or Prediction order on Solana Devnet'],
+            ['GET', '/api/terminal/assets', 'Live Crypto, Stonks & Predictions snapshot'],
             ['GET', '/api/terminal/market/:symbol', 'Candles, stats, and audit flags for a symbol'],
-            ['GET', '/api/asset/info/:id', 'Detailed market data & holder distribution'],
             ['POST', '/api/claude/ask', 'Execute AI Chat query with x402 routing'],
           ],
         },

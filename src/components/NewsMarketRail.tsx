@@ -125,11 +125,8 @@ export function NewsMarketRail({  snapshot,
           <div className="flex items-center justify-between gap-2 whitespace-nowrap">
             <div className="flex min-w-0 items-baseline gap-1.5">
               <h2 className="shrink-0 text-[14px] font-bold leading-none tracking-[-0.01em] text-[var(--text-primary)]">
-                Market
+                Market Heatmap
               </h2>
-              <span className="truncate text-[11px] text-[var(--text-tertiary)]">
-                24h · Market-cap heatmap
-              </span>
             </div>
             <button
               type="button"
