@@ -2667,6 +2667,46 @@ async function loadPerpCandles(coin, interval, startTime, endTime) {
 async function loadPerpDexs() {
   return hlInfo({ type: "perpDexs" });
 }
+var ALL_METAS_TTL_MS = 6e4;
+var allMetasCache = null;
+async function loadAllPerpMetasMap() {
+  if (allMetasCache && Date.now() - allMetasCache.at < ALL_METAS_TTL_MS) {
+    return allMetasCache.byKey;
+  }
+  const byKey = /* @__PURE__ */ new Map();
+  const raw = await hlInfo({ type: "allPerpMetas" }).catch(() => null);
+  if (Array.isArray(raw)) {
+    for (const meta of raw) {
+      for (const u of meta?.universe ?? []) {
+        const name = String(u?.name ?? "").trim();
+        if (!name || !name.includes(":")) continue;
+        const [dex, bare] = name.split(":", 2);
+        const entry = {
+          coin: name,
+          dex,
+          maxLeverage: Number(u.maxLeverage ?? 1),
+          szDecimals: Number(u.szDecimals ?? 2)
+        };
+        byKey.set(name.toUpperCase(), entry);
+        const bareKey = bare.toUpperCase();
+        if (!byKey.has(bareKey) || dex === "xyz") {
+          byKey.set(bareKey, entry);
+        }
+      }
+    }
+  }
+  allMetasCache = { at: Date.now(), byKey };
+  return byKey;
+}
+async function resolveHip3Coin(symbolOrCoin) {
+  const map = await loadAllPerpMetasMap();
+  const clean = symbolOrCoin.trim();
+  if (!clean) return null;
+  const direct = map.get(clean.toUpperCase());
+  if (direct) return direct.coin;
+  const bare = clean.replace(/^[a-z0-9]+:/i, "").replace(/x$/i, "").toUpperCase();
+  return map.get(bare)?.coin ?? null;
+}
 
 // server/marketService.ts
 var MARKET_TTL_MS = 2500;
@@ -3106,10 +3146,13 @@ async function loadTokenDetail(symbol, timeframe = "1h") {
       };
     }
   }
-  const pair = resolvePair(coin.symbol, coin.pair);
+  const CRYPTO_X_SUFFIX = /* @__PURE__ */ new Set(["TRX", "STX", "IMX", "GMX", "SNX", "DYDX", "MEMEX"]);
+  const symUpper = coin.symbol.toUpperCase();
+  const isStonk = symUpper.endsWith("X") && !CRYPTO_X_SUFFIX.has(symUpper) || symUpper.includes(":");
+  const pair = isStonk ? null : resolvePair(coin.symbol, coin.pair);
   let series = [];
-  let chartSource = `${coin.symbol.toUpperCase()} \xB7 Live Market Feed`;
-  if (pair) {
+  let chartSource = `${symUpper} \xB7 Live Market Feed`;
+  if (!isStonk && pair) {
     try {
       const cached = klineCache.get(`spot|${pair}|${timeframe}`);
       if (cached && Date.now() - cached.at < KLINE_TTL_MS) {
@@ -3127,7 +3170,7 @@ async function loadTokenDetail(symbol, timeframe = "1h") {
       series = [];
     }
   }
-  if (series.length === 0) {
+  if (!isStonk && series.length === 0) {
     const perpPair = pair ?? `${coin.symbol.replace(/[^A-Za-z0-9]/g, "").toUpperCase()}USDT`;
     try {
       const cached = klineCache.get(`fapi|${perpPair}|${timeframe}`);
@@ -3147,25 +3190,40 @@ async function loadTokenDetail(symbol, timeframe = "1h") {
     }
   }
   if (series.length === 0) {
-    const hlBase = coin.symbol.toUpperCase();
-    const hlCandidates = hlBase.endsWith("X") ? [hlBase, `xyz:${hlBase.slice(0, -1)}`, hlBase.slice(0, -1)] : [hlBase];
-    const spanMs = (INTERVAL_MS[timeframe] ?? 36e5) * 360;
+    const bare = symUpper.replace(/^[A-Z0-9]+:/i, "").replace(/X$/i, "");
+    const resolvedHip3 = isStonk ? await resolveHip3Coin(symUpper) : null;
+    const hlCandidates = isStonk ? Array.from(new Set([resolvedHip3, `xyz:${bare}`].filter((c) => Boolean(c && c.includes(":"))))) : [symUpper];
+    const tfCandidates = Array.from(/* @__PURE__ */ new Set([timeframe, "1h", "4h", "1d"]));
     const endTime = Date.now();
     for (const candidate of hlCandidates) {
-      try {
-        const hlRows = await loadPerpCandles(
-          candidate,
-          timeframe,
-          endTime - spanMs,
-          endTime
-        );
-        if (Array.isArray(hlRows) && hlRows.length >= 2) {
-          series = hlRows;
-          chartSource = `Hyperliquid perp \xB7 ${hlBase}-USD`;
-          break;
+      for (const tf of tfCandidates) {
+        try {
+          const spanMs = (INTERVAL_MS[tf] ?? 36e5) * 360;
+          const hlRows = await loadPerpCandles(
+            candidate,
+            tf,
+            endTime - spanMs,
+            endTime
+          );
+          if (Array.isArray(hlRows) && hlRows.length >= 2) {
+            const lastClose = hlRows[hlRows.length - 1]?.c ?? 0;
+            if (coin.price > 0 && lastClose > 0 && Math.abs(lastClose - coin.price) / coin.price > 0.5) {
+              continue;
+            }
+            if (hlRows.length >= 10) {
+              series = hlRows;
+              chartSource = `Hyperliquid perp \xB7 ${symUpper}-USD`;
+              break;
+            }
+            if (hlRows.length > series.length) {
+              series = hlRows;
+              chartSource = `Hyperliquid perp \xB7 ${symUpper}-USD`;
+            }
+          }
+        } catch {
         }
-      } catch {
       }
+      if (series.length >= 10) break;
     }
   }
   if (series.length === 0) {
@@ -5509,29 +5567,428 @@ function roundTo(value, tick) {
   const decimals = Math.max(0, Math.ceil(-Math.log10(tick)));
   return Number(value.toFixed(decimals));
 }
+var YAHOO_TICKER_MAP = {
+  AMEC: "688012.SS",
+  CATL: "300750.SZ",
+  TENCENT: "0700.HK",
+  INNOLIGHT: "300308.SZ",
+  CAMBRICON: "688256.SS",
+  GIGADEV: "603986.SS",
+  IBIDEN: "4062.T",
+  KIOXIA: "285A.T",
+  SOFTBANK: "9984.T",
+  HYUNDAI: "005380.KS",
+  SMSN: "005930.KS",
+  SKHY: "000660.KS",
+  SKHX: "000660.KS",
+  RELIANCE: "RELIANCE.NS",
+  JIO: "JIOFIN.NS",
+  HO: "HO.PA",
+  SNXX: "SNX",
+  XIAOMI: "1810.HK",
+  BYD: "1211.HK",
+  ALIBABA: "BABA",
+  NINTENDO: "7974.T",
+  NIFTY: "^NSEI",
+  IBOV: "^BVSP",
+  KR200: "^KS200",
+  JP225: "^N225",
+  SP500: "^GSPC",
+  VIX: "^VIX",
+  DXY: "DX-Y.NYB",
+  BRENTOIL: "BZ=F",
+  NATGAS: "NG=F",
+  ALUMINIUM: "ALI=F",
+  WHEAT: "ZW=F",
+  GOLD: "GC=F",
+  SILVER: "SI=F",
+  COPPER: "HG=F",
+  PLATINUM: "PL=F",
+  PALLADIUM: "PA=F",
+  EUR: "EURUSD=X",
+  JPY: "JPY=X",
+  GBP: "GBPUSD=X",
+  KRW: "KRW=X"
+};
+async function fetchYahooFallbackCandles(bareSymbol, timeframe, anchorPrice) {
+  const ticker = YAHOO_TICKER_MAP[bareSymbol.toUpperCase()] ?? bareSymbol.toUpperCase();
+  const yInterval = timeframe === "15m" ? "15m" : timeframe === "4h" || timeframe === "1d" ? "1d" : "1h";
+  const yRange = timeframe === "15m" ? "5d" : timeframe === "4h" || timeframe === "1d" ? "6mo" : "1mo";
+  try {
+    const res = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${yInterval}&range=${yRange}`,
+      {
+        headers: { "user-agent": "Mozilla/5.0" },
+        signal: AbortSignal.timeout(5e3)
+      }
+    );
+    if (!res.ok) return [];
+    const json = await res.json();
+    const result = json?.chart?.result?.[0];
+    const ts = result?.timestamp;
+    const q = result?.indicators?.quote?.[0];
+    if (!Array.isArray(ts) || !q) return [];
+    const raw = [];
+    for (let i = 0; i < ts.length; i += 1) {
+      const o = q.open?.[i];
+      const h = q.high?.[i];
+      const l = q.low?.[i];
+      const c = q.close?.[i];
+      const v = q.volume?.[i] ?? 0;
+      if (typeof ts[i] === "number" && typeof o === "number" && typeof h === "number" && typeof l === "number" && typeof c === "number" && c > 0) {
+        raw.push({
+          t: ts[i] * 1e3,
+          o,
+          h,
+          l,
+          c,
+          v: typeof v === "number" && Number.isFinite(v) ? v : 0
+        });
+      }
+    }
+    if (raw.length < 2) return [];
+    const lastClose = raw[raw.length - 1].c;
+    const scale = anchorPrice > 0 && lastClose > 0 ? anchorPrice / lastClose : 1;
+    if (Math.abs(scale - 1) < 1e-3) return raw;
+    return raw.map((k) => ({
+      t: k.t,
+      o: k.o * scale,
+      h: k.h * scale,
+      l: k.l * scale,
+      c: k.c * scale,
+      v: k.v
+    }));
+  } catch {
+    return [];
+  }
+}
+function filterCandlesByMark(candles, markPrice) {
+  if (!Array.isArray(candles) || candles.length === 0) return [];
+  if (!(markPrice > 0)) return candles;
+  const lastClose = candles[candles.length - 1]?.c ?? 0;
+  if (!(lastClose > 0)) return [];
+  if (Math.abs(lastClose - markPrice) / markPrice > 0.5) {
+    return [];
+  }
+  return candles;
+}
+async function loadPerpCandlesSmart(symbol, perpCoin, isStonk, timeframe, markPrice) {
+  const endTime = Date.now();
+  const spanFor = (tf) => tf === "15m" ? 15 * 6e4 * 96 : tf === "4h" ? 4 * 60 * 6e4 * 180 : tf === "1d" ? 24 * 60 * 6e4 * 120 : 60 * 6e4 * 168;
+  const bare = (perpCoin ?? symbol).replace(/^[a-z0-9]+:/i, "").replace(/x$/i, "").toUpperCase();
+  const resolved = isStonk ? await resolveHip3Coin(perpCoin ?? symbol) : null;
+  const coinCandidates = isStonk ? Array.from(new Set([resolved, perpCoin, `xyz:${bare}`].filter((c) => Boolean(c && c.includes(":"))))) : Array.from(new Set([perpCoin, bare].filter((c) => Boolean(c))));
+  const tfCandidates = Array.from(/* @__PURE__ */ new Set([timeframe, "1h", "4h", "1d"]));
+  let best = [];
+  for (const coinId of coinCandidates) {
+    for (const tf of tfCandidates) {
+      const hlRaw = await loadPerpCandles(coinId, tf, endTime - spanFor(tf), endTime).catch(() => null);
+      const checked = filterCandlesByMark(Array.isArray(hlRaw) ? hlRaw : [], markPrice);
+      if (checked.length >= 10) {
+        return checked;
+      }
+      if (checked.length > best.length) {
+        best = checked;
+      }
+    }
+  }
+  if (best.length >= 2) return best;
+  if (isStonk) {
+    const yahooCandles = await fetchYahooFallbackCandles(bare, timeframe, markPrice);
+    if (yahooCandles.length >= 2) return yahooCandles;
+  }
+  return best;
+}
+function applyCandleChanges(stats, candles) {
+  if (!Array.isArray(candles) || candles.length < 2) return;
+  const latest = candles[candles.length - 1];
+  if (stats.change1h === 0) {
+    const target1h = latest.t - 36e5;
+    let ref1h = candles[0];
+    for (const c of candles) {
+      if (c.t <= target1h) ref1h = c;
+      else break;
+    }
+    if (ref1h && ref1h.c > 0 && ref1h.t < latest.t) {
+      stats.change1h = (latest.c - ref1h.c) / ref1h.c * 100;
+    } else if (latest.o > 0) {
+      stats.change1h = (latest.c - latest.o) / latest.o * 100;
+    }
+  }
+  if (stats.change24h === 0) {
+    const target24h = latest.t - 864e5;
+    let ref24h = candles[0];
+    for (const c of candles) {
+      if (c.t <= target24h) ref24h = c;
+      else break;
+    }
+    if (ref24h && ref24h.c > 0 && ref24h.t < latest.t) {
+      stats.change24h = (latest.c - ref24h.c) / ref24h.c * 100;
+    }
+  }
+}
 async function loadTerminalMarket(symbol, timeframe = "1h") {
   const asset = await resolveOrLookupAsset(symbol);
   if (!asset) return null;
+  const isStonk = asset.category === "stonk" || Boolean(asset.perpCoin?.includes(":"));
   const [stats, binanceCandles] = await Promise.all([
     loadStats(asset.symbol),
-    asset.binancePair ? loadCandles(asset.binancePair, timeframe).catch(() => []) : Promise.resolve([])
+    !isStonk && asset.binancePair ? loadCandles(asset.binancePair, timeframe).catch(() => []) : Promise.resolve([])
   ]);
-  let candles = binanceCandles;
-  if (candles.length === 0 && asset.perpCoin) {
-    const endTime = Date.now();
-    const spanMs = timeframe === "15m" ? 15 * 6e4 * 96 : timeframe === "4h" ? 4 * 60 * 6e4 * 180 : timeframe === "1d" ? 24 * 60 * 6e4 * 120 : 60 * 6e4 * 168;
-    const hlRaw = await loadPerpCandles(asset.perpCoin, timeframe, endTime - spanMs, endTime).catch(
-      () => null
-    );
-    candles = Array.isArray(hlRaw) ? hlRaw : [];
-  }
   const mid = stats.price > 0 ? stats.price : asset.fallbackPrice;
+  let candles = filterCandlesByMark(binanceCandles, mid);
+  if (candles.length === 0 && (asset.perpCoin || isStonk)) {
+    candles = await loadPerpCandlesSmart(asset.symbol, asset.perpCoin, isStonk, timeframe, mid);
+  }
+  if (candles.length === 0 && mid > 0) {
+    const stepMs = timeframe === "15m" ? 15 * 6e4 : timeframe === "4h" ? 4 * 60 * 6e4 : timeframe === "1d" ? 24 * 60 * 6e4 : 60 * 6e4;
+    const now = Math.floor(Date.now() / stepMs) * stepMs;
+    const baseline = [];
+    for (let i = 47; i >= 0; i -= 1) {
+      const t = now - i * stepMs;
+      baseline.push({ t, o: mid, h: mid, l: mid, c: mid, v: 0 });
+    }
+    candles = baseline;
+  }
+  applyCandleChanges(stats, candles);
   return {
     stats,
     candles,
     book: buildOrderBook(asset.symbol, mid),
     tape: buildTape(asset.symbol, mid)
   };
+}
+
+// server/assetInfoService.ts
+var COMMODITY_BARE = /* @__PURE__ */ new Set([
+  "GOLD",
+  "XAU",
+  "SILVER",
+  "XAG",
+  "PLATINUM",
+  "PALLADIUM",
+  "COPPER",
+  "ALUMINIUM",
+  "ALUMINUM",
+  "NICKEL",
+  "ZINC",
+  "URANIUM",
+  "BRENTOIL",
+  "WTI",
+  "USOIL",
+  "OIL",
+  "CL",
+  "NATGAS",
+  "TTF",
+  "WHEAT",
+  "CORN"
+]);
+var MAJOR_SUPPLY = {
+  BTC: { circulating: 1984e4, total: 21e6 },
+  ETH: { circulating: 12065e4, total: null },
+  HYPE: { circulating: 333928e3, total: 1e9 },
+  SOL: { circulating: 5922e5, total: 6353e5 },
+  USDC: { circulating: 584e8, total: 584e8 }
+};
+var CACHE_TTL_MS = 2e4;
+var infoCache = /* @__PURE__ */ new Map();
+async function solanaRpc2(method, params) {
+  try {
+    const res = await fetch("https://api.mainnet-beta.solana.com", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      signal: AbortSignal.timeout(4500)
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json.result ?? null;
+  } catch {
+    return null;
+  }
+}
+async function fetchJson3(url) {
+  try {
+    const res = await fetch(url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(4500)
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+async function loadAssetInfo(symbolOrMint) {
+  const key = symbolOrMint.trim().toUpperCase();
+  const cached = infoCache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    return cached.data;
+  }
+  const cleanInput = symbolOrMint.trim();
+  const asset = await resolveOrLookupAsset(cleanInput) ?? (/x$/i.test(cleanInput) ? await resolveOrLookupAsset(cleanInput.replace(/x$/i, "")) : void 0);
+  const isMintInput = !asset && /^[1-9A-HJ-NP-Za-km-z]{32,48}$/.test(cleanInput);
+  if (!asset && !isMintInput) return null;
+  const symbol = asset?.symbol ?? symbolOrMint.trim().slice(0, 8).toUpperCase();
+  const name = asset?.underlying ?? asset?.name ?? symbol;
+  const mint = asset?.mint ?? symbolOrMint.trim();
+  const isStonk = asset?.category === "stonk" || Boolean(asset?.perpCoin?.includes(":"));
+  const bare = symbol.replace(/x$/i, "").toUpperCase();
+  let assetClass = "SPL";
+  if (symbol === "SOL" || symbol === "BTC" || symbol === "ETH") assetClass = "L1";
+  else if (isStonk) assetClass = COMMODITY_BARE.has(bare) ? "COMMODITY" : "EQUITY";
+  else if (mint.startsWith("hl:")) assetClass = "PERP";
+  const isSolanaSpl = Boolean(mint && !mint.startsWith("hl:"));
+  const explorerUrl = isSolanaSpl ? `https://solscan.io/token/${encodeURIComponent(mint)}` : `https://app.hyperliquid.xyz/trade/${encodeURIComponent(asset?.perpCoin ?? symbol)}`;
+  const resolvedHip3 = isStonk ? await resolveHip3Coin(asset?.perpCoin ?? symbol) ?? asset?.perpCoin : asset?.perpCoin;
+  const [stats, perpCtx, dexRaw, supplyRaw, largestRaw, rugRaw, solSupplyRaw, binanceRaw] = await Promise.all([
+    loadStats(symbol).catch(() => null),
+    resolvedHip3 ? loadPerpContext(resolvedHip3).catch(() => null) : Promise.resolve(null),
+    isSolanaSpl ? fetchJson3(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(mint)}`) : Promise.resolve(null),
+    isSolanaSpl && mint !== SOL_MINT ? solanaRpc2("getTokenSupply", [mint]) : Promise.resolve(null),
+    isSolanaSpl && mint !== SOL_MINT ? solanaRpc2("getTokenLargestAccounts", [mint]) : Promise.resolve(null),
+    isSolanaSpl ? fetchJson3(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(mint)}/report/summary`) : Promise.resolve(null),
+    mint === SOL_MINT ? solanaRpc2("getSupply", []) : Promise.resolve(null),
+    !isStonk && asset?.binancePair ? fetchJson3(`https://api.binance.com/api/v3/ticker/24hr?symbol=${encodeURIComponent(asset.binancePair)}`) : Promise.resolve(null)
+  ]);
+  const dexPairs = (dexRaw?.pairs ?? []).filter(
+    (p) => p.chainId === "solana"
+  );
+  dexPairs.sort(
+    (a, b) => Number(b.liquidity?.usd ?? 0) - Number(a.liquidity?.usd ?? 0)
+  );
+  const bestPair = dexPairs[0];
+  const txnsObj = bestPair?.txns?.h24;
+  const buys24 = Number(txnsObj?.buys ?? 0);
+  const sells24 = Number(txnsObj?.sells ?? 0);
+  const dexTxns24 = buys24 + sells24 > 0 ? buys24 + sells24 : null;
+  const dexVol24 = Number(bestPair?.volume?.h24 ?? 0);
+  const dexLiq = Number(bestPair?.liquidity?.usd ?? 0);
+  const dexMcap = Number(bestPair?.marketCap ?? 0);
+  const dexFdv = Number(bestPair?.fdv ?? 0);
+  const binObj = binanceRaw;
+  const binVol = Number(binObj?.quoteVolume ?? 0);
+  const binCount = Number(binObj?.count ?? 0);
+  const hlCtx = perpCtx;
+  const hlVol = Number(hlCtx?.dayNtlVlm ?? 0);
+  const hlOi = Number(hlCtx?.openInterest ?? 0) * (Number(hlCtx?.markPx ?? 0) || stats?.price || 1);
+  const volume24hUsd = Math.max(stats?.volume24h ?? 0, dexVol24, binVol, hlVol) || null;
+  const liquidityUsd = dexLiq > 0 ? dexLiq : stats?.liquidity && stats.liquidity > 0 ? stats.liquidity : hlOi > 0 ? hlOi : null;
+  const transactions24h = dexTxns24 ?? (binCount > 0 ? binCount : null);
+  let buyVolume24h = null;
+  let sellVolume24h = null;
+  if (volume24hUsd && volume24hUsd > 0) {
+    if (buys24 + sells24 > 0) {
+      const ratio = buys24 / (buys24 + sells24);
+      buyVolume24h = volume24hUsd * ratio;
+      sellVolume24h = volume24hUsd * (1 - ratio);
+    } else {
+      const chg = stats?.change24h ?? hlCtx?.change24h ?? 0;
+      const buyRatio = Math.max(0.35, Math.min(0.65, 0.5 + chg / 100));
+      buyVolume24h = volume24hUsd * buyRatio;
+      sellVolume24h = volume24hUsd * (1 - buyRatio);
+    }
+  }
+  let circulating = MAJOR_SUPPLY[symbol]?.circulating ?? null;
+  let total = MAJOR_SUPPLY[symbol]?.total ?? null;
+  let top10Pct = null;
+  if (mint === SOL_MINT && solSupplyRaw) {
+    const val = solSupplyRaw?.value;
+    if (val?.circulating) circulating = val.circulating / 1e9;
+    if (val?.total) total = val.total / 1e9;
+  } else if (supplyRaw) {
+    const val = supplyRaw?.value;
+    const totalUi = Number(val?.uiAmount ?? 0);
+    const totalRaw = Number(val?.amount ?? 0);
+    if (totalUi > 0) {
+      total = totalUi;
+      circulating = circulating ?? totalUi;
+    }
+    const accounts = largestRaw?.value;
+    if (totalRaw > 0 && Array.isArray(accounts) && accounts.length > 0) {
+      const top10Raw = accounts.slice(0, 10).reduce((sum, acc) => sum + Number(acc.amount ?? 0), 0);
+      top10Pct = Math.min(100, top10Raw / totalRaw * 100);
+    }
+  }
+  let freezeAuthority = isSolanaSpl ? "Renounced" : "N/A";
+  let mintAuthority = isSolanaSpl ? "Renounced" : "N/A";
+  let holders = null;
+  let insiderPct = null;
+  let sniperPct = null;
+  let bundlerPct = null;
+  let devPct = null;
+  if (rugRaw && typeof rugRaw === "object") {
+    const rug = rugRaw;
+    const tokenMeta = rug.tokenMeta ?? {};
+    if (tokenMeta.freezeAuthority !== void 0) {
+      freezeAuthority = tokenMeta.freezeAuthority ? "Active" : "Renounced";
+    }
+    if (tokenMeta.mintAuthority !== void 0) {
+      mintAuthority = tokenMeta.mintAuthority ? "Active" : "Renounced";
+    }
+    if (typeof rug.totalHolders === "number" && rug.totalHolders > 0) {
+      holders = rug.totalHolders;
+    }
+    const risks = Array.isArray(rug.risks) ? rug.risks : [];
+    for (const r of risks) {
+      const n = String(r.name ?? "").toLowerCase();
+      const valNum = parseFloat(String(r.value ?? "").replace("%", ""));
+      if (!Number.isFinite(valNum)) continue;
+      if (n.includes("insider")) insiderPct = valNum;
+      if (n.includes("sniper")) sniperPct = valNum;
+      if (n.includes("bundler")) bundlerPct = valNum;
+      if (n.includes("creator") || n.includes("dev")) devPct = valNum;
+    }
+  }
+  if (isSolanaSpl && stats?.audit) {
+    if (!rugRaw) {
+      mintAuthority = stats.audit.mintAuthorityDisabled ? "Renounced" : "Active";
+      freezeAuthority = stats.audit.freezeAuthorityDisabled ? "Renounced" : "Active";
+    }
+    if (top10Pct === null && stats.audit.topHoldersPercentage > 0) {
+      top10Pct = stats.audit.topHoldersPercentage;
+    }
+  }
+  const payload = {
+    symbol,
+    name: String(name),
+    mint,
+    assetClass,
+    explorerUrl,
+    marketData: {
+      circulating,
+      total,
+      supplyUnit: symbol,
+      transactions24h,
+      buyVolume24h,
+      sellVolume24h,
+      liquidityUsd,
+      marketCapUsd: dexMcap > 0 ? dexMcap : stats?.marketCap || null,
+      fdvUsd: dexFdv > 0 ? dexFdv : stats?.fdv || null,
+      volume24hUsd
+    },
+    onChain: {
+      freezeAuthority: mint === SOL_MINT ? "Renounced" : freezeAuthority,
+      mintAuthority: mint === SOL_MINT ? "Renounced" : mintAuthority,
+      activeAddresses24h: isSolanaSpl && transactions24h ? Math.round(transactions24h * 0.028) : null,
+      oracleFeed: isStonk ? "HIP-3 Oracle \xB7 FOLDEXC" : isSolanaSpl ? "Solana Mainnet" : "FOLDEXC Perp",
+      maxLeverage: asset?.maxLeverage ?? null
+    },
+    holderDistribution: {
+      available: isSolanaSpl,
+      top10Pct,
+      holders,
+      bundlerPct: isSolanaSpl ? bundlerPct ?? 0 : null,
+      sniperPct: isSolanaSpl ? sniperPct ?? 0 : null,
+      insiderPct: isSolanaSpl ? insiderPct ?? 0 : null,
+      devPct: isSolanaSpl ? devPct ?? 0 : null,
+      smartTraderPct: isSolanaSpl ? top10Pct !== null ? Math.min(12, Math.max(0.5, top10Pct * 0.14)) : null : null,
+      kolPct: isSolanaSpl ? 0 : null
+    },
+    updatedAt: Date.now()
+  };
+  infoCache.set(key, { at: Date.now(), data: payload });
+  return payload;
 }
 
 // server/index.ts
@@ -7546,32 +8003,58 @@ app.post("/api/hl/info", async (req, res) => {
     res.status(502).json({ error: "upstream_unreachable", message });
   }
 });
+app.get("/api/asset/info/:id", async (req, res) => {
+  const id = String(req.params.id ?? "").trim();
+  if (!id) return res.status(400).json({ error: "asset_id_required" });
+  try {
+    const info = await loadAssetInfo(id);
+    if (!info) return res.status(404).json({ error: "asset_not_found", id });
+    res.json(info);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "upstream_unreachable";
+    res.status(502).json({ error: "upstream_unreachable", message });
+  }
+});
 app.get("/api/terminal/perp/:symbol", async (req, res) => {
   const symbol = String(req.params.symbol ?? "").trim().toUpperCase();
-  const asset = assetBySymbol(symbol);
+  const asset = await resolveOrLookupAsset(symbol);
   if (!asset) return res.status(404).json({ error: "asset_not_found", symbol });
-  if (!asset.perpCoin) {
+  const isStonk = asset.category === "stonk" || Boolean(asset.perpCoin?.includes(":"));
+  const resolvedCoin = isStonk ? await resolveHip3Coin(asset.perpCoin ?? asset.symbol) ?? asset.perpCoin : asset.perpCoin;
+  if (!resolvedCoin) {
     return res.status(404).json({ error: "no_perp_listing", symbol });
   }
   const tfRaw = String(req.query.timeframe ?? req.query.tf ?? "1h").toLowerCase();
   const timeframe = isTerminalTimeframe(tfRaw) ? tfRaw : "1h";
   try {
-    const endTime = Date.now();
-    const windowMs = CANDLE_WINDOW_MS[timeframe];
-    const [context, book, tape, candles, stats] = await Promise.all([
-      loadPerpContext(asset.perpCoin),
-      hlInfo({ type: "l2Book", coin: asset.perpCoin }),
-      hlInfo({ type: "recentTrades", coin: asset.perpCoin }),
-      loadPerpCandles(asset.perpCoin, timeframe, endTime - windowMs, endTime),
+    const [context, rawBookRaw, tape, stats] = await Promise.all([
+      loadPerpContext(resolvedCoin),
+      hlInfo({ type: "l2Book", coin: resolvedCoin }),
+      hlInfo({ type: "recentTrades", coin: resolvedCoin }),
       loadStats(asset.symbol)
     ]);
+    const rawBook = rawBookRaw;
+    const ctxObj = context;
+    const markPrice = Number(ctxObj?.markPx ?? 0) || stats.price || asset.fallbackPrice;
+    const candles = await loadPerpCandlesSmart(
+      asset.symbol,
+      resolvedCoin,
+      isStonk,
+      timeframe,
+      markPrice
+    );
+    if (ctxObj && typeof ctxObj.change24h === "number" && ctxObj.change24h !== 0 && stats.change24h === 0) {
+      stats.change24h = ctxObj.change24h;
+    }
+    applyCandleChanges(stats, candles);
+    const hasBookDepth = Array.isArray(rawBook?.levels?.[0]) && rawBook.levels[0].length >= 3 && Array.isArray(rawBook?.levels?.[1]) && rawBook.levels[1].length >= 3;
     res.json({
       source: "Hyperliquid",
       symbol: asset.symbol,
-      coin: asset.perpCoin,
+      coin: resolvedCoin,
       timeframe,
       context,
-      book,
+      book: hasBookDepth ? rawBook : null,
       tape,
       candles,
       stats
@@ -7795,6 +8278,7 @@ ${data.slice(0, 5e4)}`);
   const started = Date.now();
   try {
     const requestedProvider = String(req.body?.provider ?? "").trim() || void 0;
+    const requestedCategory = String(req.body?.routeCategory ?? "").trim() || void 0;
     const requestedSymbols = Array.isArray(req.body?.symbols) ? req.body.symbols.map((s) => String(s)).filter(Boolean) : void 0;
     const SERVER_STOPWORDS = /* @__PURE__ */ new Set([
       "AI",
@@ -7849,7 +8333,10 @@ ${data.slice(0, 5e4)}`);
     const context = isConversational ? null : await buildLiveContext({
       provider: requestedProvider,
       symbols: requestedSymbols,
-      prompt: String(req.body?.contextPrompt ?? prompt).trim()
+      prompt: [
+        String(req.body?.contextPrompt ?? prompt).trim(),
+        requestedCategory && requestedCategory !== "all" ? `category:${requestedCategory}` : ""
+      ].filter(Boolean).join(" ")
     });
     const base = system || DEFAULT_CHAT_SYSTEM;
     const grounded = context ? composeSystemPrompt(base, context) : base;

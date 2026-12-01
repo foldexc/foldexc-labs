@@ -81,7 +81,7 @@ export function WalletPopover() {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label="Wallet and USDC balance"
-        className="flex h-[30px] items-center gap-2 rounded-[4px] border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 transition hover:bg-[var(--bg-subtle)]"
+        className="flex h-[32px] items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
       >
         <span
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${demo ? 'bg-amber-500' : 'bg-[var(--accent-emerald)]'}`}

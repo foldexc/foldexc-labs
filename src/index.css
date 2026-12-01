@@ -65,13 +65,14 @@
     --eq-n900: #121722;
     --eq-n950: #0b0e14;
 
-    /* ── Canonical Retro OS Paper & Ink Tokens (Light Mode) ────── */
-    --bg-canvas: #eae8e1;
-    --bg-surface: #f4f3ee;
-    --bg-subtle: #e2e0d7;
-    --border-strong: #181818;
-    --border-subtle: #cfcbc0;
-    --shadow-hard: 2px 2px 0px #181818;
+    /* ── Canonical Warm Paper Editorial Tokens (Light Mode) ────── */
+    --bg-canvas: #f5f2eb;
+    --bg-surface: #f9f7f2;
+    --bg-subtle: #efece4;
+    --border-strong: #c5bfb2;
+    --border-subtle: #d8d3c8;
+    --shadow-hard: 0 2px 12px rgba(24, 24, 22, 0.04);
+    --accent-forest: #1b4d2e;
 
     --surface-canvas: var(--bg-canvas);
     --surface-card: var(--bg-surface);
@@ -82,9 +83,9 @@
     --ink-border: var(--border-strong);
 
     /* ── Text ──────────────────────────────────────────────────── */
-    --text-primary: #141414;
-    --text-secondary: #52514c;
-    --text-muted: #78766e;
+    --text-primary: #181816;
+    --text-secondary: #6e6b63;
+    --text-muted: #7a776f;
     --text-tertiary: var(--text-secondary);
     --text-quaternary: var(--text-muted);
 
@@ -94,11 +95,11 @@
     --chat-user-border: #181818;
 
     /* ── Accents ───────────────────────────────────────────────── */
-    --eq-accent: #141414;
-    --accent-blue: #141414;
-    --accent-blue-hover: #2a2a28;
-    --accent-blue-soft: rgba(24, 24, 24, 0.08);
-    --accent-blue-line: #181818;
+    --eq-accent: #1b4d2e;
+    --accent-blue: #1b4d2e;
+    --accent-blue-hover: #143b23;
+    --accent-blue-soft: rgba(27, 77, 46, 0.1);
+    --accent-blue-line: #1b4d2e;
 
     --accent-emerald: #15803d;
     --accent-emerald-hover: #166534;
@@ -124,6 +125,7 @@
     --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas,
       var(--eq-cjk), monospace;
     --font-text: 'Geist', var(--eq-cjk), system-ui, sans-serif;
+    --font-editorial: 'Newsreader', Georgia, 'Times New Roman', serif;
 
     /* Type scale — tight, terminal-like leading and negative tracking
        on display sizes. */
@@ -135,14 +137,14 @@
     /* ── Geometry ──────────────────────────────────────────────── */
     --radius-sm: 4px;
     --radius-md: 4px;
-    --radius-lg: 6px;
-    --radius-xl: 6px;
-    --radius-chip: 4px;
+    --radius-lg: 16px;
+    --radius-xl: 16px;
+    --radius-chip: 9999px;
 
-    /* ── Shadows — 1-Bit Retro OS hard offset stack ────────────── */
-    --sh-1: 2px 2px 0px #181818;
-    --sh-2: 3px 3px 0px #181818;
-    --sh-3: 4px 4px 0px #181818;
+    /* ── Shadows — Warm Paper Ambient Elevation ────────────────── */
+    --sh-1: 0 2px 12px rgba(24, 24, 22, 0.04);
+    --sh-2: 0 6px 20px rgba(24, 24, 22, 0.07);
+    --sh-3: 0 12px 32px rgba(24, 24, 22, 0.1);
 
     /* ── Motion ────────────────────────────────────────────────── */
     --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -172,10 +174,10 @@
        these are the tokens that page's own stylesheet resolves to.
        They are kept separate from the app-wide surfaces so the
        clone can be adjusted without touching the rest of FOLDEXC. */
-    --mkt-card-bg: #f4f3ee;
-    --mkt-card-line: #181818;
-    --mkt-seg-bg: #dfddd4;
-    --mkt-seg-active: #f4f3ee;
+    --mkt-card-bg: #f9f7f2;
+    --mkt-card-line: #d8d3c8;
+    --mkt-seg-bg: #efece4;
+    --mkt-seg-active: #f9f7f2;
     --mkt-mcs-btc: #f7931a;
     --mkt-mcs-eth: #627eea;
     --mkt-mcs-st: #26a17b;
@@ -205,12 +207,13 @@
   html.dark {
     color-scheme: dark;
 
-    --bg-canvas: #111110;
-    --bg-surface: #181816;
-    --bg-subtle: #22221f;
-    --border-strong: #3e3d38;
-    --border-subtle: #2a2a26;
-    --shadow-hard: 2px 2px 0px #000000;
+    --bg-canvas: #141413;
+    --bg-surface: #1c1b19;
+    --bg-subtle: #242320;
+    --border-strong: #3a3833;
+    --border-subtle: #2e2d2a;
+    --shadow-hard: 0 2px 16px rgba(0, 0, 0, 0.35);
+    --accent-forest: #4ade80;
 
     --surface-canvas: var(--bg-canvas);
     --surface-card: var(--bg-surface);
@@ -218,10 +221,10 @@
     --surface-sunken: var(--bg-subtle);
     --surface-line: var(--border-subtle);
     --surface-line-strong: var(--border-strong);
-    --ink-border: var(--border-strong);
+    --ink-border: var(--border-subtle);
 
-    --text-primary: #eceae2;
-    --text-secondary: #a6a49c;
+    --text-primary: #f2efe9;
+    --text-secondary: #9a968e;
     --text-muted: #73716a;
     --text-tertiary: var(--text-secondary);
     --text-quaternary: var(--text-muted);
@@ -230,11 +233,11 @@
     --chat-user-fg: #121210;
     --chat-user-border: #d8d6ce;
 
-    --eq-accent: #eae8e1;
-    --accent-blue: #eae8e1;
-    --accent-blue-hover: #d8d6ce;
-    --accent-blue-soft: rgba(234, 232, 225, 0.12);
-    --accent-blue-line: #d8d6ce;
+    --eq-accent: #2e7d4b;
+    --accent-blue: #4ade80;
+    --accent-blue-hover: #38945a;
+    --accent-blue-soft: rgba(74, 222, 128, 0.14);
+    --accent-blue-line: #4ade80;
 
     --accent-emerald: #22c55e;
     --accent-emerald-hover: #4ade80;
@@ -252,15 +255,15 @@
     --accent-rose: #ef4444;
     --accent-solana: #a78bfa;
 
-    --sh-1: 2px 2px 0px #000000;
-    --sh-2: 3px 3px 0px #000000;
-    --sh-3: 4px 4px 0px #000000;
+    --sh-1: 0 2px 16px rgba(0, 0, 0, 0.35);
+    --sh-2: 0 6px 24px rgba(0, 0, 0, 0.45);
+    --sh-3: 0 12px 36px rgba(0, 0, 0, 0.55);
 
-    /* ── eqn parity tokens (dark) ─────────────────────────────── */
-    --mkt-card-bg: #1a1a17;
-    --mkt-card-line: #3a3934;
-    --mkt-seg-bg: #121210;
-    --mkt-seg-active: #22221e;
+    /* ── Warm Paper Editorial tokens (dark) ────────────────────── */
+    --mkt-card-bg: #1c1b19;
+    --mkt-card-line: #2e2d2a;
+    --mkt-seg-bg: #141413;
+    --mkt-seg-active: #242320;
     --mkt-mcs-btc: #f7a23b;
     --mkt-mcs-eth: #8196f0;
     --mkt-mcs-st: #35b98e;
@@ -361,31 +364,31 @@
    Components
    ═══════════════════════════════════════════════════════════════════════ */
 @layer components {
-  /* ── Canonical Retro OS Paper & Ink Component Primitives ─────── */
+  /* ── Canonical Warm Paper Editorial Component Primitives ─────── */
 
   .os-card {
-    @apply rounded-[6px] border-[1.5px];
+    @apply rounded-2xl border;
     background-color: var(--bg-surface);
-    border-color: var(--border-strong);
-    box-shadow: var(--shadow-hard);
+    border-color: var(--border-subtle);
+    box-shadow: var(--sh-1);
     color: var(--text-primary);
   }
 
   .os-panel {
-    @apply rounded-[6px] border-[1.5px];
+    @apply rounded-2xl border;
     background-color: var(--bg-surface);
-    border-color: var(--border-strong);
+    border-color: var(--border-subtle);
     color: var(--text-primary);
   }
 
   .os-header {
-    @apply flex h-9 shrink-0 items-center justify-between gap-2 border-b px-3.5;
+    @apply flex h-10 shrink-0 items-center justify-between gap-2 border-b px-4;
     border-color: var(--border-subtle);
-    background-color: color-mix(in srgb, var(--bg-subtle) 60%, transparent);
+    background-color: color-mix(in srgb, var(--bg-subtle) 50%, transparent);
   }
 
   .os-title {
-    @apply text-[13px] font-bold tracking-tight;
+    @apply text-[13px] font-semibold tracking-tight;
     color: var(--text-primary);
   }
 
@@ -400,28 +403,28 @@
   }
 
   .os-btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-[4px] border-[1.5px] px-2.5 py-1 text-[12px] font-medium transition active:translate-x-[1px] active:translate-y-[1px] active:shadow-none;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors duration-150;
     background-color: var(--bg-surface);
-    border-color: var(--border-strong);
-    box-shadow: var(--shadow-hard);
+    border-color: var(--border-subtle);
     color: var(--text-primary);
   }
 
   .os-btn:hover {
     background-color: var(--bg-subtle);
+    border-color: var(--border-strong);
   }
 
   .os-pill {
-    @apply inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[11px] font-medium transition-colors;
-    border-color: var(--border-strong);
+    @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors duration-150;
+    border-color: var(--border-subtle);
     background-color: var(--bg-surface);
     color: var(--text-secondary);
   }
 
   .os-input {
-    @apply rounded-[4px] border-[1.5px] px-2.5 py-1 text-[12.5px] outline-none transition-colors;
-    background-color: var(--bg-surface);
-    border-color: var(--border-strong);
+    @apply rounded-full border px-3 py-1 text-[12.5px] outline-none transition-colors duration-150;
+    background-color: var(--bg-subtle);
+    border-color: var(--border-subtle);
     color: var(--text-primary);
   }
 
@@ -429,7 +432,7 @@
     color: var(--text-muted);
   }
 
-  /* ── Surfaces — 1-Bit Retro OS Paper & Ink ────────────────────── */
+  /* ── Surfaces — Warm Paper Editorial ─────────────────────────── */
 
   .card {
     @apply os-card;
@@ -437,52 +440,50 @@
 
   .card-crisp {
     @apply card;
-    border-color: var(--surface-line-strong);
+    border-color: var(--border-subtle);
   }
 
   html.dark .card {
     background-color: var(--surface-card);
-    border-color: var(--ink-border);
+    border-color: var(--border-subtle);
     box-shadow: var(--sh-1);
   }
 
   .card-interactive {
-    @apply card transition;
+    @apply card transition duration-150;
     transition-timing-function: var(--ease-out);
   }
 
   .card-interactive:hover {
-    border-color: var(--surface-line-strong);
+    border-color: var(--border-strong);
     box-shadow: var(--sh-2);
-    transform: translate(-1px, -1px);
   }
 
   .card-interactive:active {
-    box-shadow: none;
-    transform: translate(1px, 1px);
+    box-shadow: var(--sh-1);
   }
 
   .surface {
-    @apply rounded-[6px] border-[1.5px];
+    @apply rounded-2xl border;
     background-color: var(--surface-card);
-    border-color: var(--ink-border);
+    border-color: var(--border-subtle);
     box-shadow: var(--sh-1);
     color: var(--text-primary);
   }
 
   html.dark .surface {
     background-color: var(--surface-card);
-    border-color: var(--ink-border);
+    border-color: var(--border-subtle);
   }
 
   .surface-muted {
-    @apply rounded-[6px] border-[1.5px] bg-[var(--surface-sunken)];
-    border-color: var(--ink-border);
+    @apply rounded-2xl border bg-[var(--surface-sunken)];
+    border-color: var(--border-subtle);
   }
 
   html.dark .surface-muted {
-    @apply bg-[#22221e];
-    border-color: var(--ink-border);
+    @apply bg-[#242320];
+    border-color: var(--border-subtle);
   }
 
   .text-dim {
@@ -495,70 +496,68 @@
 
   /* ── Buttons ──────────────────────────────────────────────────── */
 
-  /* Controls are sharp, compact and high-contrast: a 6px radius, a
-     1px structural border, and a medium weight that stays legible at
-     13px. No soft pastel fills, no oversized rounded boxes. */
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-[4px] border-[1.5px] px-3 py-1.5
-           text-[13px] font-medium leading-none transition-all duration-100
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full border px-3.5 py-1.5
+           text-[13px] font-medium leading-none transition-all duration-150
            disabled:cursor-not-allowed disabled:opacity-45;
-    border-color: var(--ink-border);
+    border-color: var(--border-subtle);
     transition-timing-function: var(--ease-out);
   }
 
-  /* Primary action — tactile retro press state. */
   .btn-primary {
-    @apply btn bg-[var(--eq-accent)] font-semibold;
-    border-color: var(--ink-border);
-    color: var(--surface-card);
-    box-shadow: var(--sh-1);
+    @apply btn bg-[#1B4D2E] font-semibold text-white;
+    background-color: #1b4d2e;
+    color: #ffffff;
+    border-color: #1b4d2e;
   }
 
   html.dark .btn-primary {
-    color: #121210;
-    border-color: #d8d6ce;
+    background-color: #2e7d4b;
+    color: #ffffff;
+    border-color: #2e7d4b;
   }
 
   .btn-primary:hover:not(:disabled) {
-    background-color: var(--accent-blue-hover);
+    background-color: #143b23;
+    border-color: #143b23;
+  }
+
+  html.dark .btn-primary:hover:not(:disabled) {
+    background-color: #38945a;
+    border-color: #38945a;
   }
 
   .btn-primary:active:not(:disabled) {
-    transform: translate(1px, 1px);
-    box-shadow: none;
+    opacity: 0.92;
   }
 
-  /* Live / settled / Solana state — emerald with tactile press. */
   .btn-emerald {
-    @apply btn bg-[var(--accent-emerald)] font-semibold text-white
-           hover:bg-[var(--accent-emerald-hover)];
-    border-color: var(--ink-border);
-    box-shadow: var(--sh-1);
+    @apply btn bg-[#1B4D2E] font-semibold text-white hover:bg-[#143b23];
+    border-color: #1b4d2e;
   }
 
   .btn-emerald:active:not(:disabled) {
-    transform: translate(1px, 1px);
-    box-shadow: none;
+    opacity: 0.92;
   }
 
   .btn-ghost {
     @apply btn bg-[var(--surface-card)] text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)];
-    border-color: var(--ink-border);
+    border-color: var(--border-subtle);
   }
 
   .btn-ghost:hover:not(:disabled) {
-    border-color: var(--surface-line-strong);
+    border-color: var(--border-strong);
     color: var(--text-primary);
   }
 
   .btn-ghost:active:not(:disabled) {
-    transform: translate(1px, 1px);
+    opacity: 0.92;
   }
 
   .btn-sunken {
     @apply btn bg-[var(--surface-sunken)] text-[var(--text-secondary)]
            hover:bg-[var(--surface-raised)];
-    border-color: var(--surface-line);
+    border-color: var(--border-subtle);
   }
 
   /* Icon-only controls keep a 32px hit area even when the glyph is 16px. */
@@ -567,21 +566,21 @@
   }
 
   .input {
-    @apply w-full rounded-[4px] border-[1.5px] px-3 py-1.5 text-[13px] outline-none transition
+    @apply w-full rounded-full border px-3.5 py-1.5 text-[13px] outline-none transition duration-150
            placeholder:text-[var(--text-quaternary)];
     background-color: var(--surface-card);
-    border-color: var(--ink-border);
+    border-color: var(--border-subtle);
     color: var(--text-primary);
     transition-timing-function: var(--ease-out);
   }
 
   html.dark .input {
     background-color: var(--surface-sunken);
-    border-color: var(--ink-border);
+    border-color: var(--border-subtle);
   }
 
   .input:focus {
-    border-color: var(--eq-accent);
+    border-color: var(--accent-forest);
     box-shadow: 0 0 0 3px var(--accent-blue-soft);
   }
 
@@ -718,21 +717,30 @@
     color: var(--chat-user-fg);
   }
 
+  .font-editorial {
+    font-family: var(--font-editorial);
+  }
+
   /* ── Chat workspace ────────────────────────────────────────────── */
   .composer {
-    @apply rounded-[6px] border-[1.5px];
+    @apply rounded-[24px] border;
     background-color: var(--bg-surface);
-    border-color: var(--border-strong);
-    box-shadow: var(--shadow-hard);
-    transition-timing-function: var(--ease-out);
+    border-color: var(--border-subtle);
+    box-shadow: 0 2px 14px rgba(24, 24, 22, 0.03);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
   }
   html.dark .composer {
     background-color: var(--bg-surface);
+    box-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
   }
 
   .composer:focus-within {
-    border-color: var(--border-strong);
-    box-shadow: var(--sh-2);
+    border-color: #b8b2a4;
+    box-shadow: 0 4px 20px rgba(24, 24, 22, 0.06);
+  }
+  html.dark .composer:focus-within {
+    border-color: #4a4842;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
   }
 
   .skeleton {
@@ -1285,10 +1293,6 @@ html.light .provider-badge {
    Utility overrides for legacy slate/ink utility classes
    These keep older components readable without touching every file.
    ═══════════════════════════════════════════════════════════════════════ */
-html.light .text-white {
-  color: var(--text-primary);
-}
-
 html.light .text-slate-100,
 html.light .text-slate-200 {
   color: #222833;
@@ -1475,33 +1479,33 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 
 @layer base {
   :root {
-    /* ── Terminal surfaces — 1-Bit Retro OS Paper & Ink ────────── */
-    --term-canvas: #eae8e1;
-    --term-panel: #f4f3ee;
-    --term-elevated: #dfddd4;
-    --term-sunken: #dfddd4;
-    --term-line: #181818;
-    --term-line-strong: #181818;
+    /* ── Terminal surfaces — Warm Paper Editorial ──────────────── */
+    --term-canvas: #f5f2eb;
+    --term-panel: #f9f7f2;
+    --term-elevated: #efece4;
+    --term-sunken: #efece4;
+    --term-line: #d8d3c8;
+    --term-line-strong: #c5bfb2;
 
-    --term-fg: #141414;
-    --term-fg-2: #2e2d29;
-    --term-fg-3: #52514c;
+    --term-fg: #181816;
+    --term-fg-2: #4b4943;
+    --term-fg-3: #6e6b63;
 
     /* ── Terminal direction ────────────────────────────────────── */
-    --term-up: #15803d;
-    --term-up-fill: #15803d;
-    --term-up-soft: rgba(21, 128, 61, 0.12);
-    --term-down: #b91c1c;
-    --term-down-fill: #b91c1c;
-    --term-down-soft: rgba(185, 28, 28, 0.12);
+    --term-up: #1b4d2e;
+    --term-up-fill: #1b4d2e;
+    --term-up-soft: rgba(27, 77, 46, 0.12);
+    --term-down: #dc2626;
+    --term-down-fill: #dc2626;
+    --term-down-soft: rgba(220, 38, 38, 0.12);
 
     /* ── Terminal accent ───────────────────────────────────────── */
-    --term-accent: #141414;
-    --term-accent-fg: #f4f3ee;
+    --term-accent: #1b4d2e;
+    --term-accent-fg: #ffffff;
 
     /* ── Terminal geometry ─────────────────────────────────────── */
-    --term-radius: 6px;
-    --term-radius-sm: 4px;
+    --term-radius: 16px;
+    --term-radius-sm: 9999px;
     --term-row-h: 22px;
     --term-col-left: 276px;
     --term-col-right: 270px;
@@ -1514,26 +1518,26 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   }
 
   html.dark {
-    --term-canvas: #121210;
-    --term-panel: #1a1a17;
-    --term-elevated: #22221e;
-    --term-sunken: #161613;
-    --term-line: #3a3934;
-    --term-line-strong: #d8d6ce;
+    --term-canvas: #141413;
+    --term-panel: #1c1b19;
+    --term-elevated: #242320;
+    --term-sunken: #242320;
+    --term-line: #2e2d2a;
+    --term-line-strong: #3e3d38;
 
-    --term-fg: #eae8e1;
-    --term-fg-2: #cfcdc4;
-    --term-fg-3: #a09e95;
+    --term-fg: #f2efe9;
+    --term-fg-2: #c9c5bc;
+    --term-fg-3: #9a968e;
 
-    --term-up: #22c55e;
-    --term-up-fill: #22c55e;
-    --term-up-soft: rgba(34, 197, 94, 0.16);
-    --term-down: #ef4444;
+    --term-up: #4ade80;
+    --term-up-fill: #2e7d4b;
+    --term-up-soft: rgba(74, 222, 128, 0.15);
+    --term-down: #f87171;
     --term-down-fill: #ef4444;
-    --term-down-soft: rgba(239, 68, 68, 0.16);
+    --term-down-soft: rgba(248, 113, 113, 0.15);
 
-    --term-accent: #eae8e1;
-    --term-accent-fg: #121210;
+    --term-accent: #2e7d4b;
+    --term-accent-fg: #ffffff;
   }
 }
 

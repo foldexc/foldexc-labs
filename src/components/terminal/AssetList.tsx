@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, Star } from 'lucide-react';
 import {
   ALL_ASSETS,
   resolveAssetQuery,
@@ -28,15 +28,17 @@ import { CoinLogo, Num, deltaTone } from './TerminalPrimitives';
  * above the chart has no tabs of its own, so the same control is never
  * rendered twice on one screen.
  */
+type ExtraFilter = 'all' | 'crypto' | 'stonk' | 'solana_dex' | 'gainers';
+
 const FILTERS: Array<{
-  id: 'all' | AssetCategory | 'watchlist';
+  id: ExtraFilter;
   label: string;
-  icon?: typeof Star;
 }> = [
   { id: 'all', label: 'All' },
   { id: 'crypto', label: 'Crypto' },
   { id: 'stonk', label: 'Stonks' },
-  { id: 'watchlist', label: '', icon: Star },
+  { id: 'solana_dex', label: 'Solana DEX' },
+  { id: 'gainers', label: 'Top Gainers' },
 ];
 
 export interface AssetListProps {
@@ -82,6 +84,15 @@ export function AssetList({
   const [pasted, setPasted] = useState<string | null>(null);
   const [remoteHits, setRemoteHits] = useState<TerminalAsset[]>([]);
   const [searchingRemote, setSearchingRemote] = useState(false);
+  const [panelMode, setPanelMode] = useState<'signal' | 'lists'>(
+    filter === 'watchlist' ? 'lists' : 'signal',
+  );
+  const [extraFilter, setExtraFilter] = useState<ExtraFilter>(
+    filter === 'crypto' || filter === 'stonk' ? filter : 'all',
+  );
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
 
   // Track previous prices to flash green/red on 3s live ticks.
   const prevPricesRef = useRef<Record<string, number>>({});
@@ -177,10 +188,18 @@ export function AssetList({
     const clean = query.trim().toLowerCase();
     let list = assets;
 
-    if (filter === 'crypto') list = list.filter((a) => a.category === 'crypto');
-    if (filter === 'stonk') list = list.filter((a) => a.category === 'stonk');
-    if (filter === 'watchlist') {
+    if (panelMode === 'lists' || filter === 'watchlist') {
       list = list.filter((a) => a.watch || starred.includes(a.symbol));
+    } else if (extraFilter === 'crypto' || filter === 'crypto') {
+      list = list.filter((a) => a.category === 'crypto');
+    } else if (extraFilter === 'stonk' || filter === 'stonk') {
+      list = list.filter((a) => a.category === 'stonk');
+    } else if (extraFilter === 'solana_dex') {
+      list = list.filter((a) => a.category === 'crypto' && !a.mint.startsWith('hl:'));
+    } else if (extraFilter === 'gainers') {
+      list = [...list]
+        .filter((a) => (stats[a.symbol]?.change24h ?? 0) > 0)
+        .sort((a, b) => (stats[b.symbol]?.change24h ?? 0) - (stats[a.symbol]?.change24h ?? 0));
     }
 
     if (clean.length > 0) {
@@ -192,7 +211,7 @@ export function AssetList({
           a.mint.toLowerCase().includes(clean),
       );
 
-      if (filter !== 'stonk' && filter !== 'watchlist' && remoteHits.length > 0) {
+      if (extraFilter !== 'stonk' && panelMode !== 'lists' && remoteHits.length > 0) {
         const seenMints = new Set(list.map((a) => a.mint));
         const extra = remoteHits.filter((r) => !seenMints.has(r.mint));
         list = [...list, ...extra];
@@ -200,7 +219,26 @@ export function AssetList({
     }
 
     return list;
-  }, [assets, filter, query, starred, remoteHits]);
+  }, [assets, filter, extraFilter, panelMode, query, starred, remoteHits, stats]);
+
+  if (collapsed) {
+    return (
+      <aside
+        className="flex h-full w-[44px] shrink-0 flex-col items-center border-r py-2 [background:var(--term-panel)] [border-color:var(--term-line)]"
+        aria-label="Collapsed asset sidebar"
+      >
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          aria-label="Expand asset sidebar"
+          title="Expand asset sidebar"
+          className="flex h-7 w-7 items-center justify-center rounded-full border [border-color:var(--term-line)] [color:var(--term-fg-2)] hover:[background:var(--term-sunken)]"
+        >
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </aside>
+    );
+  }
 
   return (
     <aside
@@ -208,76 +246,151 @@ export function AssetList({
         [border-color:var(--term-line)]"
       style={{ width: 'var(--term-col-left)' }}
     >
-      {/* ── Search ───────────────────────────────────────────────── */}
-      <div className="shrink-0 p-2 pb-1.5">
-        <div
-          className="flex items-center gap-1.5 rounded-[var(--term-radius-sm)] border px-2
-            [border-color:var(--term-line)] [background:var(--term-elevated)]"
-        >
-          <Search className="h-[13px] w-[13px] shrink-0 [color:var(--term-fg-3)]" aria-hidden="true" />
-          <input
-            value={query}
-            onChange={(e) => {
-              onQueryChange(e.target.value);
-              setPasted(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && pastedAsset) {
-                onSelect(pastedAsset);
-                setPasted(pastedAsset.symbol);
-              }
-            }}
-            placeholder="Search asset or paste mint…"
-            aria-label="Search asset or paste mint address"
-            className="h-[30px] w-full bg-transparent text-[12px] outline-none
-              placeholder:[color:var(--term-fg-3)] [color:var(--term-fg)]"
-          />
-        </div>
-        {pastedAsset && (
+      {/* ── Top Control Row: Signal | Lists + Search / Filter / Collapse ── */}
+      <div className="flex shrink-0 items-center justify-between gap-1.5 border-b px-2 py-2 [border-color:var(--term-line)]">
+        <div className="inline-flex items-center rounded-full p-0.5 [background:var(--term-sunken)]">
           <button
             type="button"
             onClick={() => {
-              onSelect(pastedAsset);
-              setPasted(pastedAsset.symbol);
+              setPanelMode('signal');
+              if (filter === 'watchlist') onFilterChange('all');
             }}
-            className="mt-1.5 flex w-full items-center gap-1.5 rounded border px-1.5 py-1
-              text-[10.5px] [border-color:var(--term-line)] [color:var(--term-fg-2)]
-              hover:[background:var(--term-sunken)]"
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              panelMode === 'signal'
+                ? 'shadow-sm [background:var(--term-panel)] [color:var(--term-fg)]'
+                : '[color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
+            }`}
           >
-            <CoinLogo src={pastedAsset.logoUri} symbol={pastedAsset.symbol} size={14} />
-            Open <span className="font-semibold">{pastedAsset.symbol}</span>
+            Signal
           </button>
-        )}
+          <button
+            type="button"
+            onClick={() => {
+              setPanelMode('lists');
+              onFilterChange('watchlist');
+            }}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              panelMode === 'lists'
+                ? 'shadow-sm [background:var(--term-panel)] [color:var(--term-fg)]'
+                : '[color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
+            }`}
+          >
+            Lists
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setSearchOpen((v) => !v)}
+            aria-label="Toggle asset search"
+            title="Search assets"
+            className={`flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
+              searchOpen || query.length > 0
+                ? 'border-[#1B4D2E] bg-[#1B4D2E]/10 text-[#1B4D2E] dark:border-[#4ADE80] dark:text-[#4ADE80]'
+                : '[border-color:var(--term-line)] [color:var(--term-fg-3)] hover:[background:var(--term-sunken)] hover:[color:var(--term-fg)]'
+            }`}
+          >
+            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-label="Toggle asset filters"
+            title="Filter categories"
+            className="relative flex h-7 w-7 items-center justify-center rounded-full border [border-color:var(--term-line)] [color:var(--term-fg-3)] hover:[background:var(--term-sunken)] hover:[color:var(--term-fg)]"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            {extraFilter !== 'all' && (
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#1B4D2E] dark:bg-[#4ADE80]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCollapsed(true)}
+            aria-label="Collapse asset sidebar"
+            title="Collapse sidebar"
+            className="flex h-7 w-7 items-center justify-center rounded-full border [border-color:var(--term-line)] [color:var(--term-fg-3)] hover:[background:var(--term-sunken)] hover:[color:var(--term-fg)]"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
+      {/* ── Inline Search Input ──────────────────────────────────── */}
+      {(searchOpen || query.length > 0) && (
+        <div className="shrink-0 px-2 pt-2">
+          <div
+            className="flex items-center gap-1.5 rounded-full border px-2.5
+              [border-color:var(--term-line)] [background:var(--term-elevated)]"
+          >
+            <Search className="h-[13px] w-[13px] shrink-0 [color:var(--term-fg-3)]" aria-hidden="true" />
+            <input
+              value={query}
+              onChange={(e) => {
+                onQueryChange(e.target.value);
+                setPasted(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && pastedAsset) {
+                  onSelect(pastedAsset);
+                  setPasted(pastedAsset.symbol);
+                }
+              }}
+              placeholder="Search asset or paste mint…"
+              aria-label="Search asset or paste mint address"
+              className="h-[28px] w-full bg-transparent text-[12px] outline-none
+                placeholder:[color:var(--term-fg-3)] [color:var(--term-fg)]"
+            />
+          </div>
+          {pastedAsset && (
+            <button
+              type="button"
+              onClick={() => {
+                onSelect(pastedAsset);
+                setPasted(pastedAsset.symbol);
+              }}
+              className="mt-1.5 flex w-full items-center gap-1.5 rounded-full border px-2 py-1
+                text-[10.5px] [border-color:var(--term-line)] [color:var(--term-fg-2)]
+                hover:[background:var(--term-sunken)]"
+            >
+              <CoinLogo src={pastedAsset.logoUri} symbol={pastedAsset.symbol} size={14} />
+              Open <span className="font-semibold">{pastedAsset.symbol}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* ── Filter pills ─────────────────────────────────────────── */}
-      <div className="shrink-0 px-2 pb-1.5">
-        <div className="flex items-center gap-1">
+      {filtersOpen && panelMode === 'signal' && (
+        <div className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto px-2 py-1.5">
           {FILTERS.map((pill) => {
-            const on = filter === pill.id;
-            const Icon = pill.icon;
+            const on = extraFilter === pill.id;
             return (
               <button
                 key={pill.id}
                 type="button"
-                onClick={() => onFilterChange(pill.id)}
+                onClick={() => {
+                  setExtraFilter(pill.id);
+                  if (pill.id === 'crypto' || pill.id === 'stonk') onFilterChange(pill.id);
+                  else onFilterChange('all');
+                }}
                 aria-pressed={on}
-                aria-label={pill.id === 'watchlist' ? 'Watchlist only' : pill.label}
-                title={pill.id === 'watchlist' ? 'Watchlist only' : pill.label}
-                className={`flex h-[22px] items-center gap-1 rounded-md border px-2 text-[10.5px]
+                className={`inline-flex h-[22px] shrink-0 items-center rounded-full border px-2.5 text-[10.5px]
                   font-medium leading-none transition-colors ${
                     on
-                      ? '[background:var(--term-fg)] [border-color:var(--term-fg)] [color:var(--term-canvas)]'
-                      : '[border-color:var(--term-line)] [color:var(--term-fg-3)] hover:[color:var(--term-fg-2)]'
+                      ? 'border-[#1B4D2E] bg-[#1B4D2E] text-white dark:border-[#2E7D4B] dark:bg-[#2E7D4B]'
+                      : '[border-color:var(--term-line)] [color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
                   }`}
               >
-                {Icon && <Icon className="h-[11px] w-[11px]" aria-hidden="true" />}
                 {pill.label}
               </button>
             );
           })}
         </div>
-      </div>
+      )}
 
       {/* ── Table header ─────────────────────────────────────────── */}
       <div
@@ -293,7 +406,7 @@ export function AssetList({
       <div className="min-h-0 flex-1 overflow-y-auto">
         {rows.length === 0 && (
           <p className="px-2.5 py-4 text-[11px] leading-relaxed [color:var(--term-fg-3)]">
-            {searchingRemote ? `Searching Jupiter for “${query}”…` : `No pair matches “${query}”.`}
+            {searchingRemote ? `Searching FOLDEXC for “${query}”…` : `No pair matches “${query}”.`}
           </p>
         )}
 

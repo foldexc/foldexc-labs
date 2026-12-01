@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { Globe, Info, Search } from 'lucide-react';
+import { AssetInfoModal } from '../AssetInfoModal';
 import {
   ALL_ASSETS,
   type TerminalAsset,
@@ -54,6 +57,7 @@ export function TerminalHeader({
   starred,
   onToggleStar,
 }: TerminalHeaderProps) {
+  const [infoOpen, setInfoOpen] = useState(false);
   const isPerps = mode === 'perps';
 
   /**
@@ -63,8 +67,11 @@ export function TerminalHeader({
    * position is actually marked against.
    */
   const price = isPerps && markPrice > 0 ? markPrice : stats?.price ?? asset.fallbackPrice;
-  const change1h = isPerps ? 0 : stats?.change1h ?? 0;
-  const activeChange24h = isPerps ? change24h ?? 0 : stats?.change24h ?? 0;
+  const change1h = stats?.change1h ?? 0;
+  const activeChange24h =
+    isPerps && change24h !== undefined && change24h !== 0
+      ? change24h
+      : (stats?.change24h ?? change24h ?? 0);
 
   return (
     <div
@@ -87,38 +94,92 @@ export function TerminalHeader({
         <StarIcon filled={starred} />
       </button>
 
-      {/* ── Logo + ticker + mint ────────────────────────────────── */}
-      <div className="flex shrink-0 items-center gap-2">
-        <CoinLogo src={stats?.logoUri ?? asset.logoUri} symbol={asset.symbol} size={26} />
-        <span className="text-[14px] font-semibold leading-none tracking-tight [color:var(--term-fg)]">
-          {asset.symbol}
-        </span>
-        {asset.category === 'stonk' && (
-          <span
-            className="shrink-0 rounded px-[3px] text-[8.5px] font-semibold uppercase
-              leading-[13px] [background:var(--term-sunken)] [color:var(--term-fg-3)]"
-            title="Tokenized equity on Solana"
-          >
-            Eq
-          </span>
-        )}
-        {isPerps && perpCoin ? (
-          <span
-            className="inline-flex shrink-0 items-center rounded border px-1.5 py-[2px]
-              text-[10px] leading-none [border-color:var(--term-line)]
-              [color:var(--term-fg-2)]"
-            title="Hyperliquid coin name"
-          >
-            <span className="term-num">{perpCoin}</span>
-          </span>
-        ) : (
-          <MintPill mint={asset.mint} />
-        )}
+      {/* ── Logo + ticker + mint/venue sub-row ──────────────────── */}
+      <div className="flex shrink-0 items-center gap-2.5">
+        <CoinLogo
+          src={stats?.logoUri ?? asset.logoUri}
+          symbol={asset.symbol}
+          category={asset.category}
+          size={32}
+        />
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[15px] font-bold leading-none tracking-tight [color:var(--term-fg)]">
+              {asset.symbol}
+            </span>
+            {asset.category === 'stonk' && (
+              <span
+                className="shrink-0 rounded-full px-1.5 py-[2px] text-[8.5px] font-semibold uppercase
+                  leading-none [background:var(--term-sunken)] [color:var(--term-fg-3)]"
+                title="Tokenized equity"
+              >
+                Eq
+              </span>
+            )}
+          </div>
+          <div className="mt-1 flex items-center gap-1.5">
+            {isPerps && perpCoin ? (
+              <span
+                className="inline-flex shrink-0 items-center rounded-full border px-2 py-[2px]
+                  text-[10px] leading-none [border-color:var(--term-line)]
+                  [color:var(--term-fg-2)]"
+                title="Hyperliquid coin ID"
+              >
+                <span className="term-num">{perpCoin}</span>
+              </span>
+            ) : (
+              <MintPill mint={asset.mint} className="!rounded-full" />
+            )}
+            <a
+              href={
+                asset.mint && !asset.mint.startsWith('hl:')
+                  ? `https://solscan.io/token/${asset.mint}`
+                  : `https://app.hyperliquid.xyz/trade/${encodeURIComponent(perpCoin ?? asset.symbol)}`
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              title="View on Explorer"
+              aria-label="View on Explorer"
+              className="rounded-full p-0.5 [color:var(--term-fg-3)] hover:[color:var(--term-fg)]"
+            >
+              <Search className="h-3 w-3" aria-hidden="true" />
+            </a>
+            <button
+              type="button"
+              onClick={() => setInfoOpen(true)}
+              title={`Asset details & on-chain breakdown for ${asset.symbol}`}
+              aria-label={`Open ${asset.symbol} asset info`}
+              className="rounded-full p-0.5 transition-colors [color:var(--term-fg-3)] hover:[background:var(--term-sunken)] hover:[color:var(--term-fg)]"
+            >
+              <Info className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <a
+              href={`https://x.com/search?q=${encodeURIComponent(`$${asset.symbol}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`Search $${asset.symbol} on X`}
+              aria-label={`Search ${asset.symbol} on X`}
+              className="rounded-full px-0.5 font-mono text-[10px] font-bold [color:var(--term-fg-3)] hover:[color:var(--term-fg)]"
+            >
+              𝕏
+            </a>
+            <a
+              href={`https://dexscreener.com/solana/${encodeURIComponent(asset.mint)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open market page"
+              aria-label="Open market page"
+              className="rounded-full p-0.5 [color:var(--term-fg-3)] hover:[color:var(--term-fg)]"
+            >
+              <Globe className="h-3 w-3" aria-hidden="true" />
+            </a>
+          </div>
+        </div>
       </div>
 
       {/* ── Live price ──────────────────────────────────────────── */}
       <div className="flex shrink-0 items-baseline gap-2">
-        <Num className="text-[19px] font-semibold leading-none tracking-tight [color:var(--term-fg)]">
+        <Num className="text-[20px] font-bold leading-none tracking-tight [color:var(--term-fg)]">
           ${formatPrice(price)}
         </Num>
       </div>
@@ -132,41 +193,53 @@ export function TerminalHeader({
           {formatPct(activeChange24h)}
         </Num>
       </Stat>
-      {isPerps ? (
-        <>
-          <Stat label="Venue">
-            <Num>Hyperliquid</Num>
-          </Stat>
-          <Stat label="Max Leverage">
-            <Num>{asset.maxLeverage ?? 20}x</Num>
-          </Stat>
-        </>
-      ) : (
-        <>
-          <Stat label="24h Volume">
-            <Num>{formatCompactUsd(stats?.volume24h ?? 0)}</Num>
-          </Stat>
-          <Stat label="Market Cap">
-            <Num>{formatCompactUsd(stats?.marketCap ?? 0)}</Num>
-          </Stat>
-          <Stat label="FDV">
-            <Num>{formatCompactUsd(stats?.fdv ?? 0)}</Num>
-          </Stat>
-          <Stat label="Liquidity">
-            <Num>{formatCompactUsd(stats?.liquidity ?? 0)}</Num>
-          </Stat>
-        </>
+      {(stats?.volume24h ?? 0) > 0 && (
+        <Stat label="24h Volume">
+          <Num>{formatCompactUsd(stats?.volume24h ?? 0)}</Num>
+        </Stat>
+      )}
+      {!isPerps && (stats?.marketCap ?? 0) > 0 && (
+        <Stat label="Market Cap">
+          <Num>{formatCompactUsd(stats?.marketCap ?? 0)}</Num>
+        </Stat>
+      )}
+      {!isPerps && (stats?.fdv ?? 0) > 0 && (
+        <Stat label="FDV">
+          <Num>{formatCompactUsd(stats?.fdv ?? 0)}</Num>
+        </Stat>
+      )}
+      {!isPerps && (stats?.liquidity ?? 0) > 0 && (
+        <Stat label="Liquidity">
+          <Num>{formatCompactUsd(stats?.liquidity ?? 0)}</Num>
+        </Stat>
+      )}
+      {isPerps && (
+        <Stat label="Max Leverage">
+          <Num>{asset.maxLeverage ?? 20}x</Num>
+        </Stat>
       )}
 
       {/* ── Venue badge ────────────────────────────────────────── */}
       {isPerps && (
         <span
-          className="ml-auto shrink-0 rounded-full px-2 py-[3px] text-[10px] font-semibold uppercase
+          className="ml-auto shrink-0 rounded-full px-2.5 py-[3px] text-[10px] font-semibold uppercase
             leading-none [background:var(--term-accent-soft)] [color:var(--term-accent)]"
-          title="Trading the perpetual on Hyperliquid"
+          title="FOLDEXC Perpetual Market"
         >
-          Perps · Hyperliquid
+          Perp · FOLDEXC
         </span>
+      )}
+
+      {infoOpen && (
+        <AssetInfoModal
+          assetId={asset.symbol}
+          symbol={asset.symbol}
+          name={asset.underlying ?? asset.name}
+          mint={asset.mint}
+          logoUri={stats?.logoUri ?? asset.logoUri}
+          category={asset.category}
+          onClose={() => setInfoOpen(false)}
+        />
       )}
     </div>
   );

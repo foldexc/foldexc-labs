@@ -26,7 +26,7 @@ import {
   assetBySymbol,
   type TerminalAsset,
 } from '../src/data/terminalAssets';
-import { loadPerpCandles, loadPerpContext } from './hyperliquidService';
+import { loadPerpCandles, loadPerpContext, resolveHip3Coin } from './hyperliquidService';
 
 /** In-memory registry for dynamically discovered Hyperliquid & Jupiter pairs. */
 const dynamicAssetRegistry = new Map<string, TerminalAsset>();
@@ -405,7 +405,7 @@ function toStats(asset: TerminalAsset, token: JupiterToken | null): TokenStats {
 }
 
 /** Resolve an asset from static registry, dynamic registry, or live Jupiter mint lookup. */
-async function resolveOrLookupAsset(symbolOrMint: string): Promise<TerminalAsset | undefined> {
+export async function resolveOrLookupAsset(symbolOrMint: string): Promise<TerminalAsset | undefined> {
   const known = assetBySymbol(symbolOrMint) ?? resolveDynamicAsset(symbolOrMint);
   if (known) return known;
 
@@ -686,6 +686,238 @@ function roundTo(value: number, tick: number): number {
    Bundle
    ──────────────────────────────────────────────────────────────────── */
 
+const YAHOO_TICKER_MAP: Record<string, string> = {
+  AMEC: '688012.SS',
+  CATL: '300750.SZ',
+  TENCENT: '0700.HK',
+  INNOLIGHT: '300308.SZ',
+  CAMBRICON: '688256.SS',
+  GIGADEV: '603986.SS',
+  IBIDEN: '4062.T',
+  KIOXIA: '285A.T',
+  SOFTBANK: '9984.T',
+  HYUNDAI: '005380.KS',
+  SMSN: '005930.KS',
+  SKHY: '000660.KS',
+  SKHX: '000660.KS',
+  RELIANCE: 'RELIANCE.NS',
+  JIO: 'JIOFIN.NS',
+  HO: 'HO.PA',
+  SNXX: 'SNX',
+  XIAOMI: '1810.HK',
+  BYD: '1211.HK',
+  ALIBABA: 'BABA',
+  NINTENDO: '7974.T',
+  NIFTY: '^NSEI',
+  IBOV: '^BVSP',
+  KR200: '^KS200',
+  JP225: '^N225',
+  SP500: '^GSPC',
+  VIX: '^VIX',
+  DXY: 'DX-Y.NYB',
+  BRENTOIL: 'BZ=F',
+  NATGAS: 'NG=F',
+  ALUMINIUM: 'ALI=F',
+  WHEAT: 'ZW=F',
+  GOLD: 'GC=F',
+  SILVER: 'SI=F',
+  COPPER: 'HG=F',
+  PLATINUM: 'PL=F',
+  PALLADIUM: 'PA=F',
+  EUR: 'EURUSD=X',
+  JPY: 'JPY=X',
+  GBP: 'GBPUSD=X',
+  KRW: 'KRW=X',
+};
+
+async function fetchYahooFallbackCandles(
+  bareSymbol: string,
+  timeframe: TerminalTimeframe,
+  anchorPrice: number,
+): Promise<Candle[]> {
+  const ticker = YAHOO_TICKER_MAP[bareSymbol.toUpperCase()] ?? bareSymbol.toUpperCase();
+  const yInterval =
+    timeframe === '15m'
+      ? '15m'
+      : timeframe === '4h' || timeframe === '1d'
+        ? '1d'
+        : '1h';
+  const yRange =
+    timeframe === '15m'
+      ? '5d'
+      : timeframe === '4h' || timeframe === '1d'
+        ? '6mo'
+        : '1mo';
+  try {
+    const res = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${yInterval}&range=${yRange}`,
+      {
+        headers: { 'user-agent': 'Mozilla/5.0' },
+        signal: AbortSignal.timeout(5_000),
+      },
+    );
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      chart?: {
+        result?: Array<{
+          timestamp?: number[];
+          indicators?: {
+            quote?: Array<{
+              open?: Array<number | null>;
+              high?: Array<number | null>;
+              low?: Array<number | null>;
+              close?: Array<number | null>;
+              volume?: Array<number | null>;
+            }>;
+          };
+        }>;
+      };
+    };
+    const result = json?.chart?.result?.[0];
+    const ts = result?.timestamp;
+    const q = result?.indicators?.quote?.[0];
+    if (!Array.isArray(ts) || !q) return [];
+
+    const raw: Candle[] = [];
+    for (let i = 0; i < ts.length; i += 1) {
+      const o = q.open?.[i];
+      const h = q.high?.[i];
+      const l = q.low?.[i];
+      const c = q.close?.[i];
+      const v = q.volume?.[i] ?? 0;
+      if (
+        typeof ts[i] === 'number' &&
+        typeof o === 'number' &&
+        typeof h === 'number' &&
+        typeof l === 'number' &&
+        typeof c === 'number' &&
+        c > 0
+      ) {
+        raw.push({
+          t: ts[i] * 1000,
+          o,
+          h,
+          l,
+          c,
+          v: typeof v === 'number' && Number.isFinite(v) ? v : 0,
+        });
+      }
+    }
+    if (raw.length < 2) return [];
+    const lastClose = raw[raw.length - 1].c;
+    const scale = anchorPrice > 0 && lastClose > 0 ? anchorPrice / lastClose : 1;
+    if (Math.abs(scale - 1) < 0.001) return raw;
+    return raw.map((k) => ({
+      t: k.t,
+      o: k.o * scale,
+      h: k.h * scale,
+      l: k.l * scale,
+      c: k.c * scale,
+      v: k.v,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** Sanity-check candles against live mark price: discard series > 50% off. */
+export function filterCandlesByMark(candles: Candle[], markPrice: number): Candle[] {
+  if (!Array.isArray(candles) || candles.length === 0) return [];
+  if (!(markPrice > 0)) return candles;
+  const lastClose = candles[candles.length - 1]?.c ?? 0;
+  if (!(lastClose > 0)) return [];
+  if (Math.abs(lastClose - markPrice) / markPrice > 0.5) {
+    return [];
+  }
+  return candles;
+}
+
+/**
+ * Load Hyperliquid candles for a Stonk or Crypto perp, resolving the exact
+ * HIP-3 coin ID from `allPerpMetas` and retrying `1h` / `4h` / `1d` if the
+ * requested interval has fewer than 10 candles.
+ * Never falls back to bare crypto tickers when `isStonk` is true.
+ */
+export async function loadPerpCandlesSmart(
+  symbol: string,
+  perpCoin: string | undefined,
+  isStonk: boolean,
+  timeframe: TerminalTimeframe,
+  markPrice: number,
+): Promise<Candle[]> {
+  const endTime = Date.now();
+  const spanFor = (tf: string) =>
+    tf === '15m'
+      ? 15 * 60_000 * 96
+      : tf === '4h'
+        ? 4 * 60 * 60_000 * 180
+        : tf === '1d'
+          ? 24 * 60 * 60_000 * 120
+          : 60 * 60_000 * 168;
+
+  const bare = (perpCoin ?? symbol).replace(/^[a-z0-9]+:/i, '').replace(/x$/i, '').toUpperCase();
+  const resolved = isStonk ? await resolveHip3Coin(perpCoin ?? symbol) : null;
+
+  const coinCandidates = isStonk
+    ? Array.from(new Set([resolved, perpCoin, `xyz:${bare}`].filter((c): c is string => Boolean(c && c.includes(':')))))
+    : Array.from(new Set([perpCoin, bare].filter((c): c is string => Boolean(c))));
+
+  const tfCandidates = Array.from(new Set<TerminalTimeframe>([timeframe, '1h', '4h', '1d']));
+  let best: Candle[] = [];
+
+  for (const coinId of coinCandidates) {
+    for (const tf of tfCandidates) {
+      const hlRaw = await loadPerpCandles(coinId, tf, endTime - spanFor(tf), endTime).catch(() => null);
+      const checked = filterCandlesByMark(Array.isArray(hlRaw) ? (hlRaw as Candle[]) : [], markPrice);
+      if (checked.length >= 10) {
+        return checked;
+      }
+      if (checked.length > best.length) {
+        best = checked;
+      }
+    }
+  }
+
+  if (best.length >= 2) return best;
+
+  if (isStonk) {
+    const yahooCandles = await fetchYahooFallbackCandles(bare, timeframe, markPrice);
+    if (yahooCandles.length >= 2) return yahooCandles;
+  }
+
+  return best;
+}
+
+/** Populate missing `change1h` and `change24h` from the returned candle series. */
+export function applyCandleChanges(stats: TokenStats, candles: Candle[]): void {
+  if (!Array.isArray(candles) || candles.length < 2) return;
+  const latest = candles[candles.length - 1];
+  if (stats.change1h === 0) {
+    const target1h = latest.t - 3_600_000;
+    let ref1h = candles[0];
+    for (const c of candles) {
+      if (c.t <= target1h) ref1h = c;
+      else break;
+    }
+    if (ref1h && ref1h.c > 0 && ref1h.t < latest.t) {
+      stats.change1h = ((latest.c - ref1h.c) / ref1h.c) * 100;
+    } else if (latest.o > 0) {
+      stats.change1h = ((latest.c - latest.o) / latest.o) * 100;
+    }
+  }
+  if (stats.change24h === 0) {
+    const target24h = latest.t - 86_400_000;
+    let ref24h = candles[0];
+    for (const c of candles) {
+      if (c.t <= target24h) ref24h = c;
+      else break;
+    }
+    if (ref24h && ref24h.c > 0 && ref24h.t < latest.t) {
+      stats.change24h = ((latest.c - ref24h.c) / ref24h.c) * 100;
+    }
+  }
+}
+
 /** Everything the terminal needs for one pair. */
 export async function loadTerminalMarket(
   symbol: string,
@@ -694,31 +926,42 @@ export async function loadTerminalMarket(
   const asset = await resolveOrLookupAsset(symbol);
   if (!asset) return null;
 
+  const isStonk = asset.category === 'stonk' || Boolean(asset.perpCoin?.includes(':'));
+
   const [stats, binanceCandles] = await Promise.all([
     loadStats(asset.symbol),
-    asset.binancePair
+    !isStonk && asset.binancePair
       ? loadCandles(asset.binancePair, timeframe).catch(() => [] as Candle[])
       : Promise.resolve([] as Candle[]),
   ]);
 
-  let candles = binanceCandles;
-  if (candles.length === 0 && asset.perpCoin) {
-    const endTime = Date.now();
-    const spanMs =
-      timeframe === '15m'
-        ? 15 * 60_000 * 96
-        : timeframe === '4h'
-          ? 4 * 60 * 60_000 * 180
-          : timeframe === '1d'
-            ? 24 * 60 * 60_000 * 120
-            : 60 * 60_000 * 168;
-    const hlRaw = await loadPerpCandles(asset.perpCoin, timeframe, endTime - spanMs, endTime).catch(
-      () => null,
-    );
-    candles = Array.isArray(hlRaw) ? (hlRaw as Candle[]) : [];
+  const mid = stats.price > 0 ? stats.price : asset.fallbackPrice;
+  let candles = filterCandlesByMark(binanceCandles, mid);
+
+  if (candles.length === 0 && (asset.perpCoin || isStonk)) {
+    candles = await loadPerpCandlesSmart(asset.symbol, asset.perpCoin, isStonk, timeframe, mid);
   }
 
-  const mid = stats.price > 0 ? stats.price : asset.fallbackPrice;
+  // Synthesize an anchored baseline series only if both Hyperliquid and Yahoo Finance have no data.
+  if (candles.length === 0 && mid > 0) {
+    const stepMs =
+      timeframe === '15m'
+        ? 15 * 60_000
+        : timeframe === '4h'
+          ? 4 * 60 * 60_000
+          : timeframe === '1d'
+            ? 24 * 60 * 60_000
+            : 60 * 60_000;
+    const now = Math.floor(Date.now() / stepMs) * stepMs;
+    const baseline: Candle[] = [];
+    for (let i = 47; i >= 0; i -= 1) {
+      const t = now - i * stepMs;
+      baseline.push({ t, o: mid, h: mid, l: mid, c: mid, v: 0 });
+    }
+    candles = baseline;
+  }
+
+  applyCandleChanges(stats, candles);
 
   return {
     stats,

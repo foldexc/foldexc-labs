@@ -213,3 +213,64 @@ interface RawCandle {
 export async function loadPerpDexs(): Promise<unknown | null> {
   return hlInfo({ type: 'perpDexs' });
 }
+
+export interface Hip3MetaEntry {
+  coin: string;
+  dex: string;
+  maxLeverage: number;
+  szDecimals: number;
+}
+
+const ALL_METAS_TTL_MS = 60_000;
+let allMetasCache: { at: number; byKey: Map<string, Hip3MetaEntry> } | null = null;
+
+/**
+ * Authoritative HIP-3 lookup map from Hyperliquid `allPerpMetas`.
+ * Maps both full prefixed names (`xyz:STX`, `vntl:OPENAI`) and bare
+ * uppercase tickers (`STX` -> `xyz:STX`) to their exact Hyperliquid coin ID.
+ */
+export async function loadAllPerpMetasMap(): Promise<Map<string, Hip3MetaEntry>> {
+  if (allMetasCache && Date.now() - allMetasCache.at < ALL_METAS_TTL_MS) {
+    return allMetasCache.byKey;
+  }
+
+  const byKey = new Map<string, Hip3MetaEntry>();
+  const raw = await hlInfo({ type: 'allPerpMetas' }).catch(() => null);
+  if (Array.isArray(raw)) {
+    for (const meta of raw as Array<{ universe?: Array<{ name?: string; szDecimals?: number; maxLeverage?: number }> }>) {
+      for (const u of meta?.universe ?? []) {
+        const name = String(u?.name ?? '').trim();
+        if (!name || !name.includes(':')) continue;
+        const [dex, bare] = name.split(':', 2);
+        const entry: Hip3MetaEntry = {
+          coin: name,
+          dex,
+          maxLeverage: Number(u.maxLeverage ?? 1),
+          szDecimals: Number(u.szDecimals ?? 2),
+        };
+        byKey.set(name.toUpperCase(), entry);
+        const bareKey = bare.toUpperCase();
+        // Prefer `xyz` venue when multiple dexes list the same bare ticker
+        if (!byKey.has(bareKey) || dex === 'xyz') {
+          byKey.set(bareKey, entry);
+        }
+      }
+    }
+  }
+
+  allMetasCache = { at: Date.now(), byKey };
+  return byKey;
+}
+
+/**
+ * Resolve the exact HIP-3 Hyperliquid coin name for a Stonk symbol (`STXx` -> `xyz:STX`).
+ */
+export async function resolveHip3Coin(symbolOrCoin: string): Promise<string | null> {
+  const map = await loadAllPerpMetasMap();
+  const clean = symbolOrCoin.trim();
+  if (!clean) return null;
+  const direct = map.get(clean.toUpperCase());
+  if (direct) return direct.coin;
+  const bare = clean.replace(/^[a-z0-9]+:/i, '').replace(/x$/i, '').toUpperCase();
+  return map.get(bare)?.coin ?? null;
+}

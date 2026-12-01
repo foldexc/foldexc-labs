@@ -639,7 +639,7 @@ const KNOWN_ENTITIES: Record<
   { label: string; kind: string; risk: number }
 > = {
   'D5fpc16nGXYr96FqNUJuoNuWYivSP9ZK1swUvskgrzcB': {
-    label: 'pay.sh settlement router',
+    label: 'FOLDEXC x402 settlement router',
     kind: 'payment processor',
     risk: 12,
   },

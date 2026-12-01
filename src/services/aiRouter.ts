@@ -24,6 +24,7 @@ import {
   FOLDEXC_ASSISTANT_PROVIDER,
 } from '../data/foldexcProviders';
 import { ALL_ASSETS } from '../data/terminalAssets';
+import { providerModeOf, type ProviderRouteMode } from '../data/providerRoutes';
 
 /**
  * Every provider the router can pick.
@@ -46,6 +47,8 @@ export interface RouteResult {
   confidence: number;
   /** Slash command that explicitly selected the provider, if any. */
   explicit?: string;
+  /** Whether the provider uses FOLDEXC direct live data or Mainnet x402 gating. */
+  mode?: ProviderRouteMode;
 }
 
 /* ────────────────────────────────────────────────────────────────────
@@ -473,7 +476,21 @@ export function isGeneralConversationalPrompt(prompt: string): boolean {
   return true;
 }
 
-export function routePrompt(prompt: string, preferredSlug?: string): RouteResult {
+export function matchesRouteCategory(provider: PayShProvider, categoryKey: string): boolean {
+  if (!categoryKey || categoryKey === 'all') return true;
+  const cat = provider.category.toLowerCase();
+  if (categoryKey === 'ai_ml') return cat === 'ai_ml' || cat === 'ai';
+  if (categoryKey === 'other') {
+    return !['ai_ml', 'ai', 'finance', 'data', 'search', 'maps', 'messaging', 'media', 'compute', 'productivity'].includes(cat);
+  }
+  return cat === categoryKey;
+}
+
+export function routePrompt(
+  prompt: string,
+  preferredSlug?: string,
+  routeCategory?: string,
+): RouteResult {
   const text = prompt.trim();
 
   // 1. An explicit slash command always wins.
@@ -522,8 +539,9 @@ export function routePrompt(prompt: string, preferredSlug?: string): RouteResult
     }
   }
 
-  // 2.5 General / conversational greetings & non-market questions.
-  if (isGeneralConversationalPrompt(text)) {
+  // 2.5 General / conversational greetings & non-market questions
+  // (unless the user explicitly pinned a category other than 'all').
+  if ((!routeCategory || routeCategory === 'all') && isGeneralConversationalPrompt(text)) {
     return {
       provider: FOLDEXC_ASSISTANT_PROVIDER,
       estimatedUsdc: 0,
@@ -601,7 +619,29 @@ export function routePrompt(prompt: string, preferredSlug?: string): RouteResult
   }
 
   // Prefer cheaper providers when scores tie, so the estimate stays low.
-  const ranked = [...scored.entries()].sort((a, b) => {
+  const catFiltered =
+    routeCategory && routeCategory !== 'all'
+      ? [...scored.entries()].filter(([slug]) => {
+          const p = ALL_PROVIDERS.find((x) => x.slug === slug);
+          return p ? matchesRouteCategory(p, routeCategory) : false;
+        })
+      : [];
+
+  if (routeCategory && routeCategory !== 'all' && catFiltered.length === 0) {
+    const inCat = ALL_PROVIDERS.filter((p) => matchesRouteCategory(p, routeCategory));
+    if (inCat.length > 0) {
+      const winner = inCat[0];
+      return {
+        provider: winner,
+        estimatedUsdc: estimateCost(winner),
+        rationale: `Routed to ${winner.title} in ${winner.categoryLabel}.`,
+        confidence: 0.85,
+      };
+    }
+  }
+
+  const pool = catFiltered.length > 0 ? catFiltered : [...scored.entries()];
+  const ranked = pool.sort((a, b) => {
     if (b[1].score !== a[1].score) return b[1].score - a[1].score;
     const pa = ALL_PROVIDERS.find((p) => p.slug === a[0]);
     const pb = ALL_PROVIDERS.find((p) => p.slug === b[0]);
@@ -635,9 +675,12 @@ export function routeableProviders(): PayShProvider[] {
 
 /** Price label used in the composer estimate. */
 export function estimateLabel(result: RouteResult): string {
+  if (providerModeOf(result.provider.slug) === 'live') {
+    return 'LIVE · FOLDEXC Real-Time';
+  }
   return result.estimatedUsdc === 0
-    ? 'Est. FREE via pay.sh'
-    : `Est. ~${formatCost(result.estimatedUsdc)} USDC via pay.sh`;
+    ? 'x402 · FREE tier'
+    : `x402 · ~${formatCost(result.estimatedUsdc)} USDC (Mainnet)`;
 }
 
 export { formatUsd, FOLDEXC_PROVIDER_SLUGS };

@@ -22,7 +22,7 @@ import path from 'node:path';
 import { EQN_DEFAULT_CHANNELS } from '../src/data/eqnChannels';
 import { ALL_ASSETS } from '../src/data/terminalAssets';
 import { loadSolanaDiscoveryPairs } from './dexscreener';
-import { loadPerpCandles } from './hyperliquidService';
+import { loadPerpCandles, resolveHip3Coin } from './hyperliquidService';
 
 /* ────────────────────────────────────────────────────────────────────
    Caches
@@ -684,13 +684,18 @@ export async function loadTokenDetail(
     }
   }
 
-  const pair = resolvePair(coin.symbol, coin.pair);
+  const CRYPTO_X_SUFFIX = new Set(['TRX', 'STX', 'IMX', 'GMX', 'SNX', 'DYDX', 'MEMEX']);
+  const symUpper = coin.symbol.toUpperCase();
+  const isStonk =
+    (symUpper.endsWith('X') && !CRYPTO_X_SUFFIX.has(symUpper)) ||
+    symUpper.includes(':');
+  const pair = isStonk ? null : resolvePair(coin.symbol, coin.pair);
 
   let series: Kline[] = [];
-  let chartSource = `${coin.symbol.toUpperCase()} · Live Market Feed`;
+  let chartSource = `${symUpper} · Live Market Feed`;
 
-  // 1. Binance Spot (primary)
-  if (pair) {
+  // 1. Binance Spot (crypto only)
+  if (!isStonk && pair) {
     try {
       const cached = klineCache.get(`spot|${pair}|${timeframe}`);
       if (cached && Date.now() - cached.at < KLINE_TTL_MS) {
@@ -709,8 +714,8 @@ export async function loadTokenDetail(
     }
   }
 
-  // 2. Binance USD-M Perps fallback
-  if (series.length === 0) {
+  // 2. Binance USD-M Perps fallback (crypto only — never match STXx -> STXUSDT)
+  if (!isStonk && series.length === 0) {
     const perpPair = pair ?? `${coin.symbol.replace(/[^A-Za-z0-9]/g, '').toUpperCase()}USDT`;
     try {
       const cached = klineCache.get(`fapi|${perpPair}|${timeframe}`);
@@ -730,30 +735,45 @@ export async function loadTokenDetail(
     }
   }
 
-  // 3. Hyperliquid Perps & HIP-3 Stonks (360 intervals)
+  // 3. Hyperliquid Perps & HIP-3 Stonks (360 intervals, with 1h/4h/1d fallback, no bare crypto collision)
   if (series.length === 0) {
-    const hlBase = coin.symbol.toUpperCase();
-    const hlCandidates = hlBase.endsWith('X')
-      ? [hlBase, `xyz:${hlBase.slice(0, -1)}`, hlBase.slice(0, -1)]
-      : [hlBase];
-    const spanMs = (INTERVAL_MS[timeframe] ?? 3600_000) * 360;
+    const bare = symUpper.replace(/^[A-Z0-9]+:/i, '').replace(/X$/i, '');
+    const resolvedHip3 = isStonk ? await resolveHip3Coin(symUpper) : null;
+    const hlCandidates = isStonk
+      ? Array.from(new Set([resolvedHip3, `xyz:${bare}`].filter((c): c is string => Boolean(c && c.includes(':')))))
+      : [symUpper];
+    const tfCandidates = Array.from(new Set<typeof timeframe>([timeframe, '1h', '4h', '1d']));
     const endTime = Date.now();
     for (const candidate of hlCandidates) {
-      try {
-        const hlRows = (await loadPerpCandles(
-          candidate,
-          timeframe,
-          endTime - spanMs,
-          endTime,
-        )) as Kline[] | null;
-        if (Array.isArray(hlRows) && hlRows.length >= 2) {
-          series = hlRows;
-          chartSource = `Hyperliquid perp · ${hlBase}-USD`;
-          break;
+      for (const tf of tfCandidates) {
+        try {
+          const spanMs = (INTERVAL_MS[tf] ?? 3600_000) * 360;
+          const hlRows = (await loadPerpCandles(
+            candidate,
+            tf,
+            endTime - spanMs,
+            endTime,
+          )) as Kline[] | null;
+          if (Array.isArray(hlRows) && hlRows.length >= 2) {
+            const lastClose = hlRows[hlRows.length - 1]?.c ?? 0;
+            if (coin.price > 0 && lastClose > 0 && Math.abs(lastClose - coin.price) / coin.price > 0.5) {
+              continue;
+            }
+            if (hlRows.length >= 10) {
+              series = hlRows;
+              chartSource = `Hyperliquid perp · ${symUpper}-USD`;
+              break;
+            }
+            if (hlRows.length > series.length) {
+              series = hlRows;
+              chartSource = `Hyperliquid perp · ${symUpper}-USD`;
+            }
+          }
+        } catch {
+          // try next candidate
         }
-      } catch {
-        // try next candidate
       }
+      if (series.length >= 10) break;
     }
   }
 

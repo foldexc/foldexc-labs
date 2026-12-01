@@ -185,7 +185,7 @@ export function ExploreWorkspace() {
         {/* ── Header ──────────────────────────────────────────── */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-[19px] font-bold tracking-[-0.015em] text-[var(--text-primary)]">
+            <h1 className="font-editorial text-[24px] font-bold tracking-[-0.015em] text-[var(--text-primary)]">
               Solana DEX Discovery
             </h1>
             {data?.updatedAt && (
@@ -262,9 +262,9 @@ export function ExploreWorkspace() {
                   type="button"
                   onClick={() => handleFilterChange(f.id)}
                   aria-pressed={active}
-                  className={`rounded-[4px] border px-2.5 py-1 text-[12px] font-semibold transition-colors ${
+                  className={`rounded-full border px-3.5 py-1 text-[12px] font-semibold transition-colors duration-150 ${
                     active
-                      ? 'border-[var(--border-strong)] bg-[var(--text-primary)] text-[var(--bg-surface)]'
+                      ? 'border-[#1B4D2E] bg-[#1B4D2E] text-white dark:border-[#2E7D4B] dark:bg-[#2E7D4B]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                   }`}
                 >

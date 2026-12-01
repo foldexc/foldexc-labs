@@ -102,6 +102,8 @@ export async function askClaude(input: {
    * live context, so the answer can say what the paid call bought.
    */
   provider?: string;
+  /** Optional category filter selected from the Auto-Route matrix. */
+  routeCategory?: string;
   /** Symbols the question is about, for a focused market block. */
   symbols?: string[];
   /**
@@ -124,6 +126,7 @@ export async function askClaude(input: {
       messages: input.messages,
       address: input.address,
       provider: input.provider,
+      routeCategory: input.routeCategory,
       symbols: input.symbols,
       contextPrompt: input.contextPrompt,
       attachments: input.attachments,

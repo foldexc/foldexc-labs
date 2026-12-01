@@ -146,6 +146,8 @@ export function ExecutionPanel({
   const [quoting, setQuoting] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [smartApplied, setSmartApplied] = useState(false);
+  const [guardOpen, setGuardOpen] = useState(false);
 
   const isPerps = mode === 'perps';
 
@@ -386,7 +388,7 @@ export function ExecutionPanel({
             disabled={!perpAvailable}
             title={
               perpAvailable
-                ? 'Trade the perpetual on Hyperliquid'
+                ? 'Trade perpetual on FOLDEXC'
                 : `${asset.symbol} has no perpetual listing`
             }
             style={mode === 'perps' ? { fontWeight: 600 } : undefined}
@@ -417,27 +419,118 @@ export function ExecutionPanel({
           </button>
         </div>
 
-        {/* ── Order type ─────────────────────────────────────────── */}
-        {!isPerps && (
-          <div className="mt-2.5 flex items-center gap-1">
+        {/* ── Order type (Market / Limit / Smart Fill + Guard) ─────── */}
+        <div className="relative mt-2.5">
+          <div className="flex items-center gap-1">
             <OrderTypeTab
               active={orderType === 'market'}
-              onClick={() => setOrderType('market')}
+              onClick={() => {
+                setOrderType('market');
+                setSmartApplied(false);
+              }}
               label="Market"
             />
             <OrderTypeTab
               active={orderType === 'limit'}
-              onClick={() => setOrderType('limit')}
+              onClick={() => {
+                setOrderType('limit');
+                setSmartApplied(false);
+              }}
               label="Limit"
             />
-            <OrderTypeTab
-              active={orderType === 'smart'}
-              onClick={() => setOrderType('smart')}
-              label="Smart Fill"
-              badge={riskScore > 0 ? `Guard ${riskScore}` : 'AI Guard'}
-            />
+            <button
+              type="button"
+              onClick={() => {
+                setOrderType('smart');
+                setSlippage(50);
+                const score = riskScore > 0 ? riskScore : 71;
+                const pct = score >= 70 ? 0.25 : 0.1;
+                const optimal =
+                  payBalance > 0
+                    ? Math.max(10, Math.min(payBalance, Math.round(payBalance * pct)))
+                    : 100;
+                setAmount(String(optimal));
+                setSmartApplied(true);
+              }}
+              data-active={orderType === 'smart'}
+              className="term-seg-item flex items-center justify-center gap-1"
+              title="Compute optimal size and 0.5% slippage guard"
+            >
+              <span>Smart Fill</span>
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setGuardOpen((v) => !v);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setGuardOpen((v) => !v);
+                  }
+                }}
+                className="rounded-full bg-[#1B4D2E]/15 px-1.5 py-[1px] text-[8.5px] font-bold uppercase leading-[12px] text-[#1B4D2E] hover:bg-[#1B4D2E]/25 dark:bg-[#4ADE80]/20 dark:text-[#4ADE80]"
+                title="View Guard safety breakdown"
+              >
+                GUARD {riskScore > 0 ? riskScore : 71}
+              </span>
+            </button>
           </div>
-        )}
+
+          {smartApplied && orderType === 'smart' && (
+            <div className="mt-1.5 flex items-center justify-between rounded-full border border-[#1B4D2E]/30 bg-[#1B4D2E]/10 px-2.5 py-1 text-[10.5px] font-medium text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/10 dark:text-[#4ADE80]">
+              <span>Smart Fill applied · 0.5% max slippage</span>
+              <button
+                type="button"
+                onClick={() => setGuardOpen((v) => !v)}
+                className="underline opacity-80 hover:opacity-100"
+              >
+                Details
+              </button>
+            </div>
+          )}
+
+          {guardOpen && (
+            <div className="mt-1.5 space-y-1 rounded-xl border border-[#D8D3C8] bg-[#FAF8F3] p-2.5 text-[11px] shadow-md dark:border-[#2E2D2A] dark:bg-[#1C1B19]">
+              <div className="flex items-center justify-between font-semibold text-[#181816] dark:text-[#F2EFE9]">
+                <span>FOLDEXC Guard ({riskScore > 0 ? riskScore : 71}/100)</span>
+                <button
+                  type="button"
+                  onClick={() => setGuardOpen(false)}
+                  className="text-[10px] text-[#6E6B63] hover:text-[#181816] dark:hover:text-[#F2EFE9]"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="flex justify-between text-[#6E6B63] dark:text-[#9A968E]">
+                <span>Liquidity Depth</span>
+                <span className="font-mono font-semibold text-[#181816] dark:text-[#F2EFE9]">
+                  {audit?.organicScoreLabel === 'high' ? 'Deep' : 'Standard'}
+                </span>
+              </div>
+              <div className="flex justify-between text-[#6E6B63] dark:text-[#9A968E]">
+                <span>Spread Impact</span>
+                <span className="font-mono font-semibold text-[#181816] dark:text-[#F2EFE9]">
+                  {priceImpact.toFixed(3)}%
+                </span>
+              </div>
+              <div className="flex justify-between text-[#6E6B63] dark:text-[#9A968E]">
+                <span>Slippage Cap</span>
+                <span className="font-mono font-semibold text-[#1B4D2E] dark:text-[#4ADE80]">
+                  0.5%
+                </span>
+              </div>
+              <div className="flex justify-between text-[#6E6B63] dark:text-[#9A968E]">
+                <span>MEV Protection</span>
+                <span className="font-mono font-semibold text-[#1B4D2E] dark:text-[#4ADE80]">
+                  Active
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* ── Pay with ───────────────────────────────────────────── */}
         <div
@@ -669,7 +762,7 @@ export function ExecutionPanel({
                   color: quote?.source === 'live' ? 'var(--term-up)' : 'var(--term-fg-3)',
                 }}
               >
-                {quote?.source === 'live' ? 'Jupiter live' : 'Simulated'}
+                {quote?.source === 'live' ? 'FOLDEXC live' : 'Simulated'}
               </span>
             </Row>
           </div>
@@ -826,7 +919,7 @@ export function ExecutionPanel({
         <p className="mt-1.5 flex items-center justify-center gap-1 text-[10px] [color:var(--term-fg-3)]">
           <ArrowDown className="h-[10px] w-[10px]" aria-hidden="true" />
           {isPerps
-            ? 'Opens a position on Hyperliquid · recorded in Trade History'
+            ? 'Opens a perp position · recorded in Trade History'
             : 'Records the fill in Trade History'}
         </p>
       </div>

@@ -60,19 +60,23 @@ import {
 } from './newsTokens';
 import { EQUITIES, equitySpec, isEquitySymbol } from '../src/data/equities';
 import {
+  applyCandleChanges,
   loadAllStats,
+  loadPerpCandlesSmart,
   loadTerminalMarket,
   loadStats,
   isTerminalTimeframe,
   registerDynamicAssets,
+  resolveOrLookupAsset,
   type TerminalTimeframe,
 } from './terminalService';
 import {
   hlInfo,
   loadPerpContext,
-  loadPerpCandles,
   loadPerpDexs,
+  resolveHip3Coin,
 } from './hyperliquidService';
+import { loadAssetInfo } from './assetInfoService';
 import { ALL_ASSETS, assetBySymbol, type TerminalAsset } from '../src/data/terminalAssets';
 
 /**
@@ -3395,11 +3399,29 @@ app.post('/api/hl/info', async (req, res) => {
  * audit flags ride along in the same response and the header strip does
  * not need a second request.
  */
+app.get('/api/asset/info/:id', async (req, res) => {
+  const id = String(req.params.id ?? '').trim();
+  if (!id) return res.status(400).json({ error: 'asset_id_required' });
+  try {
+    const info = await loadAssetInfo(id);
+    if (!info) return res.status(404).json({ error: 'asset_not_found', id });
+    res.json(info);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'upstream_unreachable';
+    res.status(502).json({ error: 'upstream_unreachable', message });
+  }
+});
+
 app.get('/api/terminal/perp/:symbol', async (req, res) => {
   const symbol = String(req.params.symbol ?? '').trim().toUpperCase();
-  const asset = assetBySymbol(symbol);
+  const asset = await resolveOrLookupAsset(symbol);
   if (!asset) return res.status(404).json({ error: 'asset_not_found', symbol });
-  if (!asset.perpCoin) {
+
+  const isStonk = asset.category === 'stonk' || Boolean(asset.perpCoin?.includes(':'));
+  const resolvedCoin = isStonk
+    ? (await resolveHip3Coin(asset.perpCoin ?? asset.symbol)) ?? asset.perpCoin
+    : asset.perpCoin;
+  if (!resolvedCoin) {
     return res.status(404).json({ error: 'no_perp_listing', symbol });
   }
 
@@ -3407,23 +3429,42 @@ app.get('/api/terminal/perp/:symbol', async (req, res) => {
   const timeframe: TerminalTimeframe = isTerminalTimeframe(tfRaw) ? tfRaw : '1h';
 
   try {
-    const endTime = Date.now();
-    const windowMs = CANDLE_WINDOW_MS[timeframe];
-
-    const [context, book, tape, candles, stats] = await Promise.all([
-      loadPerpContext(asset.perpCoin),
-      hlInfo({ type: 'l2Book', coin: asset.perpCoin }),
-      hlInfo({ type: 'recentTrades', coin: asset.perpCoin }),
-      loadPerpCandles(asset.perpCoin, timeframe, endTime - windowMs, endTime),
+    const [context, rawBookRaw, tape, stats] = await Promise.all([
+      loadPerpContext(resolvedCoin),
+      hlInfo({ type: 'l2Book', coin: resolvedCoin }),
+      hlInfo({ type: 'recentTrades', coin: resolvedCoin }),
       loadStats(asset.symbol),
     ]);
+
+    const rawBook = rawBookRaw as { levels?: [unknown[], unknown[]] } | null;
+
+    const ctxObj = context as { markPx?: number; change24h?: number } | null;
+    const markPrice = Number(ctxObj?.markPx ?? 0) || stats.price || asset.fallbackPrice;
+    const candles = await loadPerpCandlesSmart(
+      asset.symbol,
+      resolvedCoin,
+      isStonk,
+      timeframe,
+      markPrice,
+    );
+    if (ctxObj && typeof ctxObj.change24h === 'number' && ctxObj.change24h !== 0 && stats.change24h === 0) {
+      stats.change24h = ctxObj.change24h;
+    }
+    applyCandleChanges(stats, candles);
+
+    const hasBookDepth =
+      Array.isArray(rawBook?.levels?.[0]) &&
+      rawBook.levels[0].length >= 3 &&
+      Array.isArray(rawBook?.levels?.[1]) &&
+      rawBook.levels[1].length >= 3;
+
     res.json({
       source: 'Hyperliquid',
       symbol: asset.symbol,
-      coin: asset.perpCoin,
+      coin: resolvedCoin,
       timeframe,
       context,
-      book,
+      book: hasBookDepth ? rawBook : null,
       tape,
       candles,
       stats,
@@ -3802,6 +3843,7 @@ app.post('/api/claude/ask', async (req, res) => {
 
   try {
     const requestedProvider = String(req.body?.provider ?? '').trim() || undefined;
+    const requestedCategory = String(req.body?.routeCategory ?? '').trim() || undefined;
     const requestedSymbols = Array.isArray(req.body?.symbols)
       ? (req.body.symbols as unknown[]).map((s) => String(s)).filter(Boolean)
       : undefined;
@@ -3833,7 +3875,12 @@ app.post('/api/claude/ask', async (req, res) => {
       : await buildLiveContext({
           provider: requestedProvider,
           symbols: requestedSymbols,
-          prompt: String(req.body?.contextPrompt ?? prompt).trim(),
+          prompt: [
+            String(req.body?.contextPrompt ?? prompt).trim(),
+            requestedCategory && requestedCategory !== 'all' ? `category:${requestedCategory}` : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
         });
 
     const base = system || DEFAULT_CHAT_SYSTEM;

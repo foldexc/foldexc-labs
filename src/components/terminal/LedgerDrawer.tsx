@@ -85,10 +85,11 @@ export interface WalletAudit {
 }
 
 const TABS = [
-  { id: 'balances', label: 'Balances' },
-  { id: 'orders', label: 'Open Orders / Positions' },
-  { id: 'history', label: 'Trade History' },
-  { id: 'audit', label: 'Wallet Risk Audit' },
+  { id: 'balances', label: 'BALANCES' },
+  { id: 'orders', label: 'OPEN ORDERS' },
+  { id: 'twap', label: 'TWAP' },
+  { id: 'history', label: 'TRADE HISTORY' },
+  { id: 'transfers', label: 'TRANSFERS' },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
@@ -135,37 +136,34 @@ export function LedgerDrawer({
     >
       {/* ── Tab strip ───────────────────────────────────────────── */}
       <div
-        className="flex shrink-0 items-center gap-1 border-b px-2
+        className="flex shrink-0 items-center gap-1 border-b px-2.5 py-1.5
           [border-color:var(--term-line)]"
       >
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            aria-current={tab === t.id ? 'true' : undefined}
-            className={`relative px-2 py-2 text-[10.5px] font-semibold uppercase
-              tracking-[0.1em] transition-colors ${
-                tab === t.id
-                  ? '[color:var(--term-fg)]'
-                  : '[color:var(--term-fg-3)] hover:[color:var(--term-fg-2)]'
-              }`}
-          >
-            {t.label}
-            {t.id === 'orders' && openCount > 0 && (
-              <span className="term-num ml-1 opacity-70">({openCount})</span>
-            )}
-            {t.id === 'history' && history.length > 0 && (
-              <span className="term-num ml-1 opacity-70">({history.length})</span>
-            )}
-            {tab === t.id && (
-              <span
-                className="absolute inset-x-1 -bottom-px h-[2px] rounded-full
-                  [background:var(--term-fg)]"
-              />
-            )}
-          </button>
-        ))}
+        {TABS.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              aria-current={active ? 'true' : undefined}
+              className={`rounded-lg px-2.5 py-1 text-[10.5px] font-semibold uppercase
+                tracking-[0.08em] transition-colors ${
+                  active
+                    ? 'bg-[#E5E0D5] text-[#181816] dark:bg-[#262522] dark:text-[#F2EFE9]'
+                    : '[color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
+                }`}
+            >
+              {t.label}
+              {t.id === 'orders' && openCount > 0 && (
+                <span className="term-num ml-1 opacity-70">({openCount})</span>
+              )}
+              {t.id === 'history' && history.length > 0 && (
+                <span className="term-num ml-1 opacity-70">({history.length})</span>
+              )}
+            </button>
+          );
+        })}
 
         <div className="ml-auto pr-1.5">
           <span className="term-label">Portfolio</span>{' '}
@@ -189,8 +187,17 @@ export function LedgerDrawer({
             onCancelOrder={onCancelOrder}
           />
         )}
+        {tab === 'twap' && (
+          <Empty icon={<WalletIcon className="h-4 w-4" aria-hidden="true" />}>
+            No active TWAP orders.
+          </Empty>
+        )}
         {tab === 'history' && <TradeHistory history={history} />}
-        {tab === 'audit' && <RiskAudit audit={audit} />}
+        {tab === 'transfers' && (
+          <Empty icon={<WalletIcon className="h-4 w-4" aria-hidden="true" />}>
+            No recent transfers.
+          </Empty>
+        )}
       </div>
     </section>
   );
@@ -549,7 +556,7 @@ function TradeHistory({ history }: { history: TradeRecord[] }) {
                       t.mode === 'perps' ? 'var(--term-accent-soft)' : 'var(--term-sunken)',
                     color: t.mode === 'perps' ? 'var(--term-accent)' : 'var(--term-fg-3)',
                   }}
-                  title={t.mode === 'perps' ? 'Hyperliquid perpetual' : 'Jupiter spot swap'}
+                  title={t.mode === 'perps' ? 'Perp trade' : 'Spot swap'}
                 >
                   {t.mode === 'perps' ? 'Perp' : 'Spot'}
                 </span>

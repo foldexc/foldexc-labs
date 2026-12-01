@@ -89,11 +89,11 @@ export function TopNav() {
 
   return (
     <header
-      className="z-40 flex shrink-0 items-center gap-3 border-b-[1.5px] border-[var(--ink-border)]
-        bg-[var(--surface-card)] px-3"
+      className="z-40 flex shrink-0 items-center gap-3 border-b border-[var(--border-subtle)]
+        bg-[var(--surface-canvas)] px-4"
       style={{ height: HEADER_H }}
     >
-      {/* ── Left: brand + workspace links ─────────────────────── */}
+      {/* ── Left: brand + underline workspace links ─────────────── */}
       <a
         href="/"
         className="flex shrink-0 items-center gap-2 rounded-md pr-1"
@@ -107,16 +107,24 @@ export function TopNav() {
 
       {/* A hairline rule between the brand and the links. */}
       <span
-        className="hidden h-5 w-px shrink-0 bg-[var(--surface-line)] md:block"
+        className="hidden h-4 w-px shrink-0 bg-[var(--border-subtle)] md:block"
         aria-hidden="true"
       />
 
       <nav className="min-w-0 shrink-0" aria-label="Workspaces">
-        <ul className="flex items-center gap-0.5">
-          {NAV.map((item) => {
+        <ul className="flex items-center gap-1">
+          {NAV.map((item, idx) => {
             const on = active === item.id;
             return (
-              <li key={item.id}>
+              <li key={item.id} className="flex items-center">
+                {idx > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="mx-1 hidden select-none text-[11px] text-[var(--text-quaternary)] lg:inline"
+                  >
+                    ·
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -124,14 +132,14 @@ export function TopNav() {
                     if (location.pathname !== item.path) navigate(item.path);
                   }}
                   aria-current={on ? 'page' : undefined}
-                  className={`relative flex h-[30px] items-center gap-1.5 rounded-[4px] border px-2.5 text-[12.5px]
+                  className={`relative flex h-[48px] items-center gap-1.5 border-b-[2.5px] px-2 text-[13px]
                     transition-colors ${
                       on
-                        ? 'border-[var(--border-strong)] bg-[var(--bg-subtle)] font-semibold text-[var(--text-primary)]'
-                        : 'border-transparent font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+                        ? 'border-[#1B4D2E] font-semibold text-[var(--text-primary)] dark:border-[#4ADE80]'
+                        : 'border-transparent font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                 >
-                  <item.icon className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />
+                  <item.icon className="h-[14px] w-[14px] shrink-0 lg:hidden" aria-hidden="true" />
                   <span className="hidden lg:inline">{item.label}</span>
                 </button>
               </li>
@@ -146,9 +154,9 @@ export function TopNav() {
           ref={searchRef}
           type="button"
           onClick={() => setSearchOpen(true)}
-          className="group flex h-[30px] w-full items-center gap-2 rounded-[4px] border-[1.5px]
-            border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-left
-            transition-colors hover:bg-[var(--bg-subtle)]"
+          className="group flex h-[32px] w-full items-center gap-2 rounded-full border
+            border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-left
+            transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
           aria-label="Search assets, news, or paste a mint address"
         >
           <Search

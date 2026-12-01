@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { formatPrice, formatSize, type BookLevel, type OrderBook, type Tape } from '../../services/tradingTerminal';
 import { Num } from './TerminalPrimitives';
 
@@ -142,7 +142,7 @@ function BookView({
           [color:var(--term-fg-3)]"
       >
         {book.source === 'live' ? (
-          <span style={{ color: 'var(--term-up)' }}>Live L2 depth · Hyperliquid</span>
+          <span style={{ color: 'var(--term-up)' }}>Live L2 depth · FOLDEXC</span>
         ) : (
           'Depth derived from the live mid-price'
         )}
@@ -198,51 +198,85 @@ function LevelRow({
    Trades
    ──────────────────────────────────────────────────────────────────── */
 
+function formatTradeAge(ts: number, now: number): string {
+  const sec = Math.max(0, Math.floor((now - ts) / 1000));
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m`;
+  const hr = Math.floor(min / 60);
+  return `${hr}h`;
+}
+
 function TradesView({ tape, symbol }: { tape: Tape; symbol: string }) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const maxSize = useMemo(
+    () => Math.max(...tape.fills.map((f) => f.size), 1e-9),
+    [tape.fills],
+  );
+
   return (
     <>
       <div
-        className="grid shrink-0 grid-cols-3 gap-x-2 border-b px-3 py-1.5
+        className="grid shrink-0 grid-cols-[1fr_1fr_44px_34px] gap-x-1.5 border-b px-2.5 py-1.5
           [border-color:var(--term-line)]"
       >
         <span className="term-label">Price</span>
-        <span className="term-label text-right">Size</span>
-        <span className="term-label text-right">Time</span>
+        <span className="term-label text-right">Size {symbol}</span>
+        <span className="term-label text-right">Trader</span>
+        <span className="term-label text-right">Age</span>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {tape.fills.map((fill, i) => (
-          <div
-            key={`${fill.t}-${i}`}
-            className="grid grid-cols-3 gap-x-2 px-3"
-            style={{ height: 'var(--term-row-h)' }}
-            title={`${fill.side === 'buy' ? 'Buy' : 'Sell'} ${fill.size} ${symbol}`}
-          >
-            <Num
-              className="text-[11.5px] font-medium"
-              style={{ color: fill.side === 'buy' ? 'var(--term-up)' : 'var(--term-down)' }}
+        {tape.fills.map((fill, i) => {
+          const isBuy = fill.side === 'buy';
+          const color = isBuy ? 'var(--term-up)' : 'var(--term-down)';
+          const fillPct = Math.max(4, Math.min(100, (fill.size / maxSize) * 100));
+          const traderCode = fill.trader.slice(0, 4);
+          return (
+            <div
+              key={`${fill.t}-${fill.price}-${i}`}
+              className="relative grid grid-cols-[1fr_1fr_44px_34px] items-center gap-x-1.5 px-2.5"
+              style={{ height: 'var(--term-row-h)' }}
+              title={`${isBuy ? 'Buy' : 'Sell'} ${fill.size} ${symbol} @ ${formatPrice(fill.price)}`}
             >
-              {formatPrice(fill.price)}
-            </Num>
-            <Num className="text-right text-[11.5px] [color:var(--term-fg)]">
-              {formatSize(fill.size)}
-            </Num>
-            <Num className="text-right text-[11.5px] [color:var(--term-fg-3)]">
-              {new Date(fill.t).toLocaleTimeString('en-GB', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-              })}
-            </Num>
-          </div>
-        ))}
+              {/* Proportional horizontal fill bar */}
+              <span
+                className="pointer-events-none absolute inset-y-0 left-0"
+                style={{
+                  width: `${fillPct}%`,
+                  background: color,
+                  opacity: isBuy ? 0.1 : 0.11,
+                }}
+                aria-hidden="true"
+              />
+              <Num className="relative text-[11px] font-medium" style={{ color }}>
+                {formatPrice(fill.price)}
+              </Num>
+              <Num className="relative text-right text-[11px] [color:var(--term-fg)]">
+                {formatSize(fill.size)}
+              </Num>
+              <span className="relative truncate text-right font-mono text-[10.5px] [color:var(--term-fg-3)]">
+                {traderCode}
+              </span>
+              <Num className="relative text-right text-[10.5px] [color:var(--term-fg-3)]">
+                {formatTradeAge(fill.t, now)}
+              </Num>
+            </div>
+          );
+        })}
       </div>
 
       <div
         className="shrink-0 border-t px-3 py-1.5 text-[10px] [border-color:var(--term-line)]
           [color:var(--term-fg-3)]"
       >
-        Recent fills · {symbol}
+        Live trades · {symbol}
       </div>
     </>
   );

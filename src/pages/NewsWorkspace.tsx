@@ -316,7 +316,7 @@ export default function NewsWorkspace() {
           onTrade={sendToTrade}
         />
       ) : (
-      <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-5 px-6 py-5 xl:grid-cols-[256px_minmax(0,1fr)_290px]">
+      <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-5 px-6 py-5 lg:grid-cols-[240px_minmax(0,1fr)_280px]">
         {/* ── Left · the channels rail ──────────────────────── */}
         <ChannelRail
           active={channel}
@@ -331,7 +331,7 @@ export default function NewsWorkspace() {
           <div className="news-feed-card px-5 pb-3 pt-3.5">
             {/* The unified feed header inside the card. */}
             <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--border-subtle)] pb-3">
-              <h1 className="text-[17px] font-bold leading-none tracking-[-0.015em] text-[var(--text-primary)]">
+              <h1 className="font-editorial text-[20px] font-bold leading-none tracking-[-0.015em] text-[var(--text-primary)]">
                 24/7 Newswire
               </h1>
 

@@ -328,7 +328,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
         tabIndex={-1}
       />
 
-      <div className="relative z-10 my-auto w-full max-w-4xl overflow-hidden rounded-[6px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] shadow-[4px_4px_0px_#181818] dark:shadow-[4px_4px_0px_#000000] animate-fade-in">
+      <div className="relative z-10 my-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-[#D8D3C8] bg-[#F9F7F2] text-[#181816] shadow-2xl dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#F2EFE9] animate-fade-in">
         {/* ── Header ────────────────────────────────────────────── */}
         <div className="flex items-center gap-3 border-b-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-5 py-3.5">
           {coin && <CoinLogo hash={coin.icon} symbol={coin.symbol} size={36} />}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { coinIconUrl } from '../services/eqnNews';
 
 /**
@@ -93,6 +93,294 @@ function normalizeEquityTicker(sym: string): string {
     .replace(/[^A-Z0-9]/g, '');
 }
 
+/**
+ * Mapped Parqet US / ADR tickers for global equities whose Hyperliquid HIP-3
+ * symbol differs from the US-listed ticker.
+ */
+const EQUITY_LOGO_OVERRIDES: Record<string, string> = {
+  TENCENT: 'https://assets.parqet.com/logos/symbol/TCEHY?format=png',
+  SMSN: 'https://assets.parqet.com/logos/symbol/SSNLF?format=png',
+  SAMSUNG: 'https://assets.parqet.com/logos/symbol/SSNLF?format=png',
+  XIAOMI: 'https://assets.parqet.com/logos/symbol/XIACY?format=png',
+  BYD: 'https://assets.parqet.com/logos/symbol/BYDDY?format=png',
+  LVMH: 'https://assets.parqet.com/logos/symbol/LVMUY?format=png',
+  ASML: 'https://assets.parqet.com/logos/symbol/ASML?format=png',
+  TSM: 'https://assets.parqet.com/logos/symbol/TSM?format=png',
+  HYUNDAI: 'https://assets.parqet.com/logos/symbol/HYMTF?format=png',
+  NINTENDO: 'https://assets.parqet.com/logos/symbol/NTDOY?format=png',
+  TOYOTA: 'https://assets.parqet.com/logos/symbol/TM?format=png',
+  SONY: 'https://assets.parqet.com/logos/symbol/SONY?format=png',
+  ALIBABA: 'https://assets.parqet.com/logos/symbol/BABA?format=png',
+  BABA: 'https://assets.parqet.com/logos/symbol/BABA?format=png',
+  MUU: 'https://assets.parqet.com/logos/symbol/MU?format=png',
+  SNXX: 'https://assets.parqet.com/logos/symbol/SNX?format=png',
+};
+
+/**
+ * Pre-IPO, private, synthetic compute, and non-US-listed tickers that do not
+ * exist on Parqet. Skipping Parqet for these avoids 404 console spam.
+ */
+const NON_PARQET_TICKERS = new Set([
+  'H100',
+  'QNT',
+  'MINIMAX',
+  'BOT',
+  'ZHIPU',
+  'GIGADEV',
+  'SKHY',
+  'SKHX',
+  'IBIDEN',
+  'LYTE',
+  'CXMT',
+  'NCLD',
+  'SHEIN',
+  'YMTC',
+  'CAMBRICON',
+  'HO',
+  'CATL',
+  'INNOLIGHT',
+  'AMEC',
+  'JIO',
+  'OURA',
+  'RELIANCE',
+  'SHAZ',
+  'ANT',
+  'UNITREE',
+  'CRCL',
+  'OPENAI',
+  'SPACEX',
+  'SPCX',
+  'ANTHROPIC',
+  'XAI',
+  'ANDURIL',
+  'STRIPE',
+  'DATABRICKS',
+  'PERPLEXITY',
+]);
+
+/**
+ * Verified corporate domains (200 OK on Google Favicons) for Pre-IPO,
+ * private, crypto-native, and global equities on Hyperliquid HIP-3.
+ */
+const STONK_DOMAIN_MAP: Record<string, string> = {
+  OPENAI: 'openai.com',
+  SPACEX: 'spacex.com',
+  SPCX: 'spacex.com',
+  ANTHROPIC: 'anthropic.com',
+  XAI: 'x.ai',
+  PERPLEXITY: 'perplexity.ai',
+  ANDURIL: 'anduril.com',
+  STRIPE: 'stripe.com',
+  DATABRICKS: 'databricks.com',
+  CRCL: 'circle.com',
+  SMSN: 'samsung.com',
+  SAMSUNG: 'samsung.com',
+  TENCENT: 'tencent.com',
+  XIAOMI: 'mi.com',
+  BYD: 'byd.com',
+  ALIBABA: 'alibaba.com',
+  BABA: 'alibaba.com',
+  SOFTBANK: 'softbank.jp',
+  KIOXIA: 'kioxia.com',
+  HYUNDAI: 'hyundai.com',
+  SKHYNIX: 'skhynix.com',
+  SKHY: 'skhynix.com',
+  SKHX: 'skhynix.com',
+  NINTENDO: 'nintendo.com',
+  SONY: 'sony.com',
+  TOYOTA: 'toyota.com',
+  SHEIN: 'sheingroup.com',
+  OURA: 'ouraring.com',
+  UNITREE: 'unitree.com',
+  CATL: 'catl.com',
+  RELIANCE: 'ril.com',
+  JIO: 'jio.com',
+  ANT: 'alipay.com',
+  MINIMAX: 'minimax.io',
+  ZHIPU: 'zhipuai.cn',
+  CAMBRICON: 'cambricon.com',
+  INNOLIGHT: 'innolight.com',
+  GIGADEV: 'gigadevice.com',
+  YMTC: 'ymtc.com',
+  HO: 'thalesgroup.com',
+  SNXX: 'tdsynnex.com',
+  GME: 'gamestop.com',
+  QNT: 'quant.network',
+  PURRDAT: 'hyperliquid.xyz',
+  BIRD: 'birdeye.so',
+  SHAZ: 'shazam.com',
+  H100: 'nvidia.com',
+  DRAM: 'micron.com',
+  BOT: 'bostondynamics.com',
+};
+
+type StonkBadgeKind =
+  | { group: 'metal'; label: string; bg: string; accent: string; fg: string }
+  | { group: 'energy'; label: string; bg: string; accent: string; fg: string }
+  | { group: 'index'; label: string; bg: string; accent: string; fg: string }
+  | { group: 'fx'; label: string; bg: string; accent: string; fg: string };
+
+const STONK_SVG_BADGES: Record<string, StonkBadgeKind> = {
+  // Precious & Industrial Metals
+  GOLD: { group: 'metal', label: 'Au', bg: '#78350f', accent: '#fbbf24', fg: '#fef3c7' },
+  XAU: { group: 'metal', label: 'Au', bg: '#78350f', accent: '#fbbf24', fg: '#fef3c7' },
+  SILVER: { group: 'metal', label: 'Ag', bg: '#334155', accent: '#cbd5e1', fg: '#f8fafc' },
+  XAG: { group: 'metal', label: 'Ag', bg: '#334155', accent: '#cbd5e1', fg: '#f8fafc' },
+  PLATINUM: { group: 'metal', label: 'Pt', bg: '#1e293b', accent: '#94a3b8', fg: '#f1f5f9' },
+  PALLADIUM: { group: 'metal', label: 'Pd', bg: '#3f3f46', accent: '#d4d4d8', fg: '#fafafa' },
+  COPPER: { group: 'metal', label: 'Cu', bg: '#7c2d12', accent: '#fb923c', fg: '#ffedd5' },
+  ALUMINIUM: { group: 'metal', label: 'Al', bg: '#475569', accent: '#cbd5e1', fg: '#f8fafc' },
+  ALUMINUM: { group: 'metal', label: 'Al', bg: '#475569', accent: '#cbd5e1', fg: '#f8fafc' },
+  NICKEL: { group: 'metal', label: 'Ni', bg: '#365314', accent: '#a3e635', fg: '#ecfccb' },
+  ZINC: { group: 'metal', label: 'Zn', bg: '#1e3a5f', accent: '#7dd3fc', fg: '#f0f9ff' },
+  URANIUM: { group: 'metal', label: 'U', bg: '#14532d', accent: '#4ade80', fg: '#dcfce7' },
+
+  // Energy & Agriculture
+  BRENTOIL: { group: 'energy', label: 'OIL', bg: '#111827', accent: '#f59e0b', fg: '#fef3c7' },
+  WTI: { group: 'energy', label: 'WTI', bg: '#111827', accent: '#f59e0b', fg: '#fef3c7' },
+  USOIL: { group: 'energy', label: 'OIL', bg: '#111827', accent: '#f59e0b', fg: '#fef3c7' },
+  OIL: { group: 'energy', label: 'OIL', bg: '#111827', accent: '#f59e0b', fg: '#fef3c7' },
+  CL: { group: 'energy', label: 'CL', bg: '#111827', accent: '#f59e0b', fg: '#fef3c7' },
+  NATGAS: { group: 'energy', label: 'GAS', bg: '#0c4a6e', accent: '#38bdf8', fg: '#e0f2fe' },
+  TTF: { group: 'energy', label: 'TTF', bg: '#0c4a6e', accent: '#38bdf8', fg: '#e0f2fe' },
+  WHEAT: { group: 'energy', label: 'WHT', bg: '#713f12', accent: '#facc15', fg: '#fef9c3' },
+  CORN: { group: 'energy', label: 'CRN', bg: '#713f12', accent: '#fde047', fg: '#fef9c3' },
+
+  // Indices & Volatility
+  DXY: { group: 'index', label: 'DXY', bg: '#14532d', accent: '#4ade80', fg: '#dcfce7' },
+  VIX: { group: 'index', label: 'VIX', bg: '#7f1d1d', accent: '#f87171', fg: '#fee2e2' },
+  VOL: { group: 'index', label: 'VOL', bg: '#7f1d1d', accent: '#f87171', fg: '#fee2e2' },
+  SP500: { group: 'index', label: 'SPX', bg: '#1e3a8a', accent: '#60a5fa', fg: '#dbeafe' },
+  NDX: { group: 'index', label: 'NDX', bg: '#1e1b4b', accent: '#818cf8', fg: '#e0e7ff' },
+  NDX100: { group: 'index', label: 'NDX', bg: '#1e1b4b', accent: '#818cf8', fg: '#e0e7ff' },
+  XYZ100: { group: 'index', label: '100', bg: '#1e1b4b', accent: '#818cf8', fg: '#e0e7ff' },
+  JP225: { group: 'index', label: '225', bg: '#881337', accent: '#fb7185', fg: '#ffe4e6' },
+  KR200: { group: 'index', label: '200', bg: '#1e3a8a', accent: '#60a5fa', fg: '#dbeafe' },
+  EWY: { group: 'index', label: 'KR', bg: '#1e3a8a', accent: '#60a5fa', fg: '#dbeafe' },
+  EWJ: { group: 'index', label: 'JP', bg: '#881337', accent: '#fb7185', fg: '#ffe4e6' },
+  NIFTY: { group: 'index', label: 'NFT', bg: '#7c2d12', accent: '#fb923c', fg: '#ffedd5' },
+  IBOV: { group: 'index', label: 'IBV', bg: '#14532d', accent: '#4ade80', fg: '#dcfce7' },
+
+  // FX Pairs & Currencies
+  EURUSD: { group: 'fx', label: '€/$', bg: '#1e3a8a', accent: '#fbbf24', fg: '#eff6ff' },
+  USDJPY: { group: 'fx', label: '$/¥', bg: '#881337', accent: '#fda4af', fg: '#fff1f2' },
+  GBPUSD: { group: 'fx', label: '£/$', bg: '#312e81', accent: '#a5b4fc', fg: '#eef2ff' },
+  AUDUSD: { group: 'fx', label: 'A$', bg: '#064e3b', accent: '#34d399', fg: '#ecfdf5' },
+  USDCNH: { group: 'fx', label: '$/¥', bg: '#7f1d1d', accent: '#fca5a5', fg: '#fef2f2' },
+  EUR: { group: 'fx', label: '€', bg: '#1e3a8a', accent: '#fbbf24', fg: '#eff6ff' },
+  JPY: { group: 'fx', label: '¥', bg: '#881337', accent: '#fda4af', fg: '#fff1f2' },
+  GBP: { group: 'fx', label: '£', bg: '#312e81', accent: '#a5b4fc', fg: '#eef2ff' },
+  KRW: { group: 'fx', label: '₩', bg: '#1e3a8a', accent: '#60a5fa', fg: '#dbeafe' },
+};
+
+function StonkBadgeSvg({
+  spec,
+  size,
+  className = '',
+}: {
+  spec: StonkBadgeKind;
+  size: number;
+  className?: string;
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      className={`shrink-0 rounded-full ${className}`}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="11.2" fill={spec.bg} stroke={spec.accent} strokeWidth="1.4" />
+      {spec.group === 'metal' && (
+        <polygon points="7,7 17,7 19,11 5,11" fill={spec.accent} opacity="0.28" />
+      )}
+      {spec.group === 'energy' && (
+        <path
+          d="M12 4.2 C14.5 7.4 16 9.5 16 11.4 A4 4 0 0 1 8 11.4 C8 9.5 9.5 7.4 12 4.2 Z"
+          fill={spec.accent}
+          opacity="0.26"
+        />
+      )}
+      {spec.group === 'index' && (
+        <polyline
+          points="4.5,16 8.5,12.5 11.5,14.5 15.5,8.5 19.5,10"
+          fill="none"
+          stroke={spec.accent}
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity="0.42"
+        />
+      )}
+      {spec.group === 'fx' && (
+        <circle cx="12" cy="12" r="8.2" fill="none" stroke={spec.accent} strokeWidth="0.9" strokeDasharray="2 1.5" opacity="0.5" />
+      )}
+      <text
+        x="12"
+        y="14.5"
+        textAnchor="middle"
+        fill={spec.fg}
+        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+        fontWeight="800"
+        fontSize={spec.label.length >= 3 ? '6.6' : '8.4'}
+        letterSpacing="-0.3"
+      >
+        {spec.label}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * Rewrite IPFS URLs (`ipfs://...`, `ipfs.io`, `cf-ipfs.com`, `*.ipfs.nftstorage.link`,
+ * `/ipfs/<CID>`) to CORS-permissive gateways to prevent `ERR_BLOCKED_BY_RESPONSE.NotSameOrigin`.
+ */
+function normalizeIpfsUrls(rawUrl: string): string[] {
+  const url = rawUrl.trim();
+  if (!url) return [];
+
+  let cidPath: string | null = null;
+  if (url.startsWith('ipfs://')) {
+    cidPath = url.slice('ipfs://'.length).replace(/^ipfs\//, '');
+  } else {
+    const subMatch = url.match(/^https?:\/\/([a-zA-Z0-9]+)\.ipfs\.(?:nftstorage\.link|w3s\.link|dweb\.link)(\/.*)?$/i);
+    if (subMatch) {
+      cidPath = `${subMatch[1]}${subMatch[2] ?? ''}`;
+    } else {
+      const pathMatch = url.match(/^(?:https?:\/\/[^/]+)?\/ipfs\/(.+)$/i);
+      if (pathMatch && (/ipfs\.io|cf-ipfs\.com|cloudflare-ipfs\.com|nftstorage/i.test(url) || url.startsWith('/ipfs/'))) {
+        cidPath = pathMatch[1];
+      }
+    }
+  }
+
+  if (cidPath) {
+    return [
+      `https://dweb.link/ipfs/${cidPath}`,
+      `https://gateway.pinata.cloud/ipfs/${cidPath}`,
+    ];
+  }
+  return [url];
+}
+
+function buildStonkCandidates(cleanEquity: string): string[] {
+  if (!cleanEquity) return [];
+  const out: string[] = [];
+  const override = EQUITY_LOGO_OVERRIDES[cleanEquity];
+  if (override) out.push(override);
+
+  if (!NON_PARQET_TICKERS.has(cleanEquity)) {
+    const parqet = `https://assets.parqet.com/logos/symbol/${encodeURIComponent(cleanEquity)}?format=png`;
+    if (!out.includes(parqet)) out.push(parqet);
+  }
+
+  const domain = STONK_DOMAIN_MAP[cleanEquity];
+  if (domain) {
+    out.push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`);
+  }
+  return out;
+}
+
 export function CoinLogo({
   hash,
   src: directSrc,
@@ -113,11 +401,16 @@ export function CoinLogo({
   size?: number;
   className?: string;
 }) {
-  const [stage, setStage] = useState<'primary' | 'fallback' | 'monogram'>('primary');
+  const [candidateIdx, setCandidateIdx] = useState(0);
   const rawSym = symbol ?? '';
+
+  useEffect(() => {
+    setCandidateIdx(0);
+  }, [directSrc, hash, rawSym, category]);
+
   const isStonk =
     category === 'stonk' ||
-    (/^[A-Z0-9]{1,6}x$/.test(rawSym) &&
+    (/^[A-Z0-9]{1,8}x$/.test(rawSym) &&
       rawSym !== 'TRX' &&
       rawSym !== 'STX' &&
       rawSym !== 'IMX' &&
@@ -129,17 +422,34 @@ export function CoinLogo({
   const cleanCrypto = normalizeCryptoSymbol(rawSym);
   const cleanEquity = normalizeEquityTicker(rawSym);
 
-  const primarySrc = directSrc || (hash ? coinIconUrl(hash) : undefined);
-  const fallbackSrc = isStonk ? undefined : SYMBOL_LOGO_FALLBACK[cleanCrypto];
+  // Built-in crisp SVG emblems for commodities, indices, and FX pairs
+  const svgSpec = isStonk ? STONK_SVG_BADGES[cleanEquity] : undefined;
+  if (svgSpec) {
+    return <StonkBadgeSvg spec={svgSpec} size={size} className={className} />;
+  }
 
-  const activeSrc =
-    stage === 'primary'
-      ? primarySrc ?? fallbackSrc
-      : stage === 'fallback'
-        ? fallbackSrc
-        : undefined;
+  const candidates: string[] = [];
+  if (directSrc) {
+    for (const u of normalizeIpfsUrls(directSrc)) {
+      if (!candidates.includes(u)) candidates.push(u);
+    }
+  }
+  const hashUrl = hash ? coinIconUrl(hash) : undefined;
+  if (hashUrl) candidates.push(hashUrl);
+  if (isStonk) {
+    for (const url of buildStonkCandidates(cleanEquity)) {
+      if (!candidates.includes(url)) candidates.push(url);
+    }
+  } else {
+    const cryptoFallback = SYMBOL_LOGO_FALLBACK[cleanCrypto];
+    if (cryptoFallback && !candidates.includes(cryptoFallback)) {
+      candidates.push(cryptoFallback);
+    }
+  }
 
-  if (!activeSrc || stage === 'monogram') {
+  const activeSrc = candidates[candidateIdx];
+
+  if (!activeSrc) {
     const label = (isStonk ? cleanEquity : cleanCrypto || rawSym || '?').slice(0, 2);
     return (
       <span
@@ -165,12 +475,14 @@ export function CoinLogo({
       style={{ width: size, height: size }}
       loading="lazy"
       decoding="async"
-      onError={() => {
-        if (stage === 'primary' && fallbackSrc && activeSrc !== fallbackSrc) {
-          setStage('fallback');
-        } else {
-          setStage('monogram');
+      onLoad={(e) => {
+        const img = e.currentTarget;
+        if (img.naturalWidth <= 16 && img.naturalHeight <= 16) {
+          setCandidateIdx((prev) => prev + 1);
         }
+      }}
+      onError={() => {
+        setCandidateIdx((prev) => prev + 1);
       }}
     />
   );

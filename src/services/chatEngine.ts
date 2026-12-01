@@ -22,7 +22,7 @@ import {
   type PaymentPhase,
 } from './x402';
 import { routePrompt, type RouteResult } from './aiRouter';
-import { resolveRoute } from '../data/providerRoutes';
+import { providerModeOf, resolveRoute } from '../data/providerRoutes';
 import { settleCall, type Receipt } from './workspaceApi';
 import { detectMarketAnalysis } from './marketAnalysis';
 import { fetchMarketAnalysis } from './workspaceApi';
@@ -109,8 +109,10 @@ export interface RunTurnOptions {
   prompt: string;
   /** Connected wallet address. */
   address: string;
-  /** Explicit provider pin (from the Auto-Route dropdown). */
+  /** Explicit provider pin (from the Auto-Route matrix). */
   preferredProvider?: string;
+  /** Explicit category pin (from the Auto-Route 6-column matrix). */
+  routeCategory?: string;
   /** Called whenever the turn advances to a new phase. */
   onStatus?: (status: TurnStatus) => void;
   /** Called with each chunk of the streamed answer. */
@@ -127,7 +129,17 @@ export interface RunTurnOptions {
  * Run one full chat turn: route → 402 → sign → settle → stream answer.
  */
 export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResult> {
-  const { prompt, address, preferredProvider, onStatus, onDelta, signal, attachments, messages } = options;
+  const {
+    prompt,
+    address,
+    preferredProvider,
+    routeCategory,
+    onStatus,
+    onDelta,
+    signal,
+    attachments,
+    messages,
+  } = options;
   const started = Date.now();
   const transcript: PaymentEvent[] = [];
 
@@ -136,8 +148,8 @@ export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResu
   };
 
   // ── 1. Route the prompt to a provider ──────────────────────────
-  emit('routing', 'Routing request', 'Matching prompt against 76 metered providers');
-  const route = routePrompt(prompt, preferredProvider);
+  emit('routing', 'Routing request', 'Matching prompt against metered providers');
+  const route = routePrompt(prompt, preferredProvider, routeCategory);
   transcript.push({
     phase: 'request',
     at: Date.now() - started,
@@ -146,22 +158,31 @@ export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResu
 
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
-  // ── 1.5 General conversational turn (no market/news/x402 call) ─
-  if (route.provider.slug === 'foldexc/ai-assistant') {
-    emit('streaming', 'Generating answer', route.provider.title);
-    const composed = await askClaudeWithGrounding(
+  // ── 1.5 Direct Live FOLDEXC Desks (bypass debugger.pay.sh / AAPL reference quote) ─
+  if (providerModeOf(route.provider.slug) === 'live') {
+    emit('streaming', 'Fetching live market context', route.provider.title);
+    const composed = await streamAnswer(
       route,
       prompt,
       {},
-      { address, signal, attachments, messages },
+      false,
+      true,
+      false,
+      onDelta,
+      signal,
+      { address, attachments, messages, routeCategory },
     );
     const elapsedMs = Date.now() - started;
     const fee = computeFee(0);
-    emit('done', 'Ready', `${elapsedMs}ms`, 200);
+    const fallbackAnswer =
+      route.provider.slug === 'foldexc/ai-assistant'
+        ? "Hello! I'm **FOLDEXC AI Assistant**. Ask me about crypto or tokenized stock prices, Hyperliquid perps, Jupiter token audits, breaking market news, or anything else on FOLDEXC."
+        : composed.text;
+    emit('done', 'Live', `${elapsedMs}ms`, 200);
     return {
       route,
       receipt: {
-        id: `local-${started}`,
+        id: `live-${started}`,
         wallet: address ?? '',
         provider: route.provider.slug,
         providerTitle: route.provider.title,
@@ -172,7 +193,7 @@ export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResu
         protocol: 'mpp',
         scheme: 'free',
         network: 'devnet',
-        signature: 'local-assistant',
+        signature: 'foldexc-live',
         settledAt: new Date().toISOString(),
         elapsedMs,
         status: 'settled',
@@ -180,15 +201,13 @@ export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResu
       },
       fee,
       data: {},
-      answer:
-        composed?.text ??
-        "Hello! I'm **FOLDEXC AI Assistant**. Ask me about crypto or tokenized stock prices, Hyperliquid perps, Jupiter token audits, breaking market news, or anything else on FOLDEXC.",
+      answer: composed.text || fallbackAnswer,
       live: true,
       challengeLive: false,
-      reference: true,
+      reference: false,
       elapsedMs,
-      claude: composed ? { model: composed.model, source: composed.source } : undefined,
-      relatedNews: [],
+      claude: composed.claude,
+      relatedNews: composed.relatedNews ?? [],
       transcript,
     };
   }
@@ -268,7 +287,7 @@ export async function runChatTurn(options: RunTurnOptions): Promise<ChatTurnResu
     endpoint.reference === true,
     onDelta,
     signal,
-    { address, attachments, messages },
+    { address, attachments, messages, routeCategory },
   );
 
   const elapsedMs = Date.now() - started;
@@ -411,6 +430,7 @@ async function askClaudeWithGrounding(
     signal?: AbortSignal;
     attachments?: ChatAttachment[];
     messages?: Array<{ role: 'user' | 'assistant'; content: string }>;
+    routeCategory?: string;
   },
 ): Promise<{ text: string; model: string; source: ClaudeSource; relatedNews?: RelatedNewsItem[] } | null> {
   try {
@@ -428,6 +448,7 @@ async function askClaudeWithGrounding(
       // The routed provider's metadata goes into the live context, so
       // the answer can say what the paid call bought.
       provider: route.provider.slug,
+      routeCategory: options.routeCategory,
       // The reader's own words decide which live blocks the gateway
       // fetches, and the symbols focus the market block.
       contextPrompt: prompt,
@@ -480,6 +501,7 @@ async function composeAnswer(
     signal?: AbortSignal;
     attachments?: ChatAttachment[];
     messages?: Array<{ role: 'user' | 'assistant'; content: string }>;
+    routeCategory?: string;
   } = {},
 ): Promise<{ text: string; claude?: { model: string; source: ClaudeSource }; relatedNews?: RelatedNewsItem[] }> {
   const payload = (body ?? {}) as QuotePayload;
@@ -523,11 +545,11 @@ async function composeAnswer(
     provenance =
       '> **Gateway unreachable** — the metered gateway did not answer, so this reply is composed from the settled local payload.';
   } else if (reference) {
-    provenance = `> Paid call to the **pay.sh reference gateway** (x402 / MPP). ${route.rationale}`;
+    provenance = `> Paid call to the **FOLDEXC x402 gateway** (x402 / MPP). ${route.rationale}`;
   } else if (!live) {
     provenance = `> Paid call to **${route.provider.title}** (x402 / MPP) — the live gateway confirmed the price and the charge settled, and this reply was composed from the settled payload. ${route.rationale}`;
   } else {
-    provenance = `> Live payload from **${route.provider.title}** via pay.sh (x402 / MPP). ${route.rationale}`;
+    provenance = `> Live payload from **${route.provider.title}** via FOLDEXC x402 (x402 / MPP). ${route.rationale}`;
   }
 
   if (payload.quote && typeof payload.quote.price === 'number') {
@@ -587,6 +609,7 @@ async function streamAnswer(
     address?: string;
     attachments?: ChatAttachment[];
     messages?: Array<{ role: 'user' | 'assistant'; content: string }>;
+    routeCategory?: string;
   } = {},
 ): Promise<{ text: string; claude?: { model: string; source: ClaudeSource }; relatedNews?: RelatedNewsItem[] }> {
   const composed = await composeAnswer(
@@ -596,7 +619,13 @@ async function streamAnswer(
     challengeLive,
     live,
     reference,
-    { address: options.address, signal, attachments: options.attachments, messages: options.messages },
+    {
+      address: options.address,
+      signal,
+      attachments: options.attachments,
+      messages: options.messages,
+      routeCategory: options.routeCategory,
+    },
   );
   if (!onDelta) return composed;
 

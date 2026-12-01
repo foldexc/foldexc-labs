@@ -172,10 +172,12 @@ export async function fetchTerminalStats(symbol: string): Promise<TokenStats | n
 export async function fetchTerminalMarket(
   symbol: string,
   timeframe: TerminalTimeframe = '1h',
+  signal?: AbortSignal,
 ): Promise<TerminalMarket | null> {
   try {
     const res = await fetch(
       `${GATEWAY}/terminal/market/${encodeURIComponent(symbol)}?tf=${timeframe}`,
+      { signal },
     );
     if (!res.ok) throw new Error(`gateway ${res.status}`);
     const data = (await res.json()) as TerminalMarket;
@@ -309,27 +311,43 @@ function normaliseBook(raw: RawBook): OrderBook {
 export async function fetchPerpMarket(
   symbol: string,
   timeframe: TerminalTimeframe = '1h',
+  perpCoinOverride?: string,
+  signal?: AbortSignal,
 ): Promise<PerpMarket | null> {
   const asset = assetBySymbol(symbol);
-  if (!asset?.perpCoin) return null;
+  const perpCoin = perpCoinOverride ?? asset?.perpCoin;
+  if (!perpCoin) return null;
 
   try {
     const [payload, book, tape] = await Promise.all([
-      fetchPerpPayload(symbol, timeframe),
-      hlInfo<RawBook>({ type: 'l2Book', coin: asset.perpCoin }).then((raw) =>
-        raw ? normaliseBook(raw) : null,
-      ),
-      hlInfo<RawTrade[]>({ type: 'recentTrades', coin: asset.perpCoin }).then((raw) =>
-        raw ? normaliseTape(raw) : null,
-      ),
+      fetchPerpPayload(symbol, timeframe, signal),
+      hlInfo<RawBook>({ type: 'l2Book', coin: perpCoin }).then((raw) => {
+        if (!raw) return null;
+        const norm = normaliseBook(raw);
+        return norm.bids.length >= 3 && norm.asks.length >= 3 ? norm : null;
+      }),
+      hlInfo<RawTrade[]>({ type: 'recentTrades', coin: perpCoin }).then((raw) => {
+        if (!raw) return null;
+        const norm = normaliseTape(raw);
+        return norm.fills.length > 0 ? norm : null;
+      }),
     ]);
 
+    const payloadBook = payload?.book ? normaliseBook(payload.book) : null;
+    const validPayloadBook =
+      payloadBook && payloadBook.bids.length >= 3 && payloadBook.asks.length >= 3
+        ? payloadBook
+        : null;
+    const payloadTape = payload?.tape ? normaliseTape(payload.tape) : null;
+    const validPayloadTape =
+      payloadTape && payloadTape.fills.length > 0 ? payloadTape : null;
+
     return {
-      symbol: asset.symbol,
-      coin: asset.perpCoin,
+      symbol: asset?.symbol ?? symbol.toUpperCase(),
+      coin: perpCoin,
       context: payload?.context ?? null,
-      book: book ?? (payload?.book ? normaliseBook(payload.book) : null),
-      tape: tape ?? (payload?.tape ? normaliseTape(payload.tape) : null),
+      book: book ?? validPayloadBook,
+      tape: tape ?? validPayloadTape,
       candles: payload?.candles ?? [],
       stats: payload?.stats ?? null,
       timeframe,
@@ -372,10 +390,12 @@ interface PerpPayload {
 async function fetchPerpPayload(
   symbol: string,
   timeframe: TerminalTimeframe,
+  signal?: AbortSignal,
 ): Promise<PerpPayload | null> {
   try {
     const res = await fetch(
       `${GATEWAY}/terminal/perp/${encodeURIComponent(symbol)}?tf=${timeframe}`,
+      { signal },
     );
     if (!res.ok) return null;
     const data = (await res.json()) as PerpPayload;

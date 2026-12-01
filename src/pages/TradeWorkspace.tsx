@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, RefreshCw, Sparkles } from 'lucide-react';
 import {
   ALL_ASSETS,
@@ -38,6 +38,8 @@ import {
 } from '../components/terminal/LedgerDrawer';
 import { OrderBookColumn } from '../components/terminal/OrderBookColumn';
 import { TerminalHeader } from '../components/terminal/TerminalHeader';
+import { TickerRibbon } from '../components/terminal/TickerRibbon';
+import { useTerminalWebSocket } from '../hooks/useTerminalWebSocket';
 
 /**
  * Trade & Wallet — a 4-zone trading terminal.
@@ -229,17 +231,23 @@ export default function TradeWorkspace() {
     setLiveAssets(built);
   }, []);
 
+  const marketSeqRef = useRef(0);
+
   /* ── Load the active pair ───────────────────────────────────── */
-  const loadMarket = useCallback(async (pair: string, tf: TerminalTimeframe) => {
-    const data = await fetchTerminalMarket(pair, tf);
-    if (data) {
-      setMarket(data);
-      // The pair's own stats are the freshest price the terminal has,
-      // so they are merged into the asset list straight away.
-      setStats((prev) => ({ ...prev, [data.stats.symbol]: data.stats }));
-    }
-    setLoading(false);
-  }, []);
+  const loadMarket = useCallback(
+    async (pair: string, tf: TerminalTimeframe, signal?: AbortSignal, seq?: number) => {
+      const data = await fetchTerminalMarket(pair, tf, signal);
+      if (signal?.aborted || (seq !== undefined && seq !== marketSeqRef.current)) return;
+      if (data) {
+        setMarket(data);
+        // The pair's own stats are the freshest price the terminal has,
+        // so they are merged into the asset list straight away.
+        setStats((prev) => ({ ...prev, [data.stats.symbol]: data.stats }));
+      }
+      setLoading(false);
+    },
+    [],
+  );
 
   /**
    * Load the perp payload.
@@ -247,37 +255,52 @@ export default function TradeWorkspace() {
    * The book and the tape are polled far more often than the spot
    * stats, because a perp ladder goes stale in seconds.
    */
-  const loadPerp = useCallback(async (pair: string, tf: TerminalTimeframe) => {
-    const data = await fetchPerpMarket(pair, tf);
-    if (data) {
-      setPerp(data);
-      if (data.stats) {
-        setStats((prev) => ({ ...prev, [data.stats!.symbol]: data.stats! }));
+  const loadPerp = useCallback(
+    async (
+      pair: string,
+      tf: TerminalTimeframe,
+      perpCoin?: string,
+      signal?: AbortSignal,
+      seq?: number,
+    ) => {
+      const data = await fetchPerpMarket(pair, tf, perpCoin, signal);
+      if (signal?.aborted || (seq !== undefined && seq !== marketSeqRef.current)) return;
+      if (data) {
+        setPerp(data);
+        if (data.stats) {
+          setStats((prev) => ({ ...prev, [data.stats!.symbol]: data.stats! }));
+        }
       }
-    }
-    setLoading(false);
-  }, []);
+      setLoading(false);
+    },
+    [],
+  );
 
   useEffect(() => {
     void loadAssets();
   }, [loadAssets]);
 
   /**
-   * The spot feed is always loaded — the header strip shows the spot
-   * price on both venues — but the perp feed only loads in perps mode.
+   * Reset stale market/orderbook/candle state immediately when switching symbols,
+   * and ignore late responses from aborted or superseded requests.
    */
   useEffect(() => {
+    const seq = ++marketSeqRef.current;
+    const ac = new AbortController();
+    setMarket(null);
+    setPerp(null);
     setLoading(true);
-    void loadMarket(symbol, timeframe);
+    void loadMarket(symbol, timeframe, ac.signal, seq);
     if (mode === 'perps' && perpAvailable) {
-      void loadPerp(symbol, timeframe);
+      void loadPerp(symbol, timeframe, asset.perpCoin, ac.signal, seq);
     }
-  }, [symbol, timeframe, mode, perpAvailable, loadMarket, loadPerp]);
+    return () => ac.abort();
+  }, [symbol, timeframe, mode, perpAvailable, asset.perpCoin, loadMarket, loadPerp]);
 
   /* ── Poll the live data ─────────────────────────────────────── */
   useEffect(() => {
     const timer = window.setInterval(() => {
-      void loadMarket(symbol, timeframe);
+      void loadMarket(symbol, timeframe, undefined, marketSeqRef.current);
     }, REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [symbol, timeframe, loadMarket]);
@@ -292,10 +315,10 @@ export default function TradeWorkspace() {
   useEffect(() => {
     if (mode !== 'perps' || !perpAvailable) return;
     const timer = window.setInterval(() => {
-      void loadPerp(symbol, timeframe);
+      void loadPerp(symbol, timeframe, asset.perpCoin, undefined, marketSeqRef.current);
     }, PERP_REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [symbol, timeframe, mode, perpAvailable, loadPerp]);
+  }, [symbol, timeframe, mode, perpAvailable, asset.perpCoin, loadPerp]);
 
   /**
    * Load the wallet's trade history from the shared gateway ledger.
@@ -366,16 +389,84 @@ export default function TradeWorkspace() {
     };
   }, [asset]);
 
+  /* ── Recently viewed & recent searches (persisted for TickerRibbon) ─ */
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('foldexc.trade.recentSearches.v1');
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [recentlyViewed, setRecentlyViewed] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('foldexc.trade.recentlyViewed.v1');
+      return raw ? (JSON.parse(raw) as string[]) : ['SOL', 'NVDAx', 'BTC'];
+    } catch {
+      return ['SOL', 'NVDAx', 'BTC'];
+    }
+  });
+
+  useEffect(() => {
+    setRecentlyViewed((prev) => {
+      const next = [asset.symbol, ...prev.filter((s) => s !== asset.symbol)].slice(0, 20);
+      try {
+        localStorage.setItem('foldexc.trade.recentlyViewed.v1', JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, [asset.symbol]);
+
+  useEffect(() => {
+    const clean = query.trim();
+    if (clean.length < 2) return;
+    const t = window.setTimeout(() => {
+      setRecentSearches((prev) => {
+        const next = [clean, ...prev.filter((q) => q.toLowerCase() !== clean.toLowerCase())].slice(0, 16);
+        try {
+          localStorage.setItem('foldexc.trade.recentSearches.v1', JSON.stringify(next));
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [query]);
+
+  /* ── Sub-second browser WebSocket stream ────────────────────── */
+  const ws = useTerminalWebSocket({
+    symbol: asset.symbol,
+    binancePair: asset.binancePair,
+    perpCoin: asset.perpCoin,
+    isStonk: asset.category === 'stonk',
+    timeframe,
+    enabled: true,
+  });
+
   /* ── The live price, from whichever feed answered last ──────── */
   const livePrice = useMemo(() => {
+    if (ws.livePrice && ws.livePrice > 0) return ws.livePrice;
     if (mode === 'perps' && perp?.context?.markPx) return perp.context.markPx;
     if (mode === 'perps' && perp?.book?.mid) return perp.book.mid;
     return market?.stats.price ?? stats[symbol]?.price ?? asset.fallbackPrice;
-  }, [mode, perp, market, stats, symbol, asset.fallbackPrice]);
+  }, [ws.livePrice, mode, perp, market, stats, symbol, asset.fallbackPrice]);
 
   /* ── The ladder and the tape, from whichever venue is active ─── */
   const book = useMemo(() => {
-    if (mode === 'perps' && perp?.book) return perp.book;
+    if (ws.book && ws.book.bids.length >= 3 && ws.book.asks.length >= 3) {
+      return ws.book;
+    }
+    if (
+      mode === 'perps' &&
+      perp?.book &&
+      perp.book.bids.length >= 3 &&
+      perp.book.asks.length >= 3
+    ) {
+      return perp.book;
+    }
     return (
       market?.book ?? {
         asks: [],
@@ -387,18 +478,28 @@ export default function TradeWorkspace() {
         updatedAt: Date.now(),
       }
     );
-  }, [mode, perp, market, livePrice]);
+  }, [ws.book, mode, perp, market, livePrice]);
 
   const tape = useMemo(() => {
-    if (mode === 'perps' && perp?.tape) return perp.tape;
+    if (ws.tape && ws.tape.fills.length > 0) return ws.tape;
+    if (mode === 'perps' && perp?.tape && perp.tape.fills.length > 0) return perp.tape;
     return market?.tape ?? { fills: [], updatedAt: Date.now() };
-  }, [mode, perp, market]);
+  }, [ws.tape, mode, perp, market]);
 
-  /** The candles, from whichever venue is active. */
+  /** The candles, from whichever venue is active, with live WS rightmost bar. */
   const candles = useMemo(() => {
-    if (mode === 'perps' && perp?.candles.length) return perp.candles;
-    return market?.candles ?? [];
-  }, [mode, perp, market]);
+    const base =
+      mode === 'perps' && perp?.candles.length ? perp.candles : market?.candles ?? [];
+    if (!ws.liveCandle || base.length === 0) return base;
+    const last = base[base.length - 1];
+    if (ws.liveCandle.t === last.t) {
+      return [...base.slice(0, -1), ws.liveCandle];
+    }
+    if (ws.liveCandle.t > last.t) {
+      return [...base, ws.liveCandle];
+    }
+    return base;
+  }, [mode, perp, market, ws.liveCandle]);
 
   /**
    * The full trade history of the account.
@@ -686,13 +787,25 @@ export default function TradeWorkspace() {
       className="flex min-h-0 flex-1 flex-col overflow-hidden [background:var(--term-canvas)]
         [color:var(--term-fg)]"
     >
+      {/* ── Top ticker ribbon with Trending ⌄ switcher ───────────── */}
+      <TickerRibbon
+        assets={allKnownAssets}
+        stats={stats}
+        activeSymbol={symbol}
+        starred={starred}
+        recentSearches={recentSearches}
+        recentlyViewed={recentlyViewed}
+        portfolioSymbols={holdings.map((h) => h.symbol)}
+        onSelect={handleSelect}
+      />
+
       {/* ── Top header bar ──────────────────────────────────────── */}
       <TerminalHeader
         asset={asset}
         stats={market?.stats ?? stats[symbol] ?? null}
         mode={mode}
         perpCoin={asset.perpCoin ?? null}
-        markPrice={perp?.context?.markPx ?? 0}
+        markPrice={ws.livePrice ?? perp?.context?.markPx ?? 0}
         change24h={mode === 'perps' ? perp?.context?.change24h ?? 0 : undefined}
         starred={starred.includes(asset.symbol)}
         onToggleStar={() =>
@@ -778,38 +891,59 @@ export default function TradeWorkspace() {
         />
       </div>
 
-      {/* ── Status strip ────────────────────────────────────────── */}
+      {/* ── Status & footer strip ────────────────────────────────── */}
       <div
-        className="flex shrink-0 items-center gap-3 border-t px-3 py-1 text-[10.5px]
+        className="flex shrink-0 items-center justify-between gap-3 border-t px-3 py-1 text-[10.5px]
           [background:var(--term-panel)] [border-color:var(--term-line)] [color:var(--term-fg-3)]"
       >
-        <span className="inline-flex items-center gap-1">
-          <RefreshCw className="h-[10px] w-[10px]" aria-hidden="true" />
-          {loading ? 'Loading…' : 'Live'} · assets tick every {ASSETS_REFRESH_MS / 1000}s
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <ArrowLeftRight className="h-[10px] w-[10px]" aria-hidden="true" />
-          {mode === 'perps' ? (
-            <>
-              Perps on Hyperliquid
-              {asset.perpCoin ? ` · ${asset.perpCoin}` : ''}
-            </>
-          ) : (
-            <>
-              {allKnownAssets.filter((a) => a.category === 'stonk').length} tokenized equities ·{' '}
-              {allKnownAssets.filter((a) => a.category === 'crypto').length} crypto pairs
-            </>
-          )}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Sparkles className="h-[10px] w-[10px]" aria-hidden="true" />
-          USDC base · {USDC_MINT.slice(0, 4)}…{USDC_MINT.slice(-4)}
-        </span>
-        {limitPrice !== null && limitPrice !== '' && (
-          <span className="ml-auto [color:var(--term-fg-2)]">
-            Limit price picked: ${formatPrice(Number(limitPrice))}
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1">
+            <RefreshCw className="h-[10px] w-[10px]" aria-hidden="true" />
+            {loading ? 'Loading…' : 'Live'} · FOLDEXC
           </span>
-        )}
+          <span className="inline-flex items-center gap-1">
+            <ArrowLeftRight className="h-[10px] w-[10px]" aria-hidden="true" />
+            {mode === 'perps' ? (
+              <>
+                Perps · FOLDEXC
+                {asset.perpCoin ? ` · ${asset.perpCoin}` : ''}
+              </>
+            ) : (
+              <>
+                {allKnownAssets.filter((a) => a.category === 'stonk').length} tokenized equities ·{' '}
+                {allKnownAssets.filter((a) => a.category === 'crypto').length} crypto pairs
+              </>
+            )}
+          </span>
+          <span className="hidden items-center gap-1 sm:inline-flex">
+            <Sparkles className="h-[10px] w-[10px]" aria-hidden="true" />
+            USDC base · {USDC_MINT.slice(0, 4)}…{USDC_MINT.slice(-4)}
+          </span>
+          {limitPrice !== null && limitPrice !== '' && (
+            <span className="[color:var(--term-fg-2)]">
+              Limit: ${formatPrice(Number(limitPrice))}
+            </span>
+          )}
+        </div>
+
+        <div className="hidden items-center gap-3 sm:flex">
+          <a href="#privacy" onClick={(e) => e.preventDefault()} className="hover:[color:var(--term-fg)]">
+            Privacy
+          </a>
+          <a href="#terms" onClick={(e) => e.preventDefault()} className="hover:[color:var(--term-fg)]">
+            Terms
+          </a>
+          <span className="opacity-40">|</span>
+          <a href="https://x.com" target="_blank" rel="noopener noreferrer" aria-label="X" className="hover:[color:var(--term-fg)]">
+            𝕏
+          </a>
+          <a href="https://discord.com" target="_blank" rel="noopener noreferrer" className="hover:[color:var(--term-fg)]">
+            Discord
+          </a>
+          <a href="https://t.me" target="_blank" rel="noopener noreferrer" className="hover:[color:var(--term-fg)]">
+            Telegram
+          </a>
+        </div>
       </div>
     </div>
   );

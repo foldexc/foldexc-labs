@@ -9,17 +9,26 @@ import {
 } from 'react';
 import {
   ArrowUp,
-  CornerDownLeft,
+  ChevronDown,
   FileText,
   Image as ImageIcon,
   Plus,
+  Sparkles,
   Square,
   StickyNote,
   X,
   Zap,
 } from 'lucide-react';
-import { SLASH_COMMANDS, TASK_COMMANDS, routePrompt } from '../services/aiRouter';
-import { formatPriceRange, TOTAL_PROVIDERS } from '../data/payshCatalog';
+import { SLASH_COMMANDS, TASK_COMMANDS, matchesRouteCategory, routePrompt } from '../services/aiRouter';
+import {
+  PAYSH_PROVIDERS,
+  formatPriceRange,
+  formatUsd,
+  TOTAL_PROVIDERS,
+  type PayShProvider,
+} from '../data/payshCatalog';
+import { FOLDEXC_PROVIDERS } from '../data/foldexcProviders';
+import { providerModeOf } from '../data/providerRoutes';
 import type { ChatAttachment } from '../services/claudeApi';
 
 export interface ComposerProps {
@@ -32,16 +41,39 @@ export interface ComposerProps {
   busy?: boolean;
   /** Stop the running turn. */
   onStop?: () => void;
-  /** Explicit provider pin (kept for backwards compatibility). */
+  /** Explicit provider pin (from Auto-Route matrix). */
   providerPin?: string;
   onProviderPinChange?: (slug: string | undefined) => void;
+  /** Explicit category pin (from Auto-Route 6-column matrix). */
+  routeCategory?: string;
+  onRouteCategoryChange?: (category: string | undefined) => void;
   /** Placeholder text. */
   placeholder?: string;
   /** Extra content rendered above the toolbar (e.g. attachments). */
   children?: ReactNode;
   /** Hide the hint line under the composer. */
   hideHint?: boolean;
+  /** Incrementing signal from sidebar to open the 81-endpoint Routing Matrix popover. */
+  openMatrixTick?: number;
+  /** Incrementing signal from sidebar to open the Saved Prompts / Quick Presets popover. */
+  openPresetsTick?: number;
 }
+
+const MATRIX_CATEGORIES: Array<{ key: string; label: string }> = [
+  { key: 'all', label: 'ALL' },
+  { key: 'ai_ml', label: 'AI / ML' },
+  { key: 'finance', label: 'CRYPTO / FINANCE' },
+  { key: 'data', label: 'DATA' },
+  { key: 'search', label: 'SEARCH' },
+  { key: 'maps', label: 'MAPS' },
+  { key: 'messaging', label: 'MESSAGING' },
+  { key: 'media', label: 'MEDIA' },
+  { key: 'compute', label: 'COMPUTE' },
+  { key: 'productivity', label: 'PRODUCTIVITY' },
+  { key: 'other', label: 'OTHER' },
+];
+
+const ALL_CATALOG_PROVIDERS: PayShProvider[] = [...FOLDEXC_PROVIDERS, ...PAYSH_PROVIDERS];
 
 interface SlashItem {
   command: string;
@@ -69,15 +101,24 @@ export function Composer({
   onSubmit,
   busy = false,
   onStop,
-  placeholder = 'Ask anything about Solana, Hyperliquid, news, or drop a chart...',
+  providerPin,
+  onProviderPinChange,
+  routeCategory,
+  onRouteCategoryChange,
+  placeholder = 'Ask about any Solana token, market move, or x402 API...',
   children,
   hideHint = false,
+  openMatrixTick = 0,
+  openPresetsTick = 0,
 }: ComposerProps) {
   const [slashOpen, setSlashOpen] = useState(false);
   const [slashQuery, setSlashQuery] = useState('');
   const [slashIndex, setSlashIndex] = useState(0);
 
   const [plusOpen, setPlusOpen] = useState(false);
+  const [presetOpen, setPresetOpen] = useState(false);
+  const [routeOpen, setRouteOpen] = useState(false);
+  const [browseCat, setBrowseCat] = useState<string>(routeCategory ?? 'all');
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteText, setNoteText] = useState('');
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
@@ -85,6 +126,8 @@ export function Composer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const slashMenuRef = useRef<HTMLDivElement>(null);
   const plusMenuRef = useRef<HTMLDivElement>(null);
+  const presetMenuRef = useRef<HTMLDivElement>(null);
+  const routeMenuRef = useRef<HTMLDivElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -147,6 +190,74 @@ export function Composer({
     window.addEventListener('pointerdown', onPointer);
     return () => window.removeEventListener('pointerdown', onPointer);
   }, [plusOpen]);
+
+  useEffect(() => {
+    if (!presetOpen) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!presetMenuRef.current?.contains(e.target as Node)) setPresetOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointer);
+    return () => window.removeEventListener('pointerdown', onPointer);
+  }, [presetOpen]);
+
+  useEffect(() => {
+    if (openMatrixTick > 0) {
+      setBrowseCat(routeCategory ?? 'all');
+      setPresetOpen(false);
+      setRouteOpen(true);
+    }
+  }, [openMatrixTick, routeCategory]);
+
+  useEffect(() => {
+    if (openPresetsTick > 0) {
+      setRouteOpen(false);
+      setPresetOpen(true);
+    }
+  }, [openPresetsTick]);
+
+  useEffect(() => {
+    if (!routeOpen) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!routeMenuRef.current?.contains(e.target as Node)) setRouteOpen(false);
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setRouteOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointer);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onPointer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [routeOpen]);
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of MATRIX_CATEGORIES) {
+      counts.set(
+        c.key,
+        ALL_CATALOG_PROVIDERS.filter((p) => matchesRouteCategory(p, c.key)).length,
+      );
+    }
+    return counts;
+  }, []);
+
+  const browseProviders = useMemo(
+    () => ALL_CATALOG_PROVIDERS.filter((p) => matchesRouteCategory(p, browseCat)),
+    [browseCat],
+  );
+
+  const activeRouteLabel = useMemo(() => {
+    if (providerPin) {
+      const found = ALL_CATALOG_PROVIDERS.find((p) => p.slug === providerPin);
+      return found ? found.title : providerPin;
+    }
+    if (routeCategory && routeCategory !== 'all') {
+      const cat = MATRIX_CATEGORIES.find((c) => c.key === routeCategory);
+      return cat ? cat.label : routeCategory.toUpperCase();
+    }
+    return 'Auto-Route';
+  }, [providerPin, routeCategory]);
 
   /* ── Attachment handlers ─────────────────────────────────────── */
   async function handleMediaFiles(e: ChangeEvent<HTMLInputElement>) {
@@ -458,21 +569,250 @@ export function Composer({
           rows={1}
           placeholder={placeholder}
           aria-label="Ask a question or type a /api command"
-          className="block min-h-[44px] max-h-[200px] w-full resize-none bg-transparent px-4 py-2.5 text-[15px] leading-normal text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]"
+          className="block min-h-[56px] max-h-[200px] w-full resize-none bg-transparent px-5 pt-4 pb-2 text-[15px] leading-relaxed text-[var(--text-primary)] outline-none placeholder:text-[#8E8A80] dark:placeholder:text-[#73716A]"
         />
 
         {/* ── Toolbar ───────────────────────────────────────────── */}
-        <div className="flex items-center gap-2 px-3 pb-2.5 pt-0.5">
-          {/* + Attachment menu */}
+        <div className="flex items-center gap-2 px-4 pb-3 pt-1">
+          {/* Interactive Auto-Route & FOLDEXC x402 Category Matrix Popover */}
+          <div className="relative" ref={routeMenuRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setBrowseCat(routeCategory ?? 'all');
+                setRouteOpen((v) => !v);
+              }}
+              aria-expanded={routeOpen}
+              aria-haspopup="dialog"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                providerPin || (routeCategory && routeCategory !== 'all')
+                  ? 'border-[#1B4D2E] bg-[#1B4D2E]/10 text-[#1B4D2E] dark:border-[#4ADE80] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]'
+                  : 'border-[#D8D3C8] bg-transparent text-[var(--text-primary)] hover:border-[#1B4D2E] dark:border-[#2E2D2A] dark:hover:border-[#4ADE80]'
+              }`}
+              title={`Route across ${TOTAL_PROVIDERS} metered APIs & FOLDEXC intelligence desks`}
+            >
+              <Zap
+                className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]"
+                aria-hidden="true"
+              />
+              <span>{activeRouteLabel}</span>
+              <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+            </button>
+
+            {routeOpen && (
+              <div
+                role="dialog"
+                aria-label="FOLDEXC Routing Matrix"
+                className="os-card absolute bottom-full left-0 z-40 mb-2 w-[min(92vw,680px)] overflow-hidden"
+              >
+                {/* Top Mode Row */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onProviderPinChange?.(undefined);
+                      onRouteCategoryChange?.(undefined);
+                      setRouteOpen(false);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 font-mono text-[11px] font-bold transition-colors ${
+                      !providerPin && (!routeCategory || routeCategory === 'all')
+                        ? 'border-[var(--border-strong)] bg-[#A3E635] text-[#111111]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    <Zap className="h-3 w-3" aria-hidden="true" />
+                    AUTO-ROUTE (SMART INTENT)
+                    <span className="rounded-[2px] bg-[#111111] px-1 py-0.5 text-[9px] font-bold tracking-wider text-[#A3E635]">
+                      LIVE
+                    </span>
+                  </button>
+                  <span className="font-mono text-[10.5px] text-[var(--text-tertiary)]">
+                    {ALL_CATALOG_PROVIDERS.length} providers · x402
+                  </span>
+                </div>
+
+                {/* 6-Column FOLDEXC x402 Category Matrix */}
+                <div className="grid grid-cols-3 border-b border-[var(--border-strong)] sm:grid-cols-6">
+                  {MATRIX_CATEGORIES.map((cat) => {
+                    const count = categoryCounts.get(cat.key) ?? 0;
+                    const isSelected =
+                      browseCat === cat.key ||
+                      (!providerPin && routeCategory === cat.key);
+                    return (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        onClick={() => setBrowseCat(cat.key)}
+                        className={`flex items-center justify-between gap-1 border-b border-r border-[var(--border-subtle)] px-2.5 py-2 text-left font-mono text-[10.5px] font-semibold transition-colors ${
+                          isSelected
+                            ? 'bg-[#A3E635] text-[#111111]'
+                            : 'bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+                        }`}
+                      >
+                        <span className="truncate">{cat.label}</span>
+                        <span
+                          className={`tabular-nums ${
+                            isSelected ? 'text-[#111111]/80' : 'text-[var(--text-tertiary)]'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {/* 12th slot diagonal-hatched filler cell */}
+                  <div
+                    aria-hidden="true"
+                    className="border-b border-[var(--border-subtle)]"
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(-45deg, transparent, transparent 4px, var(--border-subtle) 4px, var(--border-subtle) 5px)',
+                    }}
+                  />
+                </div>
+
+                {/* Sub-list of matching endpoints for the selected category */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10.5px] font-semibold uppercase text-[var(--text-tertiary)]">
+                      {MATRIX_CATEGORIES.find((c) => c.key === browseCat)?.label ?? 'ALL'} ENDPOINTS ({browseProviders.length})
+                    </span>
+                    <span className="hidden font-mono text-[9.5px] text-[var(--text-quaternary)] sm:inline">
+                      · LIVE = FOLDEXC real-time · x402 = Mainnet USDC wallet required
+                    </span>
+                  </div>
+                  {browseCat !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onProviderPinChange?.(undefined);
+                        onRouteCategoryChange?.(browseCat);
+                        setRouteOpen(false);
+                      }}
+                      className="rounded-[3px] border border-[var(--border-strong)] bg-[#A3E635] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#111111] hover:brightness-95"
+                    >
+                      Use Category
+                    </button>
+                  )}
+                </div>
+
+                <div className="max-h-[190px] divide-y divide-[var(--border-subtle)] overflow-y-auto bg-[var(--bg-surface)]">
+                  {browseProviders.map((p) => {
+                    const pinned = providerPin === p.slug;
+                    const isLive = providerModeOf(p.slug) === 'live';
+                    const priceText = isLive
+                      ? 'FREE'
+                      : p.freeTier || p.minPriceUsd <= 0
+                        ? 'FREE'
+                        : formatUsd(p.minPriceUsd);
+                    return (
+                      <button
+                        key={p.slug}
+                        type="button"
+                        onClick={() => {
+                          onRouteCategoryChange?.(undefined);
+                          onProviderPinChange?.(p.slug);
+                          setRouteOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors ${
+                          pinned
+                            ? 'bg-[#A3E635]/25'
+                            : 'hover:bg-[var(--bg-subtle)]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate font-mono text-[12px] font-bold text-[var(--text-primary)]">
+                              {p.title}
+                            </span>
+                            {isLive ? (
+                              <span className="shrink-0 rounded-[2px] border border-emerald-600/40 bg-emerald-500/15 px-1 py-0.2 font-mono text-[9px] font-bold tracking-wider text-emerald-700 dark:text-emerald-300">
+                                LIVE
+                              </span>
+                            ) : (
+                              <span
+                                title="Requires Mainnet USDC wallet signature to unlock paid vendor payload"
+                                className="shrink-0 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1 py-0.2 font-mono text-[9px] font-bold tracking-wider text-[var(--text-tertiary)]"
+                              >
+                                x402
+                              </span>
+                            )}
+                            <span className="truncate font-mono text-[10px] text-[var(--text-quaternary)]">
+                              {p.slug}
+                            </span>
+                          </div>
+                          <p className="truncate text-[11px] text-[var(--text-tertiary)]">
+                            {p.description}
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums text-[var(--text-primary)]">
+                          {priceText}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Saved Prompts / Quick Presets circular button */}
+          <div className="relative" ref={presetMenuRef}>
+            <button
+              type="button"
+              onClick={() => setPresetOpen((v) => !v)}
+              aria-expanded={presetOpen}
+              aria-haspopup="menu"
+              aria-label="Saved prompts and quick presets"
+              title="Saved prompts & quick presets"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#D8D3C8] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[#1B4D2E] hover:text-[var(--text-primary)] dark:border-[#2E2D2A] dark:hover:border-[#4ADE80]"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            {presetOpen && (
+              <div
+                role="menu"
+                aria-label="Quick prompt presets"
+                className="os-card absolute bottom-full left-0 z-40 mb-2 w-72 rounded-[14px] border border-[#D8D3C8] bg-[var(--surface-card)] p-1.5 shadow-lg dark:border-[#2E2D2A]"
+              >
+                <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Quick Presets
+                </div>
+                {TASK_COMMANDS.slice(0, 5).map((cmd) => (
+                  <button
+                    key={cmd.name}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onChange(cmd.template ?? `/${cmd.name} `);
+                      setPresetOpen(false);
+                      textareaRef.current?.focus();
+                    }}
+                    className="flex w-full flex-col rounded-[8px] px-2.5 py-1.5 text-left transition hover:bg-[var(--bg-subtle)]"
+                  >
+                    <span className="font-mono text-[11.5px] font-semibold text-[var(--text-primary)]">
+                      /{cmd.name}
+                    </span>
+                    <span className="truncate text-[11px] text-[var(--text-secondary)]">
+                      {cmd.hint}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Attach / Paste Mint Address circular button */}
           <div className="relative" ref={plusMenuRef}>
             <button
               type="button"
               onClick={() => setPlusOpen((v) => !v)}
               aria-expanded={plusOpen}
               aria-haspopup="menu"
-              aria-label="Attach image, file, or note"
+              aria-label="Attach image, file, or paste mint address"
               title="Attach image, file, or note"
-              className="flex h-8 w-8 items-center justify-center rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] text-[var(--text-primary)] transition hover:bg-[var(--surface-card)]"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#D8D3C8] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[#1B4D2E] hover:text-[var(--text-primary)] dark:border-[#2E2D2A] dark:hover:border-[#4ADE80]"
             >
               <Plus className={`h-4 w-4 transition-transform ${plusOpen ? 'rotate-45' : ''}`} aria-hidden="true" />
             </button>
@@ -481,22 +821,22 @@ export function Composer({
               <div
                 role="menu"
                 aria-label="Attachment options"
-                className="os-card absolute bottom-full left-0 z-40 mb-2 w-64 rounded-[6px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] p-1 shadow-[var(--sh-2)]"
+                className="os-card absolute bottom-full left-0 z-40 mb-2 w-64 rounded-[14px] border border-[#D8D3C8] bg-[var(--surface-card)] p-1.5 shadow-lg dark:border-[#2E2D2A]"
               >
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => mediaInputRef.current?.click()}
-                  className="flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-sunken)]"
+                  className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)]"
                 >
-                  <ImageIcon className="h-4 w-4 shrink-0 text-[var(--accent-blue)]" aria-hidden="true" />
+                  <ImageIcon className="h-4 w-4 shrink-0 text-[#1B4D2E] dark:text-[#4ADE80]" aria-hidden="true" />
                   <span>Upload Image or Video</span>
                 </button>
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-sunken)]"
+                  className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)]"
                 >
                   <FileText className="h-4 w-4 shrink-0 text-[var(--accent-emerald)]" aria-hidden="true" />
                   <span>Upload File (CSV, JSON, TXT, PDF, MD)</span>
@@ -508,45 +848,41 @@ export function Composer({
                     setPlusOpen(false);
                     setNoteOpen(true);
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-sunken)]"
+                  className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)]"
                 >
                   <StickyNote className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
-                  <span>Add Text Note</span>
+                  <span>Paste Mint / Add Text Note</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Smart Auto-Route pill (non-dropdown) */}
-          <span
-            className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--ink-border)] bg-[var(--surface-sunken)] px-2 py-1 text-[11.5px] font-medium text-[var(--text-secondary)]"
-            title={`Queries are automatically routed across ${TOTAL_PROVIDERS} intelligence & market data providers`}
-          >
-            <Zap className="h-3 w-3 text-[var(--accent-emerald)]" aria-hidden="true" />
-            Auto-Route
-          </span>
-
-          {/* Right side: Send (↑) / Stop (■) button */}
-          <div className="ml-auto flex items-center gap-2">
+          {/* Right side: "Enter to send" + 36x36 circular Send (↑) / Stop (■) button */}
+          <div className="ml-auto flex items-center gap-3">
+            {!hideHint && (
+              <span className="hidden text-xs text-[#7A776F] dark:text-[#73716A] sm:inline">
+                Enter to send
+              </span>
+            )}
             {busy ? (
               <button
                 type="button"
                 onClick={onStop}
-                className="flex h-8 w-8 items-center justify-center rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[#141414] text-[#F4F3EE] shadow-[2px_2px_0px_var(--ink-border)] transition hover:opacity-90 dark:bg-[#ECEAE2] dark:text-[#111110]"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1B4D2E] text-white transition hover:brightness-110 dark:bg-[#2E7D4B]"
                 aria-label="Stop generating"
                 title="Stop generating"
               >
-                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={triggerSubmit}
                 disabled={!hasContent}
-                className={`flex h-8 w-8 items-center justify-center rounded-[4px] border-[1.5px] border-[var(--ink-border)] transition ${
+                className={`flex h-9 w-9 items-center justify-center rounded-full text-white transition-colors ${
                   hasContent
-                    ? 'bg-[#141414] text-[#F4F3EE] shadow-[2px_2px_0px_var(--ink-border)] hover:opacity-90 dark:bg-[#ECEAE2] dark:text-[#111110]'
-                    : 'bg-[var(--surface-sunken)] text-[var(--text-tertiary)]'
+                    ? 'bg-[#1B4D2E] hover:bg-[#143B23] dark:bg-[#2E7D4B] dark:hover:bg-[#38945A]'
+                    : 'bg-[#9C9990] opacity-70 dark:bg-[#3A3833]'
                 }`}
                 aria-label="Send message"
                 title="Send (Enter)"
@@ -557,13 +893,6 @@ export function Composer({
           </div>
         </div>
       </div>
-
-      {!hideHint && (
-        <p className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-center text-[11px] text-[var(--text-quaternary)]">
-          <CornerDownLeft className="h-3 w-3" aria-hidden="true" />
-          Enter to send · Shift+Enter for new line · + to attach image, file, or note
-        </p>
-      )}
     </div>
   );
 }

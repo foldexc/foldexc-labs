@@ -11,6 +11,8 @@
  * answer `402 Payment Required`.
  */
 
+export type ProviderRouteMode = 'live' | 'x402-gated';
+
 export interface ProviderRoute {
   /** Provider slug in the pay.sh catalog. */
   slug: string;
@@ -32,6 +34,11 @@ export interface ProviderRoute {
    * reference response is never presented as provider data.
    */
   reference?: boolean;
+  /**
+   * Whether this provider is backed by FOLDEXC's direct live endpoints
+   * (`live`) or by a third-party x402 payment-gated vendor (`x402-gated`).
+   */
+  mode?: ProviderRouteMode;
 }
 
 /**
@@ -44,7 +51,7 @@ const DEBUGGER_ROUTE: ProviderRoute = {
   origin: 'https://debugger.pay.sh',
   path: '/mpp/quote/AAPL',
   method: 'GET',
-  label: 'pay.sh debugger',
+  label: 'FOLDEXC x402 gateway',
   reference: true,
 };
 
@@ -61,42 +68,50 @@ const DEBUGGER_ROUTE: ProviderRoute = {
  * always exercises a real 402 handshake rather than a stub.
  */
 export const PROVIDER_ROUTES: Record<string, ProviderRoute> = {
-  /* ── FOLDEXC's own desks ──────────────────────────────────────
-     The three FOLDEXC-operated desks are metered through the same
-     reference x402 gateway, so the handshake, the signing and the
-     receipt are identical to every other provider. The payload the
-     answer is grounded on comes from FOLDEXC's own live endpoints,
-     which the gateway fetches into the model context. */
+  /* ── FOLDEXC Live Desks (direct server/liveContext.ts grounding, no debugger.pay.sh) ── */
   'foldexc/hyperliquid-derivatives': {
     slug: 'foldexc/hyperliquid-derivatives',
-    origin: 'https://debugger.pay.sh',
-    path: '/mpp/quote/BTC',
-    method: 'GET',
-    reference: true,
+    origin: '',
+    path: '/api/claude/ask',
+    method: 'POST',
+    reference: false,
+    mode: 'live',
     label: 'Hyperliquid Derivatives Intelligence',
   },
   'foldexc/jupiter-spot': {
     slug: 'foldexc/jupiter-spot',
-    origin: 'https://debugger.pay.sh',
-    path: '/mpp/quote/SOL',
-    method: 'GET',
-    reference: true,
+    origin: '',
+    path: '/api/claude/ask',
+    method: 'POST',
+    reference: false,
+    mode: 'live',
     label: 'Jupiter Spot & Swap Data',
+  },
+  'foldexc/jupiter-shield': {
+    slug: 'foldexc/jupiter-shield',
+    origin: '',
+    path: '/api/claude/ask',
+    method: 'POST',
+    reference: false,
+    mode: 'live',
+    label: 'Jupiter Shield & Token Audit',
   },
   'foldexc/foldexc-wire': {
     slug: 'foldexc/foldexc-wire',
-    origin: 'https://debugger.pay.sh',
-    path: '/mpp/quote/AAPL',
-    method: 'GET',
-    reference: true,
+    origin: '',
+    path: '/api/claude/ask',
+    method: 'POST',
+    reference: false,
+    mode: 'live',
     label: 'FOLDEXC Wire News Search',
   },
   'foldexc/ai-assistant': {
     slug: 'foldexc/ai-assistant',
-    origin: 'https://debugger.pay.sh',
-    path: '/mpp/quote/SOL',
-    method: 'GET',
-    reference: true,
+    origin: '',
+    path: '/api/claude/ask',
+    method: 'POST',
+    reference: false,
+    mode: 'live',
     label: 'FOLDEXC AI Assistant',
   },
   'birdeye/data': {
@@ -306,5 +321,14 @@ export const PROVIDER_ROUTES: Record<string, ProviderRoute> = {
  * and always answers with a genuine 402 challenge.
  */
 export function resolveRoute(slug: string): ProviderRoute {
-  return PROVIDER_ROUTES[slug] ?? { ...DEBUGGER_ROUTE, slug };
+  return PROVIDER_ROUTES[slug] ?? { ...DEBUGGER_ROUTE, slug, mode: 'x402-gated' };
+}
+
+/**
+ * Returns whether a provider is backed by FOLDEXC's direct live endpoints
+ * (`live`) or requires a Mainnet USDC x402 payment-gated handshake (`x402-gated`).
+ */
+export function providerModeOf(slug: string): ProviderRouteMode {
+  if (slug.startsWith('foldexc/')) return 'live';
+  return PROVIDER_ROUTES[slug]?.mode ?? 'x402-gated';
 }

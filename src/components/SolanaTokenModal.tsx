@@ -167,14 +167,14 @@ export function SolanaTokenModal({
         aria-label="Close modal"
       />
 
-      <div className="os-card relative z-10 my-4 w-full max-w-[820px] overflow-hidden">
+      <div className="relative z-10 my-4 w-full max-w-[820px] overflow-hidden rounded-2xl border border-[#D8D3C8] bg-[#F9F7F2] text-[#181816] shadow-2xl dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#F2EFE9]">
         {/* ── Header ────────────────────────────────────────────── */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-3">
             <CoinLogo src={pair?.icon} symbol={pair?.symbol ?? mint.slice(0, 4)} size={32} />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-mono text-[17px] font-bold text-[var(--text-primary)]">
+                <h2 className="font-editorial text-[20px] font-bold text-[var(--text-primary)]">
                   {pair?.symbol ?? mint.slice(0, 6)}
                 </h2>
                 {pair?.name && (
@@ -183,7 +183,7 @@ export function SolanaTokenModal({
                   </span>
                 )}
                 {pair?.dexId && (
-                  <span className="rounded-[3px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-1.5 py-[1px] font-mono text-[10px] font-bold uppercase text-[var(--text-primary)]">
+                  <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-[1px] font-mono text-[10px] font-semibold uppercase text-[var(--text-primary)]">
                     {pair.dexId}
                   </span>
                 )}
@@ -219,7 +219,7 @@ export function SolanaTokenModal({
                   onTrade(pair.symbol);
                   onClose();
                 }}
-                className="inline-flex items-center gap-1.5 rounded-[4px] border-[1.5px] border-[var(--border-strong)] bg-[#16A34A] px-3 py-1.5 font-mono text-[12px] font-bold text-white transition hover:brightness-110"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#1B4D2E] bg-[#1B4D2E] px-3.5 py-1.5 font-mono text-[12px] font-semibold text-white transition hover:bg-[#143B23] dark:border-[#2E7D4B] dark:bg-[#2E7D4B] dark:hover:bg-[#38945A]"
               >
                 <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                 Trade {pair.symbol}

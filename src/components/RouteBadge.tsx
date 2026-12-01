@@ -105,7 +105,7 @@ export function RouteBadge({
   const provenance = !challengeLive
     ? 'Gateway unreachable — local payload'
     : reference
-      ? 'pay.sh reference gateway'
+      ? 'FOLDEXC x402 gateway'
       : live
         ? 'Live provider data'
         : 'Live metered charge · settled';
