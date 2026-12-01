@@ -156,7 +156,7 @@ export function AssetInfoModal({
       />
 
       {/* Modal Container */}
-      <div className="relative z-10 w-full max-w-[740px] overflow-hidden rounded-2xl border border-[#D8D3C8] bg-[#F5F2EB] p-5 text-[#181816] shadow-2xl dark:border-[#2E2D2A] dark:bg-[#141413] dark:text-[#F2EFE9]">
+      <div className="relative z-10 w-full max-w-[740px] overflow-hidden rounded-2xl border border-[#DDD7C9] bg-[#F3EFE6] p-5 text-[#181816] shadow-2xl dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]">
         {/* ── Header Row ─────────────────────────────────────────── */}
         <div className="flex items-start justify-between gap-3 pb-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -180,7 +180,7 @@ export function AssetInfoModal({
                 <button
                   type="button"
                   onClick={copyMint}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#D8D3C8] bg-[#F9F7F2] px-2 py-0.5 text-[10.5px] text-[#181816] transition hover:bg-[#EFECE4] dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#F2EFE9] dark:hover:bg-[#252421]"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-2 py-0.5 text-[10.5px] text-[#181816] transition hover:bg-[#EAE4D7] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:hover:bg-[#252421]"
                   title="Copy contract / mint address"
                 >
                   {copied ? (
@@ -199,7 +199,7 @@ export function AssetInfoModal({
                   href={explorerUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-full border border-[#D8D3C8] bg-[#F9F7F2] px-2 py-0.5 text-[10.5px] text-[#181816] transition hover:bg-[#EFECE4] dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#F2EFE9] dark:hover:bg-[#252421]"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-2 py-0.5 text-[10.5px] text-[#181816] transition hover:bg-[#EAE4D7] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:hover:bg-[#252421]"
                 >
                   <span>Explorer</span>
                   <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
@@ -209,14 +209,14 @@ export function AssetInfoModal({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <span className="rounded-full border border-[#D8D3C8] bg-[#EFECE4] px-2.5 py-0.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-[#181816] dark:border-[#2E2D2A] dark:bg-[#242320] dark:text-[#F2EFE9]">
+            <span className="rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-2.5 py-0.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-[#181816] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]">
               {assetClass}
             </span>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#D8D3C8] bg-[#F9F7F2] text-[#6E6B63] transition hover:text-[#181816] dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#9A968E] dark:hover:text-[#F2EFE9]"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DDD7C9] bg-[#F3EFE6] text-[#6E6B63] transition hover:text-[#181816] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#9A968E] dark:hover:text-[#F2EFE9]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -232,7 +232,7 @@ export function AssetInfoModal({
           /* ── 2-Column Editorial Card Grid ─────────────────────────── */
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
             {/* Left Full-Height Card — MARKET DATA */}
-            <div className="flex flex-col justify-between rounded-xl border border-[#D8D3C8] bg-[#F9F7F2] p-4 dark:border-[#2E2D2A] dark:bg-[#1C1B19]">
+            <div className="flex flex-col justify-between rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
               <div>
                 <h3 className="mb-3 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#6E6B63] dark:text-[#9A968E]">
                   Market Data
@@ -279,7 +279,7 @@ export function AssetInfoModal({
             {/* Right Column — ON-CHAIN + HOLDER DISTRIBUTION */}
             <div className="flex flex-col gap-3.5">
               {/* Top-Right Card — ON-CHAIN */}
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#F9F7F2] p-4 dark:border-[#2E2D2A] dark:bg-[#1C1B19]">
+              <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="mb-2.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#6E6B63] dark:text-[#9A968E]">
                   On-Chain
                 </h3>
@@ -325,7 +325,7 @@ export function AssetInfoModal({
               </div>
 
               {/* Bottom-Right Card — HOLDER DISTRIBUTION */}
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#F9F7F2] p-4 dark:border-[#2E2D2A] dark:bg-[#1C1B19]">
+              <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="mb-2.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#6E6B63] dark:text-[#9A968E]">
                   Holder Distribution
                 </h3>

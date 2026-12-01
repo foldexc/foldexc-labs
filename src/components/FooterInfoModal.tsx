@@ -58,11 +58,11 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
       aria-labelledby="footer-info-title"
     >
       <div
-        className="flex max-h-[86vh] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-[#D8D3C8] bg-[#F9F7F2] text-[#181816] shadow-2xl dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#F2EFE9]"
+        className="flex max-h-[86vh] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-[#DDD7C9] bg-[#F3EFE6] text-[#181816] shadow-2xl dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#D8D3C8] bg-[#F5F2EB] px-6 py-4 dark:border-[#2E2D2A] dark:bg-[#141413]">
+        <div className="flex items-start justify-between gap-4 border-b border-[#DDD7C9] bg-[#F3EFE6] px-6 py-4 dark:border-[#2A2926] dark:bg-[#161513]">
           <div>
             <div className="flex items-center gap-2.5">
               <h2
@@ -91,7 +91,7 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
         </div>
 
         {/* Section switcher */}
-        <div className="flex items-center gap-2 border-b border-[#D8D3C8] bg-[#F9F7F2] px-6 py-2.5 dark:border-[#2E2D2A] dark:bg-[#1C1B19]">
+        <div className="flex items-center gap-2 border-b border-[#DDD7C9] bg-[#F3EFE6] px-6 py-2.5 dark:border-[#2A2926] dark:bg-[#161513]">
           <button
             type="button"
             onClick={() => setActiveTab('privacy')}
@@ -134,7 +134,7 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 text-[13.5px] leading-relaxed text-[#3A3833] dark:text-[#D5D1C8]">
           {activeTab === 'privacy' && (
             <>
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#F5F2EB] p-4 dark:border-[#2E2D2A] dark:bg-[#141413]">
+              <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
                   Client-Side Wallet Signing
                 </h3>
@@ -145,7 +145,7 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#F5F2EB] p-4 dark:border-[#2E2D2A] dark:bg-[#141413]">
+              <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
                   Zero Private-Key Storage
                 </h3>
@@ -156,7 +156,7 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#F5F2EB] p-4 dark:border-[#2E2D2A] dark:bg-[#141413]">
+              <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
                   Local Session Storage
                 </h3>
@@ -171,7 +171,7 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
 
           {activeTab === 'terms' && (
             <>
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#F5F2EB] p-4 dark:border-[#2E2D2A] dark:bg-[#141413]">
+              <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
                   Solana Devnet &amp; Mainnet Execution
                 </h3>
@@ -182,7 +182,7 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#F5F2EB] p-4 dark:border-[#2E2D2A] dark:bg-[#141413]">
+              <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
                   x402 API Micropayments
                 </h3>
@@ -193,7 +193,7 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#F5F2EB] p-4 dark:border-[#2E2D2A] dark:bg-[#141413]">
+              <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
                   Risk &amp; Non-Advisory Notice
                 </h3>
@@ -208,7 +208,7 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
 
           {activeTab === 'docs' && (
             <>
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#F5F2EB] p-4 dark:border-[#2E2D2A] dark:bg-[#141413]">
+              <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
                   AI Chat — 81-Endpoint x402 Routing
                 </h3>
@@ -219,7 +219,7 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#F5F2EB] p-4 dark:border-[#2E2D2A] dark:bg-[#141413]">
+              <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
                   Explore — Live DEX &amp; RugCheck Audit
                 </h3>
@@ -230,7 +230,7 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-[#D8D3C8] bg-[#F5F2EB] p-4 dark:border-[#2E2D2A] dark:bg-[#141413]">
+              <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
                   Trade — Sub-Second WebSockets &amp; Smart Fill Guard
                 </h3>
@@ -245,12 +245,12 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-[#D8D3C8] bg-[#F5F2EB] px-6 py-3 text-[12px] text-[#6E6B63] dark:border-[#2E2D2A] dark:bg-[#141413] dark:text-[#9A968E]">
+        <div className="flex items-center justify-between border-t border-[#DDD7C9] bg-[#F3EFE6] px-6 py-3 text-[12px] text-[#6E6B63] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#9A968E]">
           <span>FOLDEXC Non-Custodial Terminal</span>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-[#D8D3C8] bg-[#F9F7F2] px-3.5 py-1.5 text-[12.5px] font-medium text-[#181816] transition-colors hover:bg-[#E5E0D5] dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#F2EFE9] dark:hover:bg-[#2A2926]"
+            className="rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] px-3.5 py-1.5 text-[12.5px] font-medium text-[#181816] transition-colors hover:bg-[#E5E0D5] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:hover:bg-[#2A2926]"
           >
             Close
           </button>

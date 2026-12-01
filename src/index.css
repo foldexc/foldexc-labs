@@ -66,11 +66,14 @@
     --eq-n950: #0b0e14;
 
     /* ── Canonical Warm Paper Editorial Tokens (Light Mode) ────── */
-    --bg-canvas: #f5f2eb;
-    --bg-surface: #f9f7f2;
-    --bg-subtle: #efece4;
+    --bg-canvas: #f3efe6;
+    --bg-surface: #f3efe6;
+    --bg-elevated: #f3efe6;
+    --bg-card: #f3efe6;
+    --bg-panel: #f3efe6;
+    --bg-subtle: #eae4d7;
     --border-strong: #c5bfb2;
-    --border-subtle: #d8d3c8;
+    --border-subtle: #ddd7c9;
     --shadow-hard: 0 2px 12px rgba(24, 24, 22, 0.04);
     --accent-forest: #1b4d2e;
 
@@ -174,10 +177,10 @@
        these are the tokens that page's own stylesheet resolves to.
        They are kept separate from the app-wide surfaces so the
        clone can be adjusted without touching the rest of FOLDEXC. */
-    --mkt-card-bg: #f9f7f2;
-    --mkt-card-line: #d8d3c8;
-    --mkt-seg-bg: #efece4;
-    --mkt-seg-active: #f9f7f2;
+    --mkt-card-bg: #f3efe6;
+    --mkt-card-line: #ddd7c9;
+    --mkt-seg-bg: #f3efe6;
+    --mkt-seg-active: #eae4d7;
     --mkt-mcs-btc: #f7931a;
     --mkt-mcs-eth: #627eea;
     --mkt-mcs-st: #26a17b;
@@ -207,17 +210,20 @@
   html.dark {
     color-scheme: dark;
 
-    --bg-canvas: #141413;
-    --bg-surface: #1c1b19;
-    --bg-subtle: #242320;
+    --bg-canvas: #161513;
+    --bg-surface: #161513;
+    --bg-elevated: #161513;
+    --bg-card: #161513;
+    --bg-panel: #161513;
+    --bg-subtle: #22211e;
     --border-strong: #3a3833;
-    --border-subtle: #2e2d2a;
+    --border-subtle: #2a2926;
     --shadow-hard: 0 2px 16px rgba(0, 0, 0, 0.35);
     --accent-forest: #4ade80;
 
     --surface-canvas: var(--bg-canvas);
     --surface-card: var(--bg-surface);
-    --surface-raised: var(--bg-subtle);
+    --surface-raised: var(--bg-canvas);
     --surface-sunken: var(--bg-subtle);
     --surface-line: var(--border-subtle);
     --surface-line-strong: var(--border-strong);
@@ -260,10 +266,10 @@
     --sh-3: 0 12px 36px rgba(0, 0, 0, 0.55);
 
     /* ── Warm Paper Editorial tokens (dark) ────────────────────── */
-    --mkt-card-bg: #1c1b19;
-    --mkt-card-line: #2e2d2a;
-    --mkt-seg-bg: #141413;
-    --mkt-seg-active: #242320;
+    --mkt-card-bg: #161513;
+    --mkt-card-line: #2a2926;
+    --mkt-seg-bg: #161513;
+    --mkt-seg-active: #22211e;
     --mkt-mcs-btc: #f7a23b;
     --mkt-mcs-eth: #8196f0;
     --mkt-mcs-st: #35b98e;
@@ -423,7 +429,7 @@
 
   .os-input {
     @apply rounded-full border px-3 py-1 text-[12.5px] outline-none transition-colors duration-150;
-    background-color: var(--bg-subtle);
+    background-color: var(--bg-surface);
     border-color: var(--border-subtle);
     color: var(--text-primary);
   }
@@ -723,24 +729,25 @@
 
   /* ── Chat workspace ────────────────────────────────────────────── */
   .composer {
-    @apply rounded-[24px] border;
-    background-color: var(--bg-surface);
-    border-color: var(--border-subtle);
-    box-shadow: 0 2px 14px rgba(24, 24, 22, 0.03);
+    @apply rounded-[22px] border;
+    background-color: #f3efe6;
+    border-color: #cfc8b8;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 6px rgba(24, 24, 22, 0.03);
     transition: border-color 150ms ease, box-shadow 150ms ease;
   }
   html.dark .composer {
-    background-color: var(--bg-surface);
-    box-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+    background-color: #161513;
+    border-color: #2e2d2a;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 2px 10px rgba(0, 0, 0, 0.35);
   }
 
   .composer:focus-within {
-    border-color: #b8b2a4;
-    box-shadow: 0 4px 20px rgba(24, 24, 22, 0.06);
+    border-color: #b4ac9b;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 3px 14px rgba(24, 24, 22, 0.05);
   }
   html.dark .composer:focus-within {
     border-color: #4a4842;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 16px rgba(0, 0, 0, 0.45);
   }
 
   .skeleton {
@@ -1479,12 +1486,12 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 
 @layer base {
   :root {
-    /* ── Terminal surfaces — Warm Paper Editorial ──────────────── */
-    --term-canvas: #f5f2eb;
-    --term-panel: #f9f7f2;
-    --term-elevated: #efece4;
-    --term-sunken: #efece4;
-    --term-line: #d8d3c8;
+    /* ── Terminal surfaces — Monochromatic Warm Paper ──────────── */
+    --term-canvas: #f3efe6;
+    --term-panel: #f3efe6;
+    --term-elevated: #f3efe6;
+    --term-sunken: #eae4d7;
+    --term-line: #ddd7c9;
     --term-line-strong: #c5bfb2;
 
     --term-fg: #181816;
@@ -1518,11 +1525,11 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   }
 
   html.dark {
-    --term-canvas: #141413;
-    --term-panel: #1c1b19;
-    --term-elevated: #242320;
-    --term-sunken: #242320;
-    --term-line: #2e2d2a;
+    --term-canvas: #161513;
+    --term-panel: #161513;
+    --term-elevated: #161513;
+    --term-sunken: #22211e;
+    --term-line: #2a2926;
     --term-line-strong: #3e3d38;
 
     --term-fg: #f2efe9;

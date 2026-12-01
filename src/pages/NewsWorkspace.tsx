@@ -81,6 +81,15 @@ export default function NewsWorkspace() {
   const [soundOn, setSoundOn] = useState(false);
   /** Active channel filter — empty means "the default set". */
   const [channel, setChannel] = useState('');
+
+  useEffect(() => {
+    if (channel) {
+      const ch = eqnChannel(channel);
+      document.title = `${ch?.label ?? channel} · FOLDEXC`;
+    } else {
+      document.title = '24/7 Newswire · FOLDEXC';
+    }
+  }, [channel]);
   /** The per-channel counts for the left rail. */
   const [counts, setCounts] = useState<Record<string, number>>({});
   /** The most recent story per channel, for the date badges. */

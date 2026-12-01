@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeftRight, RefreshCw, Sparkles } from 'lucide-react';
 import {
   ALL_ASSETS,
   CRYPTO_ASSETS,
   STONK_ASSETS,
   USDC_ASSET,
-  USDC_MINT,
   assetBySymbol,
   type AssetCategory,
   type TerminalAsset,
@@ -100,7 +97,23 @@ export default function TradeWorkspace() {
   const [customAsset, setCustomAsset] = useState<TerminalAsset | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | AssetCategory | 'watchlist'>('all');
-  const [starred, setStarred] = useState<string[]>([]);
+  const [starred, setStarred] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('foldexc_trade_starred');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('foldexc_trade_starred', JSON.stringify(starred));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [starred]);
 
   /* ── Market data ────────────────────────────────────────────── */
   const [market, setMarket] = useState<TerminalMarket | null>(null);
@@ -783,6 +796,13 @@ export default function TradeWorkspace() {
   /** The audit flags the ticket shows in its safety-score card. */
   const tokenAudit = market?.stats.audit ?? stats[symbol]?.audit ?? null;
 
+  useEffect(() => {
+    document.title =
+      livePrice > 0
+        ? `$${formatPrice(livePrice)} ${asset.symbol} · FOLDEXC`
+        : `${asset.symbol} · FOLDEXC`;
+  }, [livePrice, asset.symbol]);
+
   return (
     <div
       className="flex min-h-0 flex-1 flex-col overflow-hidden [background:var(--term-canvas)]
@@ -893,90 +913,6 @@ export default function TradeWorkspace() {
           audit={tokenAudit}
           riskBlocked={riskBlocked}
         />
-      </div>
-
-      {/* ── Status & footer strip ────────────────────────────────── */}
-      <div
-        className="flex shrink-0 items-center justify-between gap-3 border-t px-3 py-1 text-[10.5px]
-          [background:var(--term-panel)] [border-color:var(--term-line)] [color:var(--term-fg-3)]"
-      >
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1">
-            <RefreshCw className="h-[10px] w-[10px]" aria-hidden="true" />
-            {loading ? 'Loading…' : 'Live'} · FOLDEXC
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <ArrowLeftRight className="h-[10px] w-[10px]" aria-hidden="true" />
-            {mode === 'perps' ? (
-              <>
-                Perps · FOLDEXC
-                {asset.perpCoin ? ` · ${asset.perpCoin}` : ''}
-              </>
-            ) : (
-              <>
-                {allKnownAssets.filter((a) => a.category === 'stonk').length} tokenized equities ·{' '}
-                {allKnownAssets.filter((a) => a.category === 'crypto').length} crypto pairs
-              </>
-            )}
-          </span>
-          <span className="hidden items-center gap-1 sm:inline-flex">
-            <Sparkles className="h-[10px] w-[10px]" aria-hidden="true" />
-            USDC base · {USDC_MINT.slice(0, 4)}…{USDC_MINT.slice(-4)}
-          </span>
-          {limitPrice !== null && limitPrice !== '' && (
-            <span className="[color:var(--term-fg-2)]">
-              Limit: ${formatPrice(Number(limitPrice))}
-            </span>
-          )}
-        </div>
-
-        <div className="hidden items-center gap-4 text-[13px] font-medium text-[#4A4842] dark:text-[#B8B4AC] sm:flex">
-          <Link
-            to="/privacy"
-            className="transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
-          >
-            Privacy
-          </Link>
-          <Link
-            to="/terms"
-            className="transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
-          >
-            Terms
-          </Link>
-          <Link
-            to="/docs"
-            className="transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
-          >
-            Docs
-          </Link>
-          <span className="opacity-35" aria-hidden="true">
-            |
-          </span>
-          <a
-            href="https://x.com/foldexc"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="X"
-            title="X"
-            className="inline-flex items-center transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
-          >
-            <svg className="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-            </svg>
-          </a>
-          <a
-            href="https://t.me/foldexc"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Telegram"
-            title="Telegram"
-            className="inline-flex items-center transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
-          >
-            <svg className="h-4 w-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z" />
-            </svg>
-          </a>
-        </div>
       </div>
     </div>
   );

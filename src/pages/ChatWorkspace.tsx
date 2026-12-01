@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, FileText, Newspaper, StickyNote } from 'lucide-react';
+import { useWalletModal } from '@solana/wallet-adapter-react-ui';
 import { Composer } from '../components/Composer';
 import { ChatSidebar } from '../components/ChatSidebar';
 import { RouteBadge } from '../components/RouteBadge';
@@ -12,32 +13,16 @@ import { useMarketData } from '../context/MarketDataProvider';
 import { useFoldexcWallet } from '../context/WalletProvider';
 import { useChatSession } from '../context/ChatSessionProvider';
 
-const QUICK_PROMPTS = [
-  {
-    label: 'Hyperliquid funding & liquidations',
-    prompt: 'Analyze Hyperliquid BTC/ETH/SOL/HYPE funding & top liquidations',
-  },
-  {
-    label: 'SOL price & Jupiter Shield audit',
-    prompt: 'Scan SOL & NVDAx pre-trade safety via Jupiter Audit',
-  },
-  {
-    label: 'Latest Solana & macro headlines',
-    prompt: 'Summarize breaking Binance & TradFi headlines',
-  },
-  {
-    label: 'Top Solana DEX movers today',
-    prompt: 'Show top Solana app inflows on Explore',
-  },
-];
-
 export default function ChatWorkspace() {
   const navigate = useNavigate();
+  const { setVisible: openWalletModal } = useWalletModal();
   const { bySymbol } = useMarketData();
   const { handoffPrompt, clearHandoff, pushRecent } = useWorkspace();
   const { address, state, connectDemo } = useFoldexcWallet();
   const {
     messages,
+    sessions,
+    activeSessionId,
     busy,
     send,
     stop,
@@ -47,6 +32,17 @@ export default function ChatWorkspace() {
     routeCategory,
     setRouteCategory,
   } = useChatSession();
+
+  useEffect(() => {
+    const active = activeSessionId
+      ? sessions.find((s) => s.id === activeSessionId)
+      : undefined;
+    const title = active?.title?.trim();
+    document.title =
+      title && active && active.messages.length > 0
+        ? `${title} · FOLDEXC`
+        : 'AI Chat · FOLDEXC';
+  }, [activeSessionId, sessions]);
   const [input, setInput] = useState('');
   const [openMatrixTick, setOpenMatrixTick] = useState(0);
   const [openPresetsTick, setOpenPresetsTick] = useState(0);
@@ -79,13 +75,13 @@ export default function ChatWorkspace() {
   void state;
 
   return (
-    <div className="flex min-h-0 flex-1 overflow-hidden">
+    <div className="flex min-h-0 flex-1 overflow-hidden bg-[#F3EFE6] dark:bg-[#161513]">
       <ChatSidebar
         onOpenDirectory={() => setOpenMatrixTick((t) => t + 1)}
         onOpenPresets={() => setOpenPresetsTick((t) => t + 1)}
       />
 
-      <div className="flex min-w-0 min-h-0 flex-1 flex-col">
+      <div className="flex min-w-0 min-h-0 flex-1 flex-col bg-[#F3EFE6] dark:bg-[#161513]">
         {/* ── Transcript ─────────────────────────────────────────── */}
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
           {empty ? (
@@ -118,21 +114,36 @@ export default function ChatWorkspace() {
                 />
               </div>
 
-              {/* Whisper-quiet single-line quick prompts */}
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                {QUICK_PROMPTS.map((q) => (
-                  <button
-                    key={q.label}
-                    type="button"
-                    onClick={() => {
-                      pushRecent(q.prompt);
-                      void send(q.prompt);
-                    }}
-                    className="rounded-full border border-[#E2DDD2] bg-[#F9F7F2]/70 px-3.5 py-1.5 text-xs text-[#6E6B63] transition-colors hover:border-[#1B4D2E] hover:text-[#181816] dark:border-[#2E2D2A] dark:bg-[#1C1B19]/70 dark:text-[#A6A49C] dark:hover:border-[#4ADE80] dark:hover:text-[#ECEAE2]"
-                  >
-                    {q.label}
-                  </button>
-                ))}
+              {/* Editorial underlined sub-links */}
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[12.5px] text-[#6E6B63] dark:text-[#9A968E]">
+                <button
+                  type="button"
+                  onClick={() => setOpenMatrixTick((t) => t + 1)}
+                  className="cursor-pointer underline decoration-[#BDB6A5] underline-offset-4 transition-colors hover:text-[#181816] hover:decoration-[#181816] dark:decoration-[#4A4842] dark:hover:text-[#F2EFE9] dark:hover:decoration-[#F2EFE9]"
+                >
+                  81 x402 providers
+                </button>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const samplePrompt =
+                      'Analyze Solana DEX liquidity, funding rates, and top market movers today';
+                    pushRecent(samplePrompt);
+                    void send(samplePrompt);
+                  }}
+                  className="cursor-pointer underline decoration-[#BDB6A5] underline-offset-4 transition-colors hover:text-[#181816] hover:decoration-[#181816] dark:decoration-[#4A4842] dark:hover:text-[#F2EFE9] dark:hover:decoration-[#F2EFE9]"
+                >
+                  Auto-routed per message
+                </button>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => openWalletModal(true)}
+                  className="cursor-pointer underline decoration-[#BDB6A5] underline-offset-4 transition-colors hover:text-[#181816] hover:decoration-[#181816] dark:decoration-[#4A4842] dark:hover:text-[#F2EFE9] dark:hover:decoration-[#F2EFE9]"
+                >
+                  Non-custodial devnet settlement
+                </button>
               </div>
             </div>
           ) : (

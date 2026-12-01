@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import { FoldexcMark } from '../components/FoldexcMark';
@@ -92,10 +93,14 @@ export default function LegalPage({ mode }: LegalPageProps) {
   const { theme, toggleTheme } = useTheme();
   const doc = LEGAL_CONTENT[mode];
 
+  useEffect(() => {
+    document.title = mode === 'privacy' ? 'Privacy Policy · FOLDEXC' : 'Terms of Use · FOLDEXC';
+  }, [mode]);
+
   return (
-    <div className="min-h-screen bg-[#F5F2EB] text-[#181816] dark:bg-[#141413] dark:text-[#F2EFE9]">
+    <div className="min-h-screen bg-[#F3EFE6] text-[#181816] dark:bg-[#161513] dark:text-[#F2EFE9]">
       {/* Header */}
-      <header className="sticky top-0 z-20 border-b border-[#D8D3C8] bg-[#F5F2EB]/95 backdrop-blur-sm dark:border-[#2E2D2A] dark:bg-[#141413]/95">
+      <header className="sticky top-0 z-20 border-b border-[#DDD7C9] bg-[#F3EFE6]/95 backdrop-blur-sm dark:border-[#2A2926] dark:bg-[#161513]/95">
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <Link to="/" className="flex items-center gap-2">
@@ -104,7 +109,7 @@ export default function LegalPage({ mode }: LegalPageProps) {
             </Link>
             <Link
               to="/trade"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#D8D3C8] bg-[#F9F7F2] px-3 py-1 text-[12px] font-medium text-[#4A4842] transition-colors hover:border-[#1B4D2E]/40 hover:text-[#181816] dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-3 py-1 text-[12px] font-medium text-[#4A4842] transition-colors hover:border-[#1B4D2E]/40 hover:text-[#181816] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to App
@@ -138,7 +143,7 @@ export default function LegalPage({ mode }: LegalPageProps) {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="rounded-xl border border-[#D8D3C8] bg-[#F9F7F2] p-1.5 text-[#4A4842] transition-colors hover:text-[#181816] dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
+              className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-1.5 text-[#4A4842] transition-colors hover:text-[#181816] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -157,17 +162,17 @@ export default function LegalPage({ mode }: LegalPageProps) {
         <p className="mt-3 text-[16px] leading-relaxed text-[#4A4842] dark:text-[#B8B4AC]">
           {doc.subtitle}
         </p>
-        <div className="mt-4 inline-flex items-center rounded-full border border-[#D8D3C8] bg-[#F9F7F2] px-3 py-1 text-[12px] text-[#6E6B63] dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#9A968E]">
+        <div className="mt-4 inline-flex items-center rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-3 py-1 text-[12px] text-[#6E6B63] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#9A968E]">
           Last updated: December 1, 2026
         </div>
 
-        <hr className="my-8 border-[#D8D3C8] dark:border-[#2E2D2A]" />
+        <hr className="my-8 border-[#DDD7C9] dark:border-[#2A2926]" />
 
         <div className="space-y-6">
           {doc.sections.map((sec) => (
             <section
               key={sec.title}
-              className="rounded-2xl border border-[#D8D3C8] bg-[#F9F7F2] p-6 dark:border-[#2E2D2A] dark:bg-[#1C1B19]"
+              className="rounded-2xl border border-[#DDD7C9] bg-[#F3EFE6] p-6 dark:border-[#2A2926] dark:bg-[#161513]"
             >
               <h2 className="font-editorial text-[22px] font-semibold tracking-tight">
                 {sec.title}

@@ -493,7 +493,7 @@ export function ExecutionPanel({
           )}
 
           {guardOpen && (
-            <div className="mt-1.5 space-y-1 rounded-xl border border-[#D8D3C8] bg-[#FAF8F3] p-2.5 text-[11px] shadow-md dark:border-[#2E2D2A] dark:bg-[#1C1B19]">
+            <div className="mt-1.5 space-y-1 rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-2.5 text-[11px] shadow-md dark:border-[#2A2926] dark:bg-[#161513]">
               <div className="flex items-center justify-between font-semibold text-[#181816] dark:text-[#F2EFE9]">
                 <span>FOLDEXC Guard ({riskScore > 0 ? riskScore : 71}/100)</span>
                 <button

@@ -92,6 +92,7 @@ export function AssetList({
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(true);
+  const [sortBy, setSortBy] = useState<'default' | 'volume' | 'change' | 'price'>('default');
   const [collapsed, setCollapsed] = useState(false);
 
   // Track previous prices to flash green/red on 3s live ticks.
@@ -218,8 +219,25 @@ export function AssetList({
       }
     }
 
+    if (sortBy === 'volume') {
+      list = [...list].sort(
+        (a, b) => (stats[b.symbol]?.volume24h ?? 0) - (stats[a.symbol]?.volume24h ?? 0),
+      );
+    } else if (sortBy === 'change') {
+      list = [...list].sort(
+        (a, b) =>
+          Math.abs(stats[b.symbol]?.change24h ?? 0) - Math.abs(stats[a.symbol]?.change24h ?? 0),
+      );
+    } else if (sortBy === 'price') {
+      list = [...list].sort(
+        (a, b) =>
+          (stats[b.symbol]?.price ?? b.fallbackPrice ?? 0) -
+          (stats[a.symbol]?.price ?? a.fallbackPrice ?? 0),
+      );
+    }
+
     return list;
-  }, [assets, filter, extraFilter, panelMode, query, starred, remoteHits, stats]);
+  }, [assets, filter, extraFilter, panelMode, query, starred, remoteHits, stats, sortBy]);
 
   if (collapsed) {
     return (
@@ -392,14 +410,41 @@ export function AssetList({
         </div>
       )}
 
-      {/* ── Table header ─────────────────────────────────────────── */}
+      {/* ── Table header (interactive sort) ──────────────────────── */}
       <div
         className="grid shrink-0 grid-cols-[minmax(0,1fr)_76px_54px] items-center gap-2 border-b
           px-2 py-1.5 [border-color:var(--term-line)]"
       >
-        <span className="term-label">Asset</span>
-        <span className="term-label text-right">Price</span>
-        <span className="term-label text-right">24h %</span>
+        <button
+          type="button"
+          onClick={() => setSortBy((s) => (s === 'volume' ? 'default' : 'volume'))}
+          title="Sort by 24h Volume / Default"
+          className={`term-label text-left transition-colors hover:[color:var(--term-fg)] ${
+            sortBy === 'volume' ? 'underline underline-offset-4 [color:var(--term-fg)]' : ''
+          }`}
+        >
+          Asset{sortBy === 'volume' ? ' ↓' : ''}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSortBy((s) => (s === 'price' ? 'default' : 'price'))}
+          title="Sort by Price"
+          className={`term-label text-right transition-colors hover:[color:var(--term-fg)] ${
+            sortBy === 'price' ? 'underline underline-offset-4 [color:var(--term-fg)]' : ''
+          }`}
+        >
+          Price{sortBy === 'price' ? ' ↓' : ''}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSortBy((s) => (s === 'change' ? 'default' : 'change'))}
+          title="Sort by 24h %"
+          className={`term-label text-right transition-colors hover:[color:var(--term-fg)] ${
+            sortBy === 'change' ? 'underline underline-offset-4 [color:var(--term-fg)]' : ''
+          }`}
+        >
+          24h %{sortBy === 'change' ? ' ↓' : ''}
+        </button>
       </div>
 
       {/* ── Rows ─────────────────────────────────────────────────── */}
@@ -518,15 +563,6 @@ export function AssetList({
             </div>
           );
         })}
-      </div>
-
-      {/* ── Footer count ─────────────────────────────────────────── */}
-      <div
-        className="shrink-0 border-t px-2 py-1.5 text-[10px] [border-color:var(--term-line)]
-          [color:var(--term-fg-3)]"
-      >
-        {rows.length} pair{rows.length === 1 ? '' : 's'} ·{' '}
-        {assets.filter((a) => a.category === 'stonk').length} tokenized equities · Live
       </div>
     </aside>
   );

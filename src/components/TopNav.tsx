@@ -89,8 +89,8 @@ export function TopNav() {
 
   return (
     <header
-      className="z-40 flex shrink-0 items-center gap-3 border-b border-[var(--border-subtle)]
-        bg-[var(--surface-canvas)] px-4"
+      className="z-40 flex shrink-0 items-center gap-3 border-b border-[#DDD7C9]
+        bg-[#F3EFE6] px-4 dark:border-[#2A2926] dark:bg-[#161513]"
       style={{ height: HEADER_H }}
     >
       {/* ── Left: brand + underline workspace links ─────────────── */}

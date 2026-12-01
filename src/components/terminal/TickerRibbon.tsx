@@ -144,7 +144,7 @@ export function TickerRibbon({
           <div
             role="menu"
             aria-label="Ticker ribbon mode"
-            className="absolute left-0 top-full z-50 mt-1.5 w-48 rounded-xl border border-[#D8D3C8] bg-[#FAF8F3] p-1 shadow-lg dark:border-[#2E2D2A] dark:bg-[#1C1B19]"
+            className="absolute left-0 top-full z-50 mt-1.5 w-48 rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-1 shadow-lg dark:border-[#2A2926] dark:bg-[#161513]"
           >
             {FEED_OPTIONS.map((opt) => {
               const active = feed === opt.id;
@@ -159,8 +159,8 @@ export function TickerRibbon({
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors ${
                     active
-                      ? 'bg-[#EFECE4] font-semibold text-[#181816] dark:bg-[#252421] dark:text-[#F2EFE9]'
-                      : 'text-[#4B4943] hover:bg-[#EFECE4]/70 hover:text-[#181816] dark:text-[#9A968E] dark:hover:bg-[#252421] dark:hover:text-[#F2EFE9]'
+                      ? 'bg-[#F3EFE6] font-semibold text-[#181816] dark:bg-[#252421] dark:text-[#F2EFE9]'
+                      : 'text-[#4B4943] hover:bg-[#EAE4D7] hover:text-[#181816] dark:text-[#9A968E] dark:hover:bg-[#252421] dark:hover:text-[#F2EFE9]'
                   }`}
                 >
                   <span>{opt.label}</span>

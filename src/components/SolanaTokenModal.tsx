@@ -167,7 +167,7 @@ export function SolanaTokenModal({
         aria-label="Close modal"
       />
 
-      <div className="relative z-10 my-4 w-full max-w-[820px] overflow-hidden rounded-2xl border border-[#D8D3C8] bg-[#F9F7F2] text-[#181816] shadow-2xl dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#F2EFE9]">
+      <div className="relative z-10 my-4 w-full max-w-[820px] overflow-hidden rounded-2xl border border-[#DDD7C9] bg-[#F3EFE6] text-[#181816] shadow-2xl dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]">
         {/* ── Header ────────────────────────────────────────────── */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-3">

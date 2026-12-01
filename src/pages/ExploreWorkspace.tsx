@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { formatPrice } from '../services/tradingTerminal';
 import {
   ArrowDownUp,
   ArrowUpRight,
@@ -84,7 +85,7 @@ function formatDexLabel(dexId: string): string {
 }
 
 export function ExploreWorkspace() {
-  const { openTokenModal, sendToTrade } = useWorkspace();
+  const { openTokenModal, tokenModalSymbol, sendToTrade } = useWorkspace();
 
   const [data, setData] = useState<DexScreenerResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -117,6 +118,26 @@ export function ExploreWorkspace() {
     const timer = window.setInterval(() => void fetchDiscovery(), 15_000);
     return () => window.clearInterval(timer);
   }, [fetchDiscovery]);
+
+  useEffect(() => {
+    if (tokenModalSymbol) {
+      const target = tokenModalSymbol.toUpperCase();
+      const pair = data?.pairs.find(
+        (p) =>
+          p.mint.toUpperCase() === target ||
+          p.symbol.toUpperCase() === target,
+      );
+      if (pair && pair.priceUsd > 0) {
+        document.title = `$${formatPrice(pair.priceUsd)} ${pair.symbol} · FOLDEXC`;
+        return;
+      }
+      if (pair) {
+        document.title = `${pair.symbol} · FOLDEXC`;
+        return;
+      }
+    }
+    document.title = 'Explore Solana DEX · FOLDEXC';
+  }, [tokenModalSymbol, data]);
 
   const handleFilterChange = (next: FilterMode) => {
     setFilter(next);

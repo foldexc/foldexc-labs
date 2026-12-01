@@ -1,7 +1,6 @@
 import { type ReactNode } from 'react';
 import { useWorkspace } from '../context/WorkspaceProvider';
 import { RightRail } from './RightRail';
-import { MarketTicker } from './MarketTicker';
 import { TokenDetailModal } from './TokenDetailModal';
 import { TopNav } from './TopNav';
 
@@ -55,12 +54,12 @@ export function AppShell({ children }: { children: ReactNode }) {
    * all still one click away — so nothing is lost by hiding it there.
    */
   const newswireFullBleed = workspace === 'news' && !split;
+  const chatFullBleed = workspace === 'chat' && !split;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[var(--surface-canvas)]">
+    <div className="flex min-h-0 flex-1 overflow-hidden bg-[#F3EFE6] dark:bg-[#161513]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav />
-        <MarketTicker />
 
         {/* The content row. `min-h-0` lets the centre column scroll
             inside the fixed-height shell instead of pushing the header
@@ -70,7 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {children}
           </main>
 
-          {!terminalFullBleed && !newswireFullBleed && <RightRail />}
+          {!terminalFullBleed && !newswireFullBleed && !chatFullBleed && <RightRail />}
         </div>
       </div>
 

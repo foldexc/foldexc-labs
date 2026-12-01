@@ -138,8 +138,8 @@ export function ChatSidebar({
     return (
       <aside
         aria-label="Chat history sidebar"
-        className={`flex h-full shrink-0 flex-col border-r border-[#DCD7CC] bg-[#EFECE4] text-[#181816] transition-[width] duration-200 dark:border-[#2A2926] dark:bg-[#181715] dark:text-[#ECEAE2] ${
-          isRail ? 'w-[52px]' : 'w-[256px]'
+        className={`flex h-full shrink-0 flex-col border-r border-[#DDD7C9] bg-[#F3EFE6] text-[#181816] transition-[width] duration-200 dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#ECEAE2] ${
+          isRail ? 'w-[52px]' : 'w-[236px]'
         }`}
       >
         {/* ── Top Collapse Toggle ───────────────────────────────── */}
@@ -180,7 +180,7 @@ export function ChatSidebar({
               if (isMobileDrawer) setMobileOpen(false);
             }}
             title="New chat"
-            className={`flex w-full items-center gap-2.5 rounded-lg bg-[#E5E0D5] px-2.5 py-2 text-[13px] font-medium text-[#181816] transition-colors hover:bg-[#DBD5C7] dark:bg-[#252421] dark:text-[#ECEAE2] dark:hover:bg-[#2E2D2A] ${
+            className={`flex w-full items-center gap-2.5 rounded-lg bg-[#EAE4D7] px-2.5 py-2 text-[13px] font-medium text-[#181816] transition-colors hover:bg-[#E1DACB] dark:bg-[#22211E] dark:text-[#ECEAE2] dark:hover:bg-[#2B2926] ${
               isRail ? 'justify-center px-0' : ''
             }`}
           >
@@ -196,7 +196,7 @@ export function ChatSidebar({
               setRecentsOpen(true);
             }}
             title="Search sessions"
-            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-normal text-[#4B4943] transition-colors hover:bg-[#E5E0D5]/70 hover:text-[#181816] dark:text-[#A6A49C] dark:hover:bg-[#252421] dark:hover:text-[#ECEAE2] ${
+            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-normal text-[#4B4943] transition-colors hover:bg-[#EAE4D7]/80 hover:text-[#181816] dark:text-[#A6A49C] dark:hover:bg-[#22211E] dark:hover:text-[#ECEAE2] ${
               isRail ? 'justify-center px-0' : ''
             }`}
           >
@@ -211,7 +211,7 @@ export function ChatSidebar({
               if (isMobileDrawer) setMobileOpen(false);
             }}
             title="x402 Directory (81 endpoints)"
-            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-normal text-[#4B4943] transition-colors hover:bg-[#E5E0D5]/70 hover:text-[#181816] dark:text-[#A6A49C] dark:hover:bg-[#252421] dark:hover:text-[#ECEAE2] ${
+            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-normal text-[#4B4943] transition-colors hover:bg-[#EAE4D7]/80 hover:text-[#181816] dark:text-[#A6A49C] dark:hover:bg-[#22211E] dark:hover:text-[#ECEAE2] ${
               isRail ? 'justify-center px-0' : ''
             }`}
           >
@@ -226,7 +226,7 @@ export function ChatSidebar({
               if (isMobileDrawer) setMobileOpen(false);
             }}
             title="Saved Prompts"
-            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-normal text-[#4B4943] transition-colors hover:bg-[#E5E0D5]/70 hover:text-[#181816] dark:text-[#A6A49C] dark:hover:bg-[#252421] dark:hover:text-[#ECEAE2] ${
+            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-normal text-[#4B4943] transition-colors hover:bg-[#EAE4D7]/80 hover:text-[#181816] dark:text-[#A6A49C] dark:hover:bg-[#22211E] dark:hover:text-[#ECEAE2] ${
               isRail ? 'justify-center px-0' : ''
             }`}
           >
@@ -240,7 +240,7 @@ export function ChatSidebar({
           <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-2">
             {searchOpen && (
               <div className="mb-2 px-1">
-                <div className="flex items-center gap-1.5 rounded-lg border border-[#DCD7CC] bg-[#FAF8F3] px-2.5 py-1.5 dark:border-[#2E2D2A] dark:bg-[#1C1B19]">
+                <div className="flex items-center gap-1.5 rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] px-2.5 py-1.5 dark:border-[#2A2926] dark:bg-[#161513]">
                   <Search className="h-3.5 w-3.5 shrink-0 text-[#7A776F]" aria-hidden="true" />
                   <input
                     ref={searchInputRef}
@@ -291,7 +291,7 @@ export function ChatSidebar({
                     return (
                       <li key={s.id} className="group relative">
                         {isRenaming ? (
-                          <div className="flex items-center rounded-lg border border-[#1B4D2E] bg-[#FAF8F3] px-2 py-1 dark:border-[#4ADE80] dark:bg-[#1C1B19]">
+                          <div className="flex items-center rounded-lg border border-[#1B4D2E] bg-[#F3EFE6] px-2 py-1 dark:border-[#4ADE80] dark:bg-[#161513]">
                             <input
                               ref={renameInputRef}
                               type="text"
@@ -309,8 +309,8 @@ export function ChatSidebar({
                           <div
                             className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12.5px] transition-colors ${
                               active
-                                ? 'bg-[#E5E0D5] font-medium text-[#181816] dark:bg-[#252421] dark:text-[#ECEAE2]'
-                                : 'text-[#4B4943] hover:bg-[#E5E0D5]/60 hover:text-[#181816] dark:text-[#A6A49C] dark:hover:bg-[#252421]/70 dark:hover:text-[#ECEAE2]'
+                                ? 'bg-[#EAE4D7] font-medium text-[#181816] dark:bg-[#22211E] dark:text-[#ECEAE2]'
+                                : 'text-[#4B4943] hover:bg-[#EAE4D7]/70 hover:text-[#181816] dark:text-[#A6A49C] dark:hover:bg-[#22211E]/80 dark:hover:text-[#ECEAE2]'
                             }`}
                           >
                             <button
@@ -338,7 +338,7 @@ export function ChatSidebar({
                                 setMenuSessionId((cur) => (cur === s.id ? null : s.id));
                               }}
                               aria-label={`Session actions for ${s.title}`}
-                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#6E6B63] transition hover:bg-[#D8D3C8] hover:text-[#181816] dark:text-[#A6A49C] dark:hover:bg-[#32302C] dark:hover:text-[#ECEAE2] ${
+                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#6E6B63] transition hover:bg-[#DDD7C9] hover:text-[#181816] dark:text-[#A6A49C] dark:hover:bg-[#32302C] dark:hover:text-[#ECEAE2] ${
                                 menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
                               }`}
                             >
@@ -352,13 +352,13 @@ export function ChatSidebar({
                             ref={menuRef}
                             role="menu"
                             aria-label="Session menu"
-                            className="absolute right-1 top-full z-50 mt-1 w-44 rounded-xl border border-[#DCD7CC] bg-[#FAF8F3] p-1 shadow-lg dark:border-[#2E2D2A] dark:bg-[#1E1D1B]"
+                            className="absolute right-1 top-full z-50 mt-1 w-44 rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-1 shadow-lg dark:border-[#2A2926] dark:bg-[#161513]"
                           >
                             <button
                               type="button"
                               role="menuitem"
                               onClick={() => handlePin(s)}
-                              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-[#181816] transition hover:bg-[#EFECE4] dark:text-[#ECEAE2] dark:hover:bg-[#2A2926]"
+                              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-[#181816] transition hover:bg-[#EAE4D7] dark:text-[#ECEAE2] dark:hover:bg-[#2A2926]"
                             >
                               <span className="flex items-center gap-2">
                                 {s.pinned ? (
@@ -379,7 +379,7 @@ export function ChatSidebar({
                                 setRenameDraft(s.title);
                                 setRenamingId(s.id);
                               }}
-                              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-[#181816] transition hover:bg-[#EFECE4] dark:text-[#ECEAE2] dark:hover:bg-[#2A2926]"
+                              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-[#181816] transition hover:bg-[#EAE4D7] dark:text-[#ECEAE2] dark:hover:bg-[#2A2926]"
                             >
                               <span className="flex items-center gap-2">
                                 <Pencil className="h-3.5 w-3.5 text-[#6E6B63]" aria-hidden="true" />
@@ -414,7 +414,7 @@ export function ChatSidebar({
         )}
 
         {/* ── Sidebar Footer: Solana Wallet / Network Badge ─────── */}
-        <div className="shrink-0 border-t border-[#DCD7CC] p-2 dark:border-[#2A2926]">
+        <div className="shrink-0 border-t border-[#DDD7C9] p-2 dark:border-[#2A2926]">
           <button
             type="button"
             onClick={() => {
@@ -426,7 +426,7 @@ export function ChatSidebar({
               isRail ? 'justify-center px-0' : ''
             }`}
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#DCD7CC] bg-[#FAF8F3] text-[#1B4D2E] dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#4ADE80]">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#DDD7C9] bg-[#F3EFE6] text-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#4ADE80]">
               <WalletIcon className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
             {!isRail && (
@@ -458,7 +458,7 @@ export function ChatSidebar({
         type="button"
         onClick={() => setMobileOpen(true)}
         aria-label="Open chat sidebar"
-        className="fixed left-3 top-[58px] z-30 flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCD7CC] bg-[#FAF8F3] text-[#181816] shadow-sm md:hidden dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#ECEAE2]"
+        className="fixed left-3 top-[58px] z-30 flex h-8 w-8 items-center justify-center rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] text-[#181816] shadow-sm md:hidden dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#ECEAE2]"
       >
         <PanelLeft className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -480,7 +480,7 @@ export function ChatSidebar({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-[#DCD7CC] bg-[#FAF8F3] px-3.5 py-2 text-xs font-medium text-[#181816] shadow-lg dark:border-[#2E2D2A] dark:bg-[#1E1D1B] dark:text-[#ECEAE2]"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] px-3.5 py-2 text-xs font-medium text-[#181816] shadow-lg dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#ECEAE2]"
         >
           <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#1B4D2E] text-white dark:bg-[#4ADE80] dark:text-[#111110]">
             <Check className="h-2.5 w-2.5" strokeWidth={3} aria-hidden="true" />

@@ -13,6 +13,7 @@ import { CoinLogo } from '../components/CoinLogo';
 import { MarketCapMatrix, SCALE_STOPS, useElementWidth, type TreemapItem } from '../components/MarketCapMatrix';
 import { TokenDetailModal } from '../components/TokenDetailModal';
 import { MarketHistoryModal, type MarketHistoryTab } from '../components/MarketHistoryModal';
+import { formatPrice } from '../services/tradingTerminal';
 
 /**
  * The markets page.
@@ -576,6 +577,19 @@ export default function MarketsWorkspace() {
   const navigate = useNavigate();
   const { openTokenModal, closeTokenModal, tokenModalSymbol } = useWorkspace();
   const { snapshot, native, bySymbol, loading } = useMarketData();
+
+  useEffect(() => {
+    if (tokenModalSymbol) {
+      const coin = bySymbol.get(tokenModalSymbol.toUpperCase());
+      const px = coin?.price ?? 0;
+      document.title =
+        px > 0
+          ? `$${formatPrice(px)} ${tokenModalSymbol.toUpperCase()} · FOLDEXC`
+          : `${tokenModalSymbol.toUpperCase()} · FOLDEXC`;
+    } else {
+      document.title = 'Markets · FOLDEXC';
+    }
+  }, [tokenModalSymbol, bySymbol]);
 
   /* ── Controls ─────────────────────────────────────────────── */
 

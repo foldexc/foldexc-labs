@@ -356,7 +356,7 @@ function CopyCodeButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={handleCopy}
-      className="inline-flex items-center gap-1 rounded-md border border-[#D8D3C8] bg-[#F5F2EB] px-2 py-1 text-[11px] font-medium text-[#4A4842] transition-colors hover:text-[#181816] dark:border-[#2E2D2A] dark:bg-[#141413] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
+      className="inline-flex items-center gap-1 rounded-md border border-[#DDD7C9] bg-[#F3EFE6] px-2 py-1 text-[11px] font-medium text-[#4A4842] transition-colors hover:text-[#181816] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
     >
       {copied ? (
         <>
@@ -422,6 +422,7 @@ export default function DocsWorkspace() {
 
   // Reset active section and scroll to top on page change
   useEffect(() => {
+    document.title = `${activePage.title} · FOLDEXC Docs`;
     setActiveSectionId(activePage.sections[0]?.id ?? '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activePage]);
@@ -454,16 +455,16 @@ export default function DocsWorkspace() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F2EB] text-[#181816] dark:bg-[#141413] dark:text-[#F2EFE9]">
+    <div className="min-h-screen bg-[#F3EFE6] text-[#181816] dark:bg-[#161513] dark:text-[#F2EFE9]">
       {/* Top Docs Header */}
-      <header className="sticky top-0 z-30 border-b border-[#D8D3C8] bg-[#F5F2EB]/95 backdrop-blur-sm dark:border-[#2E2D2A] dark:bg-[#141413]/95">
+      <header className="sticky top-0 z-30 border-b border-[#DDD7C9] bg-[#F3EFE6]/95 backdrop-blur-sm dark:border-[#2A2926] dark:bg-[#161513]/95">
         <div className="mx-auto flex h-14 max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileNavOpen((v) => !v)}
               aria-label="Toggle docs navigation"
-              className="rounded-lg border border-[#D8D3C8] p-1.5 text-[#4A4842] hover:bg-[#EFECE4] lg:hidden dark:border-[#2E2D2A] dark:text-[#B8B4AC] dark:hover:bg-[#1C1B19]"
+              className="rounded-lg border border-[#DDD7C9] p-1.5 text-[#4A4842] hover:bg-[#EAE4D7] lg:hidden dark:border-[#2A2926] dark:text-[#B8B4AC] dark:hover:bg-[#161513]"
             >
               {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -479,7 +480,7 @@ export default function DocsWorkspace() {
 
             <Link
               to="/trade"
-              className="hidden items-center gap-1.5 rounded-full border border-[#D8D3C8] bg-[#F9F7F2] px-3 py-1 text-[12px] font-medium text-[#4A4842] transition-colors hover:border-[#1B4D2E]/40 hover:text-[#181816] sm:inline-flex dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
+              className="hidden items-center gap-1.5 rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-3 py-1 text-[12px] font-medium text-[#4A4842] transition-colors hover:border-[#1B4D2E]/40 hover:text-[#181816] sm:inline-flex dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Terminal
@@ -496,9 +497,9 @@ export default function DocsWorkspace() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search docs..."
                 aria-label="Search documentation"
-                className="w-full rounded-xl border border-[#D8D3C8] bg-[#F9F7F2] py-1.5 pl-8 pr-12 text-[13px] text-[#181816] placeholder-[#6E6B63] outline-none transition-colors focus:border-[#1B4D2E] dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#F2EFE9] dark:placeholder-[#9A968E] dark:focus:border-[#4ADE80]"
+                className="w-full rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] py-1.5 pl-8 pr-12 text-[13px] text-[#181816] placeholder-[#6E6B63] outline-none transition-colors focus:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:placeholder-[#9A968E] dark:focus:border-[#4ADE80]"
               />
-              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-[#D8D3C8] bg-[#EFECE4] px-1.5 py-0.5 font-mono text-[10px] text-[#6E6B63] dark:border-[#2E2D2A] dark:bg-[#242320] dark:text-[#9A968E]">
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-[#DDD7C9] bg-[#F3EFE6] px-1.5 py-0.5 font-mono text-[10px] text-[#6E6B63] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#9A968E]">
                 ⌘K
               </kbd>
             </div>
@@ -507,7 +508,7 @@ export default function DocsWorkspace() {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="rounded-xl border border-[#D8D3C8] bg-[#F9F7F2] p-2 text-[#4A4842] transition-colors hover:text-[#181816] dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
+              className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-2 text-[#4A4842] transition-colors hover:text-[#181816] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -520,7 +521,7 @@ export default function DocsWorkspace() {
         {/* Left Navigation Sidebar */}
         <aside
           className={`${
-            mobileNavOpen ? 'fixed inset-x-0 top-14 z-20 block h-[calc(100vh-3.5rem)] overflow-y-auto bg-[#F5F2EB] p-6 dark:bg-[#141413]' : 'hidden'
+            mobileNavOpen ? 'fixed inset-x-0 top-14 z-20 block h-[calc(100vh-3.5rem)] overflow-y-auto bg-[#F3EFE6] p-6 dark:bg-[#161513]' : 'hidden'
           } w-full shrink-0 lg:sticky lg:top-20 lg:block lg:h-[calc(100vh-6rem)] lg:w-[250px] lg:overflow-y-auto lg:p-0`}
         >
           <nav aria-label="Documentation navigation" className="space-y-6">
@@ -542,8 +543,8 @@ export default function DocsWorkspace() {
                             onClick={() => selectPage(item.id)}
                             className={`flex w-full items-center justify-between rounded-lg border-l-2 px-3 py-1.5 text-left text-[13.5px] transition-colors ${
                               active
-                                ? 'border-[#1B4D2E] bg-[#EFECE4] font-semibold text-[#1B4D2E] dark:border-[#4ADE80] dark:bg-[#1C1B19] dark:text-[#4ADE80]'
-                                : 'border-transparent text-[#4A4842] hover:bg-[#EFECE4]/60 hover:text-[#181816] dark:text-[#B8B4AC] dark:hover:bg-[#1C1B19]/60 dark:hover:text-[#F2EFE9]'
+                                ? 'border-[#1B4D2E] bg-[#F3EFE6] font-semibold text-[#1B4D2E] dark:border-[#4ADE80] dark:bg-[#161513] dark:text-[#4ADE80]'
+                                : 'border-transparent text-[#4A4842] hover:bg-[#EAE4D7] hover:text-[#181816] dark:text-[#B8B4AC] dark:hover:bg-[#161513]/60 dark:hover:text-[#F2EFE9]'
                             }`}
                           >
                             <span>{item.title}</span>
@@ -576,7 +577,7 @@ export default function DocsWorkspace() {
             {activePage.lead}
           </p>
 
-          <hr className="my-7 border-[#D8D3C8] dark:border-[#2E2D2A]" />
+          <hr className="my-7 border-[#DDD7C9] dark:border-[#2A2926]" />
 
           <div className="space-y-10">
             {activePage.sections.map((section) => (
@@ -595,7 +596,7 @@ export default function DocsWorkspace() {
                 ))}
 
                 {section.callout && (
-                  <div className="rounded-xl border border-[#D8D3C8] bg-[#F9F7F2] p-4 dark:border-[#2E2D2A] dark:bg-[#1C1B19]">
+                  <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                     <div className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
                       {section.callout.title}
                     </div>
@@ -606,10 +607,10 @@ export default function DocsWorkspace() {
                 )}
 
                 {section.table && (
-                  <div className="overflow-x-auto rounded-xl border border-[#D8D3C8] bg-[#F9F7F2] dark:border-[#2E2D2A] dark:bg-[#1C1B19]">
+                  <div className="overflow-x-auto rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] dark:border-[#2A2926] dark:bg-[#161513]">
                     <table className="w-full border-collapse text-left text-[13px]">
                       <thead>
-                        <tr className="border-b border-[#D8D3C8] bg-[#EFECE4]/70 dark:border-[#2E2D2A] dark:bg-[#242320]">
+                        <tr className="border-b border-[#DDD7C9] bg-[#F3EFE6] dark:border-[#2A2926] dark:bg-[#161513]">
                           {section.table.headers.map((h) => (
                             <th
                               key={h}
@@ -620,7 +621,7 @@ export default function DocsWorkspace() {
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#D8D3C8] dark:divide-[#2E2D2A]">
+                      <tbody className="divide-y divide-[#DDD7C9] dark:divide-[#2A2926]">
                         {section.table.rows.map((row, rIdx) => (
                           <tr key={rIdx}>
                             {row.map((cell, cIdx) => (
@@ -643,8 +644,8 @@ export default function DocsWorkspace() {
                 )}
 
                 {section.code && (
-                  <div className="overflow-hidden rounded-xl border border-[#D8D3C8] bg-[#F9F7F2] dark:border-[#2E2D2A] dark:bg-[#1C1B19]">
-                    <div className="flex items-center justify-between border-b border-[#D8D3C8] bg-[#EFECE4]/70 px-4 py-2 dark:border-[#2E2D2A] dark:bg-[#242320]">
+                  <div className="overflow-hidden rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] dark:border-[#2A2926] dark:bg-[#161513]">
+                    <div className="flex items-center justify-between border-b border-[#DDD7C9] bg-[#F3EFE6] px-4 py-2 dark:border-[#2A2926] dark:bg-[#161513]">
                       <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#4A4842] dark:text-[#B8B4AC]">
                         <Terminal className="h-3.5 w-3.5" />
                         {section.code.label}
@@ -661,12 +662,12 @@ export default function DocsWorkspace() {
           </div>
 
           {/* Previous / Next Page Navigation Cards */}
-          <div className="mt-12 grid grid-cols-1 gap-4 border-t border-[#D8D3C8] pt-6 sm:grid-cols-2 dark:border-[#2E2D2A]">
+          <div className="mt-12 grid grid-cols-1 gap-4 border-t border-[#DDD7C9] pt-6 sm:grid-cols-2 dark:border-[#2A2926]">
             {prevPage ? (
               <button
                 type="button"
                 onClick={() => selectPage(prevPage.id)}
-                className="group flex flex-col items-start rounded-xl border border-[#D8D3C8] bg-[#F9F7F2] p-4 text-left transition-colors hover:border-[#1B4D2E]/50 dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:hover:border-[#4ADE80]/50"
+                className="group flex flex-col items-start rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 text-left transition-colors hover:border-[#1B4D2E]/50 dark:border-[#2A2926] dark:bg-[#161513] dark:hover:border-[#4ADE80]/50"
               >
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6E6B63] dark:text-[#9A968E]">
                   <ArrowLeft className="h-3 w-3" />
@@ -684,7 +685,7 @@ export default function DocsWorkspace() {
               <button
                 type="button"
                 onClick={() => selectPage(nextPage.id)}
-                className="group flex flex-col items-end rounded-xl border border-[#D8D3C8] bg-[#F9F7F2] p-4 text-right transition-colors hover:border-[#1B4D2E]/50 dark:border-[#2E2D2A] dark:bg-[#1C1B19] dark:hover:border-[#4ADE80]/50"
+                className="group flex flex-col items-end rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 text-right transition-colors hover:border-[#1B4D2E]/50 dark:border-[#2A2926] dark:bg-[#161513] dark:hover:border-[#4ADE80]/50"
               >
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6E6B63] dark:text-[#9A968E]">
                   Next
@@ -702,7 +703,7 @@ export default function DocsWorkspace() {
 
         {/* Right Table of Contents */}
         <aside className="hidden w-[200px] shrink-0 xl:sticky xl:top-20 xl:block xl:self-start">
-          <div className="border-l border-[#D8D3C8] pl-4 dark:border-[#2E2D2A]">
+          <div className="border-l border-[#DDD7C9] pl-4 dark:border-[#2A2926]">
             <h4 className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#6E6B63] dark:text-[#9A968E]">
               On this page
             </h4>
