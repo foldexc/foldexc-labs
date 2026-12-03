@@ -3,6 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('foldexc-theme');
+          var host = location.hostname.toLowerCase();
+          var isMarketingRoot =
+            location.pathname === '/' && !host.startsWith('app.') && !host.startsWith('docs.');
+          if (t === 'dark' && !isMarketingRoot) {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.add('light');
+          }
+        } catch (_) {}
+      })();
+    </script>
+    <style>
+      html,
+      body {
+        background-color: #F3EFE6;
+        color: #161513;
+        margin: 0;
+        font-family: 'Geist', 'Inter', system-ui, -apple-system, sans-serif;
+      }
+      html.dark,
+      html.dark body {
+        background-color: #161513;
+        color: #F3EFE6;
+      }
+      :where(svg:not([width]):not(.gateway-routes):not(.command-beam)) {
+        max-width: 24px;
+        max-height: 24px;
+      }
+      svg.command-beam,
+      svg.gateway-routes {
+        position: absolute;
+        pointer-events: none;
+      }
+    </style>
     <meta
       name="description"
       content="FOLDEXC — the payment & AI super-app for the Solana ecosystem. P2P payments, Safe Swap, GamePay SDK, FOLDEXC x402 MCP Gateway & 81 API endpoints."
@@ -30,6 +68,8 @@
       own cache misses.
     -->
     <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" as="style" href="/media/landing/treg-inline.css" />
+    <link rel="preload" as="style" href="/media/landing/foldexc-warm-paper.css?v=8" />
     <link
       rel="preload"
       href="/fonts/GeistMono-Variable.woff2"

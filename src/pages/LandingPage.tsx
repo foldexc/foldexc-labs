@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { TREG_LANDING_HTML } from '../data/tregLandingHtml';
 import { getAppUrl, getDocsUrl, isLocalOrPreviewHost } from '../utils/domains';
@@ -27,6 +27,7 @@ const LANDING_SCRIPTS = [
 export default function LandingPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const [stylesReady, setStylesReady] = useState(false);
 
   useEffect(() => {
     const htmlEl = document.documentElement;
@@ -39,17 +40,36 @@ export default function LandingPage() {
     bodyEl.setAttribute('data-signed-in', 'false');
     document.title = 'FOLDEXC · Solana MCP Router & Super-App';
 
+    let cancelled = false;
     const injectedLinks: HTMLLinkElement[] = [];
+    const localStylePromises: Promise<void>[] = [];
+
     for (const href of LANDING_STYLESHEETS) {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = href;
       link.dataset.tregLanding = '1';
+      if (href.startsWith('/media/landing/')) {
+        localStylePromises.push(
+          new Promise<void>((resolve) => {
+            link.onload = () => resolve();
+            link.onerror = () => resolve();
+          }),
+        );
+      }
       document.head.appendChild(link);
       injectedLinks.push(link);
     }
 
-    let cancelled = false;
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled) setStylesReady(true);
+    }, 180);
+
+    void Promise.all(localStylePromises).then(() => {
+      window.clearTimeout(fallbackTimer);
+      if (!cancelled) setStylesReady(true);
+    });
+
     const injectedScripts: HTMLScriptElement[] = [];
 
     const loadScript = (src: string) =>
@@ -143,6 +163,7 @@ export default function LandingPage() {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(fallbackTimer);
       window.removeEventListener('foldexc:open-app', onOpenApp);
       root?.removeEventListener('click', onContainerClick);
 
@@ -161,6 +182,10 @@ export default function LandingPage() {
   return (
     <div
       ref={containerRef}
+      style={{
+        opacity: stylesReady ? 1 : 0,
+        transition: 'opacity 100ms ease-out',
+      }}
       // eslint-disable-next-line react/no-danger
       dangerouslySetInnerHTML={{ __html: TREG_LANDING_HTML }}
     />
