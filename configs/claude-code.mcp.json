@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "foldexc": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://foldexc.xyz/api/mcp"],
+      "env": {
+        "SOLANA_NETWORK": "mainnet-beta"
+      }
+    }
+  }
+}

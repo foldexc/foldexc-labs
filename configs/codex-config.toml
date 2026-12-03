@@ -1,0 +1,6 @@
+[mcp_servers.foldexc]
+command = "npx"
+args = ["-y", "mcp-remote", "https://foldexc.xyz/api/mcp"]
+
+[mcp_servers.foldexc.env]
+SOLANA_NETWORK = "mainnet-beta"

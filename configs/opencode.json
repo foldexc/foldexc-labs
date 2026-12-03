@@ -1,0 +1,12 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "foldexc": {
+      "type": "local",
+      "command": ["npx", "-y", "mcp-remote", "https://foldexc.xyz/api/mcp"],
+      "env": {
+        "SOLANA_NETWORK": "mainnet-beta"
+      }
+    }
+  }
+}

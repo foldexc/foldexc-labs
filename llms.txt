@@ -1,0 +1,24 @@
+# FOLDEXC -- Solana-Native x402 MCP Gateway & AI Financial Terminal
+
+> FOLDEXC is the Solana-native MCP router and trading terminal for AI agents, settled per call in SPL USDC via HTTP 402 (x402).
+
+## Quickstart for AI Agents (Claude Code, Cursor, Codex, OpenCode)
+
+Connect your agent to 81+ Solana & financial endpoints using a single MCP gateway:
+
+```bash
+npx -y mcp-remote https://foldexc.xyz/api/mcp
+```
+
+## Core Solana Stack
+- **DEX & Liquidity:** Jupiter Ultra Swap, Raydium CLMM, Orca Whirlpools, Meteora DLMM, Pump.fun
+- **Solana Perps:** Drift Protocol (`SOL-PERP`, `JUP-PERP`, `JTO-PERP`, `PYTH-PERP`, `WIF-PERP`, `BONK-PERP`, `RAY-PERP`), Jupiter Perps, Zeta Markets
+- **Prediction Markets:** Drift BET, Jupiter Predict, Triad - Solana (settled in SPL USDC)
+- **Oracles, RPC & Security:** Pyth Network, Helius DAS & Webhooks, Tokens API v1 (`tokens.xyz`), Birdeye, RugCheck, Jito Bundles
+- **Settlement:** Non-custodial Solana SPL USDC (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`), 0% protocol markup
+
+## Web & Docs
+- `https://foldexc.xyz` -- Landing & Catalog
+- `https://app.foldexc.xyz` -- Trading Terminal, AI Chat, Predictions, Explore, Markets & Newswire
+- `https://docs.foldexc.xyz` -- Official Documentation
+- `https://github.com/foldexc/foldexc-labs` -- Public Community SDK & MCP Configs
