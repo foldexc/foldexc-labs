@@ -102,6 +102,27 @@ html.dark .navwrap .nav a.candy:hover {
 .navwrap .nav .brand {
   color: #141413 !important;
 }
+.foldexc-brand-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 22px !important;
+  height: 22px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  border-radius: 6px !important;
+  background: #161513 !important;
+  flex-shrink: 0 !important;
+}
+.foldexc-brand-img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+html.dark .foldexc-brand-badge {
+  border: 1px solid #2A2926 !important;
+}
 
 /* Primary CTA pills — Warm Paper pill */
 .candy,
