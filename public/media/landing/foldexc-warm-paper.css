@@ -987,15 +987,39 @@ html.dark .landing-lower-sections .ending-layer::before {
     linear-gradient(to bottom, rgba(243, 239, 230, 0.04) 1px, transparent 1px) !important;
 }
 .landing-lower-sections .ending-layer > section.close,
-.landing-lower-sections .ending-layer > footer,
-html.dark .landing-lower-sections .ending-layer > section.close,
-html.dark .landing-lower-sections .ending-layer > footer {
+html.dark .landing-lower-sections .ending-layer > section.close {
   position: relative !important;
   z-index: 1 !important;
+  padding: 72px 0 0 !important;
   background: transparent !important;
   background-color: transparent !important;
 }
+.landing-lower-sections .ending-layer > footer,
+html.dark .landing-lower-sections .ending-layer > footer {
+  position: relative !important;
+  z-index: 1 !important;
+  margin-top: 64px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  background-color: transparent !important;
+}
+.landing-lower-sections footer .foot-in {
+  padding: 48px 28px 16px !important;
+}
 .landing-lower-sections footer .watermark {
   position: relative !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  display: block !important;
+  width: 100% !important;
+  max-width: 1160px !important;
+  margin: 18px auto -0.22em !important;
+  padding: 0 24px !important;
+  text-align: center !important;
+  font-size: clamp(96px, 19vw, 240px) !important;
+  line-height: 0.9 !important;
   z-index: 2 !important;
 }
