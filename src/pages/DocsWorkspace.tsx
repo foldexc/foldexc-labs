@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { FoldexcMark } from '../components/FoldexcMark';
+import { ProviderLogo } from '../components/ProviderLogo';
 import { getAppUrl, getMarketingUrl } from '../utils/domains';
 import { useTheme } from '../hooks/useTheme';
 
@@ -20,6 +21,7 @@ interface DocSection {
   id: string;
   heading: string;
   paragraphs: string[];
+  providers?: Array<{ name: string; role?: string }>;
   callout?: {
     title: string;
     body: string;
@@ -40,6 +42,7 @@ interface DocPage {
   category: 'GETTING STARTED' | 'CORE WORKSPACES' | 'PROTOCOL & API';
   title: string;
   lead: string;
+  stackBadges?: string[];
   sections: DocSection[];
 }
 
@@ -49,6 +52,7 @@ const DOC_PAGES: DocPage[] = [
     category: 'GETTING STARTED',
     title: 'Overview',
     lead: 'FOLDEXC is a non-custodial Solana-Native Perps & Prediction Markets terminal, AI research desk, and x402 micropayment gateway built for sub-second market execution.',
+    stackBadges: ['Solana', 'Drift', 'Jupiter', 'Pyth', 'Tokens.xyz', 'Helius', 'Claude Code', 'Cursor'],
     sections: [
       {
         id: 'what-is-foldexc',
@@ -56,6 +60,16 @@ const DOC_PAGES: DocPage[] = [
         paragraphs: [
           'FOLDEXC unifies Solana-native perpetual futures (Drift Protocol & Jupiter Perps), on-chain Binary Prediction Markets (YES/NO CLOB), 152 tokenized equities, and AI-powered x402 intelligence into one monochromatic Warm Paper workspace.',
           'All perpetual margining and binary outcome settlements clear in SPL USDC (EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v) with verifiable Solana Devnet / Solscan transaction signatures.',
+        ],
+        providers: [
+          { name: 'Solana', role: 'L1 & SPL USDC' },
+          { name: 'Drift', role: 'Solana Perps & BET' },
+          { name: 'Jupiter', role: 'Ultra Swap & Perps' },
+          { name: 'Pyth', role: 'Hermes Oracles' },
+          { name: 'Tokens.xyz', role: 'Risk & Registry' },
+          { name: 'Helius', role: 'DAS & RPC' },
+          { name: 'Claude Code', role: 'MCP Agent' },
+          { name: 'Cursor', role: 'MCP IDE' },
         ],
         callout: {
           title: 'Solana Perps + Binary Predictions + x402',
@@ -86,6 +100,7 @@ const DOC_PAGES: DocPage[] = [
     category: 'GETTING STARTED',
     title: 'Quickstart',
     lead: 'Connect your Solana wallet, inspect live pairs on /trade, and execute your first AI-assisted x402 query in under sixty seconds.',
+    stackBadges: ['Phantom', 'Solflare', 'Claude Code', 'Cursor', 'Codex', 'OpenCode'],
     sections: [
       {
         id: 'connect-wallet',
@@ -138,6 +153,7 @@ curl -X POST https://foldexc.xyz/api/mcp \\
     category: 'GETTING STARTED',
     title: 'Non-Custodial Architecture',
     lead: 'How FOLDEXC separates stateless server telemetry from client-side signing and local session persistence.',
+    stackBadges: ['Solana', 'Phantom', 'Helius', 'Pyth', 'x402 MCP'],
     sections: [
       {
         id: 'signing-boundary',
@@ -203,6 +219,7 @@ curl -X POST https://foldexc.xyz/api/mcp \\
     category: 'CORE WORKSPACES',
     title: 'Solana Perps Terminal & Predictions',
     lead: 'A 4-zone Solana Perps & Spot terminal (/trade) paired with standalone Solana Prediction Markets (/predictions) across Drift BET, Jupiter Predict, Triad, and Pyth Oracles.',
+    stackBadges: ['Drift', 'Jupiter', 'Pyth', 'Triad', 'Solscan'],
     sections: [
       {
         id: 'four-zone-grid',
@@ -317,6 +334,7 @@ GET  https://data.api.drift.trade# Drift Protocol live Solana perp statistics`,
     category: 'PROTOCOL & API',
     title: 'Tokens.xyz Registry & Risk',
     lead: 'Canonical Solana token resolution, multi-variant SPL mint mapping, and 0-100 risk scoring powered by the Solana Foundation Tokens.xyz API (v1/v2).',
+    stackBadges: ['Tokens.xyz', 'Solana', 'RugCheck', 'Helius'],
     sections: [
       {
         id: 'canonical-resolution',
@@ -407,7 +425,7 @@ function CopyCodeButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={handleCopy}
-      className="inline-flex items-center gap-1 rounded-md border border-[#DDD7C9] bg-[#F3EFE6] px-2 py-1 text-[11px] font-medium text-[#4A4842] transition-colors hover:text-[#181816] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
+      className="inline-flex items-center gap-1 rounded-md border border-[#DCD6C8] bg-[#F3EFE6] px-2 py-1 text-[11px] font-medium text-[#4A4842] transition-colors hover:text-[#181816] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
     >
       {copied ? (
         <>
@@ -508,14 +526,14 @@ export default function DocsWorkspace() {
   return (
     <div className="min-h-screen bg-[#F3EFE6] text-[#181816] dark:bg-[#161513] dark:text-[#F2EFE9]">
       {/* Top Docs Header */}
-      <header className="sticky top-0 z-30 border-b border-[#DDD7C9] bg-[#F3EFE6]/95 backdrop-blur-sm dark:border-[#2A2926] dark:bg-[#161513]/95">
+      <header className="sticky top-0 z-30 border-b border-[#DCD6C8] bg-[#F3EFE6]/95 backdrop-blur-sm dark:border-[#2A2926] dark:bg-[#161513]/95">
         <div className="mx-auto flex h-14 max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileNavOpen((v) => !v)}
               aria-label="Toggle docs navigation"
-              className="rounded-lg border border-[#DDD7C9] p-1.5 text-[#4A4842] hover:bg-[#EAE4D7] lg:hidden dark:border-[#2A2926] dark:text-[#B8B4AC] dark:hover:bg-[#161513]"
+              className="rounded-lg border border-[#DCD6C8] p-1.5 text-[#4A4842] hover:bg-[#EBE6DA] lg:hidden dark:border-[#2A2926] dark:text-[#B8B4AC] dark:hover:bg-[#1E1D1A]"
             >
               {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -531,7 +549,7 @@ export default function DocsWorkspace() {
 
             <a
               href={getAppUrl('/app')}
-              className="hidden items-center gap-1.5 rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-3 py-1 text-[12px] font-medium text-[#4A4842] transition-colors hover:border-[#1B4D2E]/40 hover:text-[#181816] sm:inline-flex dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
+              className="hidden items-center gap-1.5 rounded-full border border-[#DCD6C8] bg-[#EBE6DA] px-3 py-1 text-[12px] font-medium text-[#4A4842] transition-colors hover:border-[#1B4D2E]/40 hover:text-[#181816] sm:inline-flex dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Open App
@@ -548,9 +566,9 @@ export default function DocsWorkspace() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search docs..."
                 aria-label="Search documentation"
-                className="w-full rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] py-1.5 pl-8 pr-12 text-[13px] text-[#181816] placeholder-[#6E6B63] outline-none transition-colors focus:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:placeholder-[#9A968E] dark:focus:border-[#4ADE80]"
+                className="w-full rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] py-1.5 pl-8 pr-12 text-[13px] text-[#181816] placeholder-[#6E6B63] outline-none transition-colors focus:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9] dark:placeholder-[#9A968E] dark:focus:border-[#4ADE80]"
               />
-              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-[#DDD7C9] bg-[#F3EFE6] px-1.5 py-0.5 font-mono text-[10px] text-[#6E6B63] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#9A968E]">
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-[#DCD6C8] bg-[#F3EFE6] px-1.5 py-0.5 font-mono text-[10px] text-[#6E6B63] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#9A968E]">
                 ⌘K
               </kbd>
             </div>
@@ -559,7 +577,7 @@ export default function DocsWorkspace() {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-2 text-[#4A4842] transition-colors hover:text-[#181816] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
+              className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-2 text-[#4A4842] transition-colors hover:text-[#181816] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -628,7 +646,21 @@ export default function DocsWorkspace() {
             {activePage.lead}
           </p>
 
-          <hr className="my-7 border-[#DDD7C9] dark:border-[#2A2926]" />
+          {activePage.stackBadges && activePage.stackBadges.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {activePage.stackBadges.map((badge) => (
+                <span
+                  key={badge}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DCD6C8] bg-[#EBE6DA] px-2.5 py-1 font-mono text-[11.5px] font-medium text-[#161513] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9]"
+                >
+                  <ProviderLogo provider={badge} size={15} />
+                  <span>{badge}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <hr className="my-7 border-[#DCD6C8] dark:border-[#2A2926]" />
 
           <div className="space-y-10">
             {activePage.sections.map((section) => (
@@ -645,6 +677,29 @@ export default function DocsWorkspace() {
                     {para}
                   </p>
                 ))}
+
+                {section.providers && section.providers.length > 0 && (
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {section.providers.map((p) => (
+                      <div
+                        key={p.name}
+                        className="flex items-center gap-2.5 rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] px-3 py-2.5 dark:border-[#2A2926] dark:bg-[#1E1D1A]"
+                      >
+                        <ProviderLogo provider={p.name} size={22} />
+                        <div className="min-w-0">
+                          <div className="truncate text-[12.5px] font-semibold text-[#161513] dark:text-[#F2EFE9]">
+                            {p.name}
+                          </div>
+                          {p.role && (
+                            <div className="truncate font-mono text-[10px] text-[#6E6B63] dark:text-[#9A968E]">
+                              {p.role}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {section.callout && (
                   <div className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-4 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
@@ -754,7 +809,7 @@ export default function DocsWorkspace() {
 
         {/* Right Table of Contents */}
         <aside className="hidden w-[200px] shrink-0 xl:sticky xl:top-20 xl:block xl:self-start">
-          <div className="border-l border-[#DDD7C9] pl-4 dark:border-[#2A2926]">
+          <div className="border-l border-[#DCD6C8] pl-4 dark:border-[#2A2926]">
             <h4 className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#6E6B63] dark:text-[#9A968E]">
               On this page
             </h4>

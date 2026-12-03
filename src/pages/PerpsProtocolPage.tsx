@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, RefreshCw, ShieldCheck, Zap, Layers } from 'lucide-react';
 import { StandalonePageShell } from '../components/StandalonePageShell';
+import { CoinLogo } from '../components/CoinLogo';
 import { ProviderLogo } from '../components/ProviderLogo';
 
 interface PerpMarket {
@@ -240,8 +241,13 @@ export function PerpsProtocolPage() {
               {filtered.map((m) => (
                 <tr key={m.symbol} className="hover:bg-[#F3EFE6]/70 dark:hover:bg-[#161513]/60">
                   <td className="px-4 py-3.5">
-                    <div className="font-mono font-semibold">{m.symbol}</div>
-                    <div className="text-[11.5px] text-[#7D786F] dark:text-[#A39E93]">{m.marketName}</div>
+                    <div className="flex items-center gap-2.5">
+                      <CoinLogo symbol={m.symbol} size={22} />
+                      <div>
+                        <div className="font-mono font-semibold">{m.symbol}</div>
+                        <div className="text-[11.5px] text-[#7D786F] dark:text-[#A39E93]">{m.marketName}</div>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-4 py-3.5">
                     <span className="inline-flex items-center gap-1.5 rounded border border-[#DCD6C8] bg-[#F3EFE6] px-2 py-0.5 font-mono text-[11px] dark:border-[#2A2926] dark:bg-[#161513]">

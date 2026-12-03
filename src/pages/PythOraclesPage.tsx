@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, ArrowRight, RefreshCw, ShieldCheck } from 'lucide-react';
 import { StandalonePageShell } from '../components/StandalonePageShell';
+import { CoinLogo } from '../components/CoinLogo';
 import { ProviderLogo } from '../components/ProviderLogo';
 
 interface PythFeed {
@@ -152,8 +153,9 @@ export function PythOraclesPage() {
             >
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 font-mono text-[15px] font-bold">
-                  <ProviderLogo provider="pyth" size={16} />
-                  {feed.symbol}
+                  <CoinLogo symbol={feed.symbol.split('/')[0]} size={20} />
+                  <span>{feed.symbol}</span>
+                  <ProviderLogo provider="pyth" size={14} />
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10.5px] font-semibold ${
@@ -193,7 +195,7 @@ export function PythOraclesPage() {
           <div>
             <div className="font-semibold">Need oracle feeds inside an AI agent?</div>
             <div className="text-[13px] text-[#5F5A52] dark:text-[#B6B0A4]">
-              Query live Pyth prices and Drift/Jupiter mark spreads via <code className="font-mono">/token</code> or <code className="font-mono">npx foldexc-mcp</code>.
+              Query live Pyth prices and Drift/Jupiter mark spreads via <code className="font-mono">/token</code> or <code className="font-mono">npx -y mcp-remote https://foldexc.xyz/api/mcp</code>.
             </div>
           </div>
           <Link

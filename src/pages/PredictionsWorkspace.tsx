@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceProvider';
+import { CoinLogo } from '../components/CoinLogo';
+import { ProviderLogo } from '../components/ProviderLogo';
 
 type CategoryFilter =
   | 'All Markets'
@@ -515,15 +517,16 @@ export default function PredictionsWorkspace() {
                     <div>
                       <div className="flex items-start justify-between gap-2.5">
                         <div className="flex min-w-0 items-start gap-2.5">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] font-mono text-[11px] font-bold text-[#141413] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]">
-                            {ev.symbol.slice(0, 3)}
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] dark:border-[#2A2926] dark:bg-[#161513]">
+                            <CoinLogo symbol={ev.symbol} size={22} />
                           </div>
                           <h2 className="line-clamp-2 text-[14px] font-semibold leading-snug text-[#141413] group-hover:text-[#1B4D2E] dark:text-[#F2EFE9] dark:group-hover:text-[#4ADE80]">
                             {ev.question}
                           </h2>
                         </div>
-                        <span className="shrink-0 rounded border border-[#DCD6C8] bg-[#F3EFE6] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6E6A61] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93]">
-                          {ev.source}
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded border border-[#DCD6C8] bg-[#F3EFE6] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6E6A61] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93]">
+                          <ProviderLogo provider={ev.source} size={12} />
+                          <span>{ev.source}</span>
                         </span>
                       </div>
 

@@ -215,12 +215,14 @@ export default function ComparePage() {
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 rounded-full border border-[#DCD6C8] bg-[#F3EFE6] px-2.5 py-1 text-[11.5px] font-semibold text-[#161513] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]">
-                    <FoldexcMascot size={14} />
+                    <FoldexcMascot size={16} />
                     <span className="text-[#7D786F] dark:text-[#A39E93]">vs</span>
-                    <ProviderLogo provider={item.competitor} serviceUrl={`https://${item.domain}`} size={16} />
+                    <ProviderLogo provider={item.competitor} serviceUrl={`https://${item.domain}`} size={18} />
                     <span>{item.competitor}</span>
                   </span>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-[#6E6A61] transition-transform group-hover:translate-x-1 dark:text-[#A39E93]" />
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] dark:border-[#2A2926] dark:bg-[#161513]">
+                    <ProviderLogo provider={item.competitor} serviceUrl={`https://${item.domain}`} size={20} />
+                  </span>
                 </div>
                 <div className="mt-3 text-[11px] font-medium text-[#1B4D2E] dark:text-[#4ADE80]">
                   {item.category}
@@ -290,7 +292,7 @@ export default function ComparePage() {
           {/* Left Card: FOLDEXC */}
           <div className="rounded-2xl border-2 border-[#1B4D2E] bg-[#EBE6DA] p-6 dark:border-[#4ADE80] dark:bg-[#1E1D1A]">
             <div className="flex items-center gap-2.5 border-b border-[#DCD6C8] pb-4 dark:border-[#2A2926]">
-              <FoldexcMascot size={24} />
+              <FoldexcMascot size={28} />
               <div>
                 <div className="text-[14px] font-bold text-[#161513] dark:text-[#F2EFE9]">FOLDEXC</div>
                 <div className="font-mono text-[11px] text-[#6E6A61] dark:text-[#A39E93]">
@@ -324,7 +326,8 @@ export default function ComparePage() {
               <ProviderLogo
                 provider={profile.competitor}
                 serviceUrl={`https://${profile.domain}`}
-                size={26}
+                size={28}
+                className="rounded-lg"
               />
               <div>
                 <div className="text-[14px] font-bold text-[#161513] dark:text-[#F2EFE9]">
@@ -638,8 +641,9 @@ export default function ComparePage() {
               href={src.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCD6C8] bg-[#EBE6DA] px-3 py-1.5 text-[12.5px] font-medium text-[#161513] hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9] dark:hover:border-[#4ADE80]"
+              className="inline-flex items-center gap-2 rounded-lg border border-[#DCD6C8] bg-[#EBE6DA] px-3 py-1.5 text-[12.5px] font-medium text-[#161513] hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9] dark:hover:border-[#4ADE80]"
             >
+              <ProviderLogo provider={src.label} serviceUrl={src.url} size={15} />
               <span>{src.label}</span>
               <ExternalLink className="h-3 w-3 opacity-70" />
             </a>
@@ -695,11 +699,12 @@ export default function ComparePage() {
                   : 'border-[#DCD6C8] bg-[#EBE6DA] hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:hover:border-[#4ADE80]'
               }`}
             >
-              <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-3">
                 <ProviderLogo
                   provider={item.competitor}
                   serviceUrl={`https://${item.domain}`}
-                  size={22}
+                  size={28}
+                  className="rounded-lg"
                 />
                 <div className="min-w-0">
                   <div className="truncate text-[13px] font-semibold text-[#161513] dark:text-[#F2EFE9]">

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Route, Shield, Sparkles } from 'lucide-react';
 import { StandalonePageShell } from '../components/StandalonePageShell';
+import { CoinLogo } from '../components/CoinLogo';
 import { ProviderLogo } from '../components/ProviderLogo';
 
 interface RouteVenue {
@@ -206,11 +207,14 @@ export function DexRoutingPage() {
                   </div>
                   <div className="text-right">
                     <div className="text-[10.5px] uppercase text-[#7D786F] dark:text-[#A39E93]">Est. Output</div>
-                    <div className="text-[14px] font-bold">
-                      {q.estimatedOut.toLocaleString('en-US', {
-                        maximumFractionDigits: meta.outSymbol === 'BONK' ? 0 : 4,
-                      })}{' '}
-                      {meta.outSymbol}
+                    <div className="inline-flex items-center justify-end gap-1.5 text-[14px] font-bold">
+                      <CoinLogo symbol={meta.outSymbol} size={18} />
+                      <span>
+                        {q.estimatedOut.toLocaleString('en-US', {
+                          maximumFractionDigits: meta.outSymbol === 'BONK' ? 0 : 4,
+                        })}{' '}
+                        {meta.outSymbol}
+                      </span>
                     </div>
                   </div>
                 </div>
