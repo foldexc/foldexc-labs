@@ -7,7 +7,7 @@
 Connect your agent to 81+ Solana & financial endpoints using a single MCP gateway:
 
 ```bash
-npx foldexc-mcp --gateway https://x402.foldexc.xyz/mcp
+npx -y mcp-remote https://foldexc.xyz/api/mcp
 ```
 
 ## Core Solana Stack

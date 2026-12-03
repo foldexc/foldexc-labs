@@ -101,15 +101,34 @@ const DOC_PAGES: DocPage[] = [
           'Navigate to /trade for Solana Perps (SOL-PERP, JUP-PERP, JTO-PERP, PYTH-PERP, WIF-PERP, BONK-PERP, RAY-PERP) via Drift Protocol & Jupiter Perps, plus Jupiter Ultra spot swaps. Paste any SPL mint address into the search bar to load its candlestick chart, order book depth, and Tokens.xyz / RugCheck safety flags.',
         ],
         code: {
-          label: 'Install FOLDEXC x402 MCP & Query Solana Intelligence',
+          label: 'Connect FOLDEXC MCP & Query Solana Intelligence',
           language: 'bash',
-          snippet: `# Connect Claude Code, Cursor, Codex, or OpenCode via x402 SPL USDC
-npx foldexc-mcp --gateway https://x402.foldexc.xyz/mcp
+          snippet: `# Connect Claude Code, Cursor, Codex, or OpenCode to live Solana tools
+npx -y mcp-remote https://foldexc.xyz/api/mcp
 
-# Or query the Solana Gateway API directly
-curl -X POST https://x402.foldexc.xyz/api/claude/ask \\
+# Or query the MCP JSON-RPC 2.0 endpoint directly
+curl -X POST https://foldexc.xyz/api/mcp \\
   -H "Content-Type: application/json" \\
-  -d '{"prompt":"Compare SOL vs JUP 24h momentum and Drift funding"}'`,
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
+        },
+      },
+      {
+        id: 'mcp-client-config',
+        heading: '3. Configure Claude Desktop, Claude Code & Cursor',
+        paragraphs: [
+          'Add FOLDEXC to your MCP client configuration file (claude_desktop_config.json, .cursor/mcp.json, or ~/.claude.json) to expose live Solana Perps (`solana_perps_markets`), Tokens.xyz risk audits (`tokens_xyz_audit`), Solana prediction markets (`solana_prediction_markets`), and 24/7 breaking news (`solana_breaking_news`).',
+        ],
+        code: {
+          label: 'mcp.json — Claude Desktop / Claude Code / Cursor',
+          language: 'json',
+          snippet: `{
+  "mcpServers": {
+    "foldexc": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://foldexc.xyz/api/mcp"]
+    }
+  }
+}`,
         },
       },
     ],

@@ -10426,58 +10426,376 @@ app.get("/api/ledger", (_req, res) => {
 app.get("/api/mcp/config", (_req, res) => {
   res.json({
     mcpServers: {
-      "paysh-foldexc-mcp": {
+      foldexc: {
         command: "npx",
-        args: [
-          "-y",
-          "@foldexc/paysh-mcp-server@latest",
-          "--gateway",
-          `${process.env.PAYSH_BASE_URL || "https://api.pay.sh"}/mcp`
-        ],
-        env: {
-          PAYSH_NETWORK: NETWORK,
-          PAYSH_RECEIVER: RECEIVER,
-          PAYSH_ASSET: "USDC",
-          PAYSH_REQUIRE_X402: "true",
-          FOLDEXC_CATALOG: `${PAYSH_PROVIDERS.length}-providers`
-        }
+        args: ["-y", "mcp-remote", "https://foldexc.xyz/api/mcp"]
       }
     }
   });
 });
-app.post("/mcp", (req, res) => {
-  const body = req.body ?? {};
-  if (body.method === "initialize") {
-    return res.json({
-      jsonrpc: "2.0",
-      id: body.id,
-      result: {
-        protocolVersion: "2024-11-05",
-        serverInfo: { name: "paysh-foldexc-mcp", version: "0.1.0" },
-        capabilities: { tools: {} }
-      }
-    });
+var MCP_TOOLS = [
+  {
+    name: "solana_perps_markets",
+    description: "Fetch live Drift Protocol & Jupiter Perps Solana perpetual markets including mark prices, 1h funding rates, 24h change, and open interest in SPL USDC.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        symbol: {
+          type: "string",
+          description: 'Optional ticker filter (e.g., "SOL", "JUP", "WIF", "BTC"). Omit for all markets.'
+        }
+      },
+      required: []
+    }
+  },
+  {
+    name: "tokens_xyz_audit",
+    description: "Audit any Solana token by ticker symbol or SPL mint address via the FOLDEXC Tokens.xyz & DexScreener gateway (canonical metadata, 0-100 risk score, variants, price, and liquidity).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        symbolOrMint: {
+          type: "string",
+          description: 'Solana ticker symbol (e.g., "SOL", "JUP", "NVDAx") or SPL mint address.'
+        }
+      },
+      required: ["symbolOrMint"]
+    }
+  },
+  {
+    name: "solana_prediction_markets",
+    description: "List live Solana-native binary prediction markets across Drift BET, Jupiter Predict, and Triad with YES/NO odds, USDC volume, and Pyth oracle resolution rules.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        category: {
+          type: "string",
+          description: 'Optional category filter (e.g., "Solana Ecosystem", "Macro & Fed", "Crypto Prices", "DeFi & Perps").'
+        },
+        query: {
+          type: "string",
+          description: "Optional keyword search query."
+        }
+      },
+      required: []
+    }
+  },
+  {
+    name: "solana_breaking_news",
+    description: "Fetch the latest real-time crypto, macro, and Solana ecosystem headlines from the FOLDEXC 24/7 Newswire and @tokens feed.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: 'Optional ticker or keyword filter (e.g., "SOL", "Drift", "Fed").'
+        },
+        limit: {
+          type: "number",
+          description: "Maximum number of headlines to return (1-40, default 15)."
+        }
+      },
+      required: []
+    }
   }
-  if (body.method === "tools/list") {
-    return res.json({
-      jsonrpc: "2.0",
-      id: body.id,
-      result: {
-        tools: PAYSH_PROVIDERS.slice(0, 30).map((e) => ({
-          name: e.slug.replace(/[./]/g, "_"),
-          description: e.description,
-          inputSchema: {
-            type: "object",
-            properties: { prompt: { type: "string" }, params: { type: "object" } },
-            required: []
-          },
-          _meta: { priceUsd: priceMicros(e) / 1e6, path: e.serviceUrl }
-        }))
+];
+async function executeMcpToolCall(name, args = {}) {
+  try {
+    if (name === "solana_perps_markets") {
+      const markets = await fetchSolanaPerpMarkets();
+      const sym = String(args.symbol ?? "").trim().toUpperCase().replace(/-PERP$/i, "");
+      const filtered = sym ? markets.filter((m) => m.symbol.toUpperCase() === sym || m.marketName.toUpperCase().includes(sym)) : markets;
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                source: "Drift Protocol / Jupiter Perps",
+                settlement: "SPL USDC",
+                count: filtered.length,
+                markets: filtered,
+                updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+    if (name === "tokens_xyz_audit") {
+      const target = String(args.symbolOrMint ?? args.symbol ?? args.mint ?? "SOL").trim();
+      const [txz, dex] = await Promise.all([
+        resolveTokensXyzAsset(target).catch(() => null),
+        target.length >= 32 ? loadSolanaTokenDetail(target).catch(() => null) : Promise.resolve(null)
+      ]);
+      if (!txz && !dex) {
+        const curated = await getTokensXyzCurated().catch(() => null);
+        const fallbackHit = curated?.curated.find(
+          (c) => c.symbol.toUpperCase() === target.toUpperCase() || c.mint === target
+        );
+        if (!fallbackHit) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({ error: "token_not_found", query: target }, null, 2)
+              }
+            ],
+            isError: true
+          };
+        }
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({ source: "tokens.xyz", asset: fallbackHit }, null, 2)
+            }
+          ]
+        };
       }
-    });
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                source: "FOLDEXC Tokens.xyz + DexScreener Gateway",
+                query: target,
+                registry: txz,
+                dexTelemetry: dex,
+                updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+    if (name === "solana_prediction_markets") {
+      const board = await getSolanaPredictionBoard();
+      const cat = String(args.category ?? "").trim().toLowerCase();
+      const q = String(args.query ?? "").trim().toLowerCase();
+      let events = board.events;
+      if (cat) {
+        events = events.filter((e) => (e.category ?? "").toLowerCase().includes(cat));
+      }
+      if (q) {
+        events = events.filter(
+          (e) => (e.question ?? "").toLowerCase().includes(q) || (e.symbol ?? "").toLowerCase().includes(q)
+        );
+      }
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                source: board.source,
+                settlement: "SPL USDC",
+                count: events.length,
+                events,
+                updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+    if (name === "solana_breaking_news") {
+      const limit = Math.min(40, Math.max(1, Number(args.limit ?? 15) || 15));
+      const q = String(args.query ?? "").trim().toLowerCase();
+      const [wireRes, txzNews] = await Promise.all([
+        eqnFetch("/public/v1/news?channel=main&limit=30", EQN_PUBLIC_ORIGIN3).catch(() => null),
+        getTokensXyzNews().catch(() => [])
+      ]);
+      const wireRaw = Array.isArray(wireRes?.items) ? wireRes.items : [];
+      const toIso = (val) => {
+        if (!val) return void 0;
+        const n = Number(val);
+        const d = Number.isFinite(n) && n > 0 ? new Date(n > 1e12 ? n : n * 1e3) : new Date(String(val));
+        return Number.isNaN(d.getTime()) ? void 0 : d.toISOString();
+      };
+      const wireItems = wireRaw.map((r) => {
+        const title = sanitizeNewsText(String(r.en ?? r.title ?? ""));
+        if (!title || isPromotionalBotItem(title)) return null;
+        const coins = Array.isArray(r.coins) ? r.coins.map((c) => typeof c === "string" ? c : String(c?.symbol ?? "")).filter(Boolean) : [];
+        return {
+          title,
+          source: "FOLDEXC Wire",
+          coins,
+          publishedAt: toIso(r.time ?? r.created_at)
+        };
+      }).filter((x) => Boolean(x));
+      const tokenItems = txzNews.map((n) => ({
+        title: sanitizeNewsText(n.title),
+        source: n.source || "@tokens Registry",
+        coins: [],
+        publishedAt: toIso(n.publishedAt)
+      }));
+      let merged = [...wireItems, ...tokenItems];
+      if (q) {
+        merged = merged.filter(
+          (item) => item.title.toLowerCase().includes(q) || item.coins.some((c) => c.toLowerCase() === q)
+        );
+      }
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                source: "FOLDEXC 24/7 Newswire",
+                count: Math.min(limit, merged.length),
+                headlines: merged.slice(0, limit),
+                updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+    return {
+      content: [{ type: "text", text: JSON.stringify({ error: `Unknown tool: ${name}` }) }],
+      isError: true
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      content: [{ type: "text", text: JSON.stringify({ error: "tool_execution_failed", message }) }],
+      isError: true
+    };
   }
-  res.json({ jsonrpc: "2.0", id: body.id, result: {} });
-});
+}
+async function handleMcpRpcMessage(msg) {
+  const method = String(msg?.method ?? "");
+  const hasId = msg !== null && typeof msg === "object" && "id" in msg && msg.id !== void 0;
+  const id = hasId ? msg.id : null;
+  if (!hasId || method.startsWith("notifications/")) {
+    return null;
+  }
+  if (method === "initialize") {
+    const params = msg.params ?? {};
+    const clientVersion = String(params.protocolVersion ?? "");
+    const supportedVersions = ["2025-03-26", "2024-11-05"];
+    const protocolVersion = supportedVersions.includes(clientVersion) ? clientVersion : "2024-11-05";
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: {
+        protocolVersion,
+        capabilities: {
+          tools: { listChanged: false }
+        },
+        serverInfo: {
+          name: "foldexc-solana-mcp",
+          version: "1.0.0"
+        },
+        instructions: "FOLDEXC Solana-native MCP Gateway \u2014 query live Drift & Jupiter Perps, Tokens.xyz audits, Solana prediction markets, and 24/7 breaking news."
+      }
+    };
+  }
+  if (method === "ping") {
+    return { jsonrpc: "2.0", id, result: {} };
+  }
+  if (method === "tools/list") {
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: {
+        tools: MCP_TOOLS
+      }
+    };
+  }
+  if (method === "tools/call") {
+    const params = msg.params ?? {};
+    const toolName = String(params.name ?? "").trim();
+    const toolArgs = params.arguments && typeof params.arguments === "object" ? params.arguments : {};
+    if (!toolName) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32602, message: "Missing tool name in params.name" }
+      };
+    }
+    const result = await executeMcpToolCall(toolName, toolArgs);
+    return {
+      jsonrpc: "2.0",
+      id,
+      result
+    };
+  }
+  if (method === "resources/list") {
+    return { jsonrpc: "2.0", id, result: { resources: [] } };
+  }
+  if (method === "prompts/list") {
+    return { jsonrpc: "2.0", id, result: { prompts: [] } };
+  }
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: { code: -32601, message: `Method not found: ${method}` }
+  };
+}
+for (const mcpPath of ["/api/mcp", "/mcp"]) {
+  app.get(mcpPath, (req, res) => {
+    const accept = String(req.headers.accept ?? "");
+    if (accept.includes("text/event-stream")) {
+      res.setHeader("Allow", "POST");
+      return res.status(405).json({
+        error: "method_not_allowed",
+        message: "Use HTTP POST JSON-RPC 2.0 at /api/mcp"
+      });
+    }
+    return res.json({
+      ok: true,
+      protocol: "Model Context Protocol (JSON-RPC 2.0 / Streamable HTTP)",
+      serverInfo: { name: "foldexc-solana-mcp", version: "1.0.0" },
+      endpoint: "https://foldexc.xyz/api/mcp",
+      connectCommand: "npx -y mcp-remote https://foldexc.xyz/api/mcp",
+      tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description }))
+    });
+  });
+  app.delete(mcpPath, (_req, res) => {
+    res.status(200).json({ ok: true });
+  });
+  app.post(mcpPath, async (req, res) => {
+    const body = req.body;
+    if (Array.isArray(body)) {
+      const responses = (await Promise.all(
+        body.map(
+          (item) => item && typeof item === "object" ? handleMcpRpcMessage(item) : Promise.resolve({
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32600, message: "Invalid Request" }
+          })
+        )
+      )).filter((r) => r !== null);
+      if (responses.length === 0) {
+        return res.status(202).end();
+      }
+      return res.json(responses);
+    }
+    if (!body || typeof body !== "object") {
+      return res.status(400).json({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: "Invalid JSON-RPC request body" }
+      });
+    }
+    const reply = await handleMcpRpcMessage(body);
+    if (reply === null) {
+      return res.status(202).end();
+    }
+    return res.json(reply);
+  });
+}
 function listenGateway(port, attempt = 0) {
   const server = app.listen(port, () => {
     console.info(

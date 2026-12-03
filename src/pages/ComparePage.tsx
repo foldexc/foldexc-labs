@@ -222,7 +222,7 @@ export default function ComparePage() {
   /* ═══════════════════════════════════════════════════════════════
      DETAIL PAGE: /compare/:slug (9-Block Editorial Layout)
      ═══════════════════════════════════════════════════════════════ */
-  const mcpCmd = 'npx foldexc-mcp --gateway https://x402.foldexc.xyz/mcp';
+  const mcpCmd = 'npx -y mcp-remote https://foldexc.xyz/api/mcp';
   const otherComparisons = COMPARISONS.filter((c) => c.slug !== profile.slug).concat(
     COMPARISONS.filter((c) => c.slug === profile.slug),
   );

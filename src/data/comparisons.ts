@@ -143,7 +143,7 @@ export const COMPARISONS: ComparisonProfile[] = [
         rows: [
           {
             feature: 'Native MCP server',
-            foldexc: 'Ships npx foldexc-mcp so Claude Code, Cursor, Codex, and OpenCode can query 81+ Solana endpoints from one gateway.',
+            foldexc: 'Ships npx -y mcp-remote https://foldexc.xyz/api/mcp so Claude Code, Cursor, Codex, and OpenCode can query 81+ Solana endpoints from one gateway.',
             competitor: 'Provides REST APIs and a React widget for frontends, but does not offer a hosted MCP server for coding agents.',
           },
           {
@@ -219,7 +219,7 @@ export const COMPARISONS: ComparisonProfile[] = [
       { q: 'Does FOLDEXC use Jupiter under the hood for spot swaps?', a: 'Yes. Spot swaps in FOLDEXC route through Jupiter Ultra across Raydium CLMM, Orca Whirlpools, and Meteora DLMM with 0% protocol markup.' },
       { q: 'When should I use Jupiter Terminal instead of FOLDEXC?', a: 'Use Jupiter Terminal if you are a dApp developer embedding a swap widget inside your own website. Use FOLDEXC when you want a full trading terminal or an MCP gateway for AI agents.' },
       { q: 'Does FOLDEXC charge extra fees on top of Jupiter quotes?', a: 'No. FOLDEXC adds 0% protocol markup on spot swaps and settles x402 API calls at direct upstream provider rates in SPL USDC.' },
-      { q: 'Can AI agents execute or simulate Jupiter quotes via FOLDEXC?', a: 'Yes. Connect Claude Code, Cursor, or OpenCode via npx foldexc-mcp --gateway https://x402.foldexc.xyz/mcp to query quotes and market data.' },
+      { q: 'Can AI agents execute or simulate Jupiter quotes via FOLDEXC?', a: 'Yes. Connect Claude Code, Cursor, or OpenCode via npx -y mcp-remote https://foldexc.xyz/api/mcp to query quotes and market data.' },
       { q: 'Are Drift Perps and Prediction Markets included in Jupiter Terminal?', a: 'No. The embeddable Jupiter Terminal focuses on spot swaps, whereas FOLDEXC integrates Drift Protocol perps, Jupiter Perps, and Solana prediction markets in one app.' },
       { q: 'Is FOLDEXC custodial?', a: 'No. All trades are signed directly by your connected Phantom, Solflare, or Privy Solana wallet.' },
     ],
@@ -302,7 +302,7 @@ export const COMPARISONS: ComparisonProfile[] = [
         rows: [
           {
             feature: 'Zero-key MCP onboarding',
-            foldexc: 'Agents authenticate and settle per call via npx foldexc-mcp using a Solana wallet without manual API key provisioning.',
+            foldexc: 'Agents authenticate and settle per call via npx -y mcp-remote https://foldexc.xyz/api/mcp using a Solana wallet without manual API key provisioning.',
             competitor: 'Requires creating an account, managing dashboard API keys, and staying within monthly CU caps.',
           },
           {
@@ -372,7 +372,7 @@ export const COMPARISONS: ComparisonProfile[] = [
     faqs: [
       { q: 'Do I need a $199/mo Birdeye subscription to use Birdeye data in FOLDEXC?', a: 'No. FOLDEXC exposes Birdeye endpoints via x402 pay-per-call in SPL USDC at 0% markup.' },
       { q: 'Can I still use Birdeye’s web app alongside FOLDEXC?', a: 'Yes, many traders browse Birdeye charts and execute perps, predictions, or AI-assisted audits in FOLDEXC.' },
-      { q: 'Does FOLDEXC support AI coding agents like Claude Code and Cursor?', a: 'Yes, via npx foldexc-mcp --gateway https://x402.foldexc.xyz/mcp.' },
+      { q: 'Does FOLDEXC support AI coding agents like Claude Code and Cursor?', a: 'Yes, via npx -y mcp-remote https://foldexc.xyz/api/mcp.' },
       { q: 'Which chains does FOLDEXC support?', a: 'FOLDEXC is 100% Solana-native, whereas Birdeye also indexes EVM chains.' },
       { q: 'How fast is x402 settlement?', a: 'Settlement happens on Solana in ~400ms slots using SPL USDC.' },
       { q: 'Is there any markup on Birdeye API calls?', a: 'No. FOLDEXC charges 0% protocol markup on top of upstream provider rates.' },
@@ -450,7 +450,7 @@ export const COMPARISONS: ComparisonProfile[] = [
         rows: [
           {
             feature: 'MCP server for coding agents',
-            foldexc: 'Native npx foldexc-mcp gateway connects Claude Code, Cursor, Codex, and OpenCode to live Solana tools.',
+            foldexc: 'Native npx -y mcp-remote https://foldexc.xyz/api/mcp gateway connects Claude Code, Cursor, Codex, and OpenCode to live Solana tools.',
             competitor: 'Closed web application with no official MCP server or programmatic agent integration.',
           },
           {
@@ -603,7 +603,7 @@ export const COMPARISONS: ComparisonProfile[] = [
         rows: [
           {
             feature: 'MCP Gateway & Slash Commands',
-            foldexc: 'Connects Claude Code, Cursor, and Codex via npx foldexc-mcp alongside built-in /token, /whales, and /screen commands.',
+            foldexc: 'Connects Claude Code, Cursor, and Codex via npx -y mcp-remote https://foldexc.xyz/api/mcp alongside built-in /token, /whales, and /screen commands.',
             competitor: 'Manual browser-only execution with no MCP endpoint or programmatic agent tooling.',
             winner: 'foldexc',
           },
@@ -673,7 +673,7 @@ export const COMPARISONS: ComparisonProfile[] = [
       { q: 'Can FOLDEXC scan Pump.fun and Raydium tokens?', a: 'Yes. Paste any SPL mint address into /trade search or /token in AI Chat for live price, liquidity, and RugCheck audit.' },
       { q: 'Does FOLDEXC support Jito MEV tips?', a: 'Yes, FOLDEXC routes through Jupiter Ultra with Jito bundle protection.' },
       { q: 'Can I trade perpetuals on Photon?', a: 'No, Photon focuses on spot memecoins. FOLDEXC integrates Drift Protocol and Jupiter Perps.' },
-      { q: 'Does FOLDEXC work with Claude Code or Cursor?', a: 'Yes, via npx foldexc-mcp --gateway https://x402.foldexc.xyz/mcp.' },
+      { q: 'Does FOLDEXC work with Claude Code or Cursor?', a: 'Yes, via npx -y mcp-remote https://foldexc.xyz/api/mcp.' },
       { q: 'Do I have to deposit into a separate custodial wallet?', a: 'No, FOLDEXC connects directly to Phantom, Solflare, or Privy.' },
     ],
     sources: [
@@ -753,7 +753,7 @@ export const COMPARISONS: ComparisonProfile[] = [
         title: 'Agent & Developer Access',
         rows: [
           {
-            feature: 'Hosted MCP Server (npx foldexc-mcp)',
+            feature: 'Hosted MCP Server (npx -y mcp-remote https://foldexc.xyz/api/mcp)',
             foldexc: 'Instant MCP connection for Claude Code, Cursor, and Codex with zero local SDK or key-management boilerplate.',
             competitor: 'No hosted MCP server; algorithmic access relies on custom-built Drift SDK bots.',
             winner: 'foldexc',
@@ -911,7 +911,7 @@ export const COMPARISONS: ComparisonProfile[] = [
         rows: [
           {
             feature: 'MCP Gateway for AI Agents',
-            foldexc: 'Exposes 81+ Solana market, whale, and execution endpoints via npx foldexc-mcp.',
+            foldexc: 'Exposes 81+ Solana market, whale, and execution endpoints via npx -y mcp-remote https://foldexc.xyz/api/mcp.',
             competitor: 'No MCP server or native tool-calling interface for AI coding and trading agents.',
             winner: 'foldexc',
           },

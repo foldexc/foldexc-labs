@@ -17,9 +17,9 @@ export default function SdkPage() {
   const jsonConfig = JSON.stringify(
     {
       mcpServers: {
-        'foldexc-solana-mcp': {
+        foldexc: {
           command: 'npx',
-          args: ['-y', 'foldexc-mcp', '--gateway', 'https://x402.foldexc.xyz/mcp'],
+          args: ['-y', 'mcp-remote', 'https://foldexc.xyz/api/mcp'],
           env: {
             SOLANA_NETWORK: network,
             X402_PAYER_WALLET: wallet,
@@ -31,7 +31,7 @@ export default function SdkPage() {
     2,
   );
 
-  const cliInstall = `npx foldexc-mcp --gateway https://x402.foldexc.xyz/mcp --network ${network}`;
+  const cliInstall = `npx -y mcp-remote https://foldexc.xyz/api/mcp`;
 
   const copyConfig = () => {
     navigator.clipboard?.writeText(jsonConfig);

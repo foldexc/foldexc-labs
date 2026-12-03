@@ -13,22 +13,19 @@ export interface McpServerConfig {
 }
 
 export function buildMcpConfig(opts: { baseUrl?: string; receiver?: string; network?: string } = {}): McpServerConfig {
-  const baseUrl = opts.baseUrl ?? `${CONFIG.payshBaseUrl}/mcp`;
+  const endpoint = opts.baseUrl ?? 'https://foldexc.xyz/api/mcp';
   const receiver = opts.receiver ?? CONFIG.payshReceiver;
   const network = opts.network ?? CONFIG.network;
 
   return {
     mcpServers: {
-      'paysh-foldexc-mcp': {
+      foldexc: {
         command: 'npx',
-        args: ['-y', '@foldexc/paysh-mcp-server@latest', '--gateway', baseUrl],
+        args: ['-y', 'mcp-remote', endpoint],
         env: {
-          PAYSH_NETWORK: network,
+          SOLANA_NETWORK: network,
           PAYSH_RECEIVER: receiver,
           PAYSH_ASSET: 'USDC',
-          PAYSH_MAX_AMOUNT_MICROS: '5000000',
-          PAYSH_REQUIRE_X402: 'true',
-          FOLDEXC_CATALOG: '76-endpoints',
         },
       },
     },
@@ -38,13 +35,9 @@ export function buildMcpConfig(opts: { baseUrl?: string; receiver?: string; netw
 export function buildMcpConfigCurl(): McpServerConfig {
   return {
     mcpServers: {
-      'paysh-foldexc-mcp': {
+      foldexc: {
         command: 'npx',
-        args: ['-y', 'mcp-remote', `${CONFIG.payshBaseUrl}/mcp`],
-        env: {
-          PAYSH_NETWORK: CONFIG.network,
-          PAYSH_RECEIVER: CONFIG.payshReceiver,
-        },
+        args: ['-y', 'mcp-remote', 'https://foldexc.xyz/api/mcp'],
       },
     },
   };
@@ -53,12 +46,9 @@ export function buildMcpConfigCurl(): McpServerConfig {
 export function buildCursorConfig(): McpServerConfig {
   return {
     mcpServers: {
-      'paysh-foldexc-mcp': {
-        url: `${CONFIG.payshBaseUrl}/mcp`,
-        env: {
-          PAYSH_NETWORK: CONFIG.network,
-          PAYSH_RECEIVER: CONFIG.payshReceiver,
-        },
+      foldexc: {
+        command: 'npx',
+        args: ['-y', 'mcp-remote', 'https://foldexc.xyz/api/mcp'],
       },
     },
   };

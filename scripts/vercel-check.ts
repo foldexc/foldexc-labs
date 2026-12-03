@@ -71,6 +71,7 @@ const CASES: Array<[string, string, unknown]> = [
   ['GET', '/api/claude/status', undefined],
   ['GET', '/api/ledger', undefined],
   ['GET', '/api/mcp/config', undefined],
+  ['POST', '/api/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }],
   ['POST', '/api/hl/info', { type: 'metaAndAssetCtxs' }],
   ['POST', '/api/claude/ask', { prompt: 'hyperliquid' }],
   // The dev-proxy routes, reimplemented server-side.

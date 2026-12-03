@@ -81,7 +81,7 @@ export const COMPARE_PROFILES: CompareProfile[] = [
       { feature: 'Monthly Subscription Required', foldexc: '$0 (SPL USDC per call)', competitor: '$199/mo Pro API', winner: 'foldexc' },
       { feature: 'Solana OHLCV & Candlestick Charts', foldexc: '✓ TradingView Lightweight', competitor: '✓ Native', winner: 'tie' },
       { feature: 'Native Perps Orderbook & TP/SL', foldexc: '✓ Drift + Jupiter Perps', competitor: '— Analytics only', winner: 'foldexc' },
-      { feature: 'MCP Server for Autonomous Agents', foldexc: '✓ npx foldexc-mcp', competitor: '— Not native', winner: 'foldexc' },
+      { feature: 'MCP Server for Autonomous Agents', foldexc: '✓ npx -y mcp-remote https://foldexc.xyz/api/mcp', competitor: '— Not native', winner: 'foldexc' },
       { feature: 'Pre-Trade RugCheck & Mint Guard', foldexc: '✓ 100/100 Safety Gate', competitor: '✓ Security tab', winner: 'tie' },
     ],
     faqs: [
