@@ -10,7 +10,7 @@ const LANDING_STYLESHEETS = [
   '/media/landing/refinement.css',
   '/media/landing/gateway.css',
   '/media/landing/product-theme.css',
-  '/media/landing/foldexc-warm-paper.css?v=8',
+  '/media/landing/foldexc-warm-paper.css?v=9',
 ];
 
 const LANDING_SCRIPTS = [
