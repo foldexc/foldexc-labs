@@ -15,20 +15,31 @@ interface CatalogEndpoint {
 }
 
 const TESTABLE_ENDPOINTS = [
-  { label: 'GET /api/health', path: '/api/health' },
-  { label: 'GET /api/solana/perps', path: '/api/solana/perps' },
-  { label: 'GET /api/solana/predictions', path: '/api/solana/predictions' },
-  { label: 'GET /api/tokens-xyz/curated', path: '/api/tokens-xyz/curated' },
-  { label: 'GET /api/catalog', path: '/api/catalog' },
+  { label: 'POST /api/mcp · tools/list', path: '/api/mcp', method: 'POST' as const, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } },
+  { label: 'GET /api/solana/perps', path: '/api/solana/perps', method: 'GET' as const },
+  { label: 'GET /api/solana/predictions', path: '/api/solana/predictions', method: 'GET' as const },
+  { label: 'GET /api/tokens-xyz/curated', path: '/api/tokens-xyz/curated', method: 'GET' as const },
+  { label: 'GET /api/health', path: '/api/health', method: 'GET' as const },
+  { label: 'GET /api/catalog', path: '/api/catalog', method: 'GET' as const },
+];
+
+const MCP_TOOLS = [
+  { name: 'solana_perps_markets', provider: 'Drift Protocol', desc: 'Live Drift & Jupiter Solana Perps funding rates, mark prices & open interest.', args: {} },
+  { name: 'tokens_xyz_audit', provider: 'Tokens.xyz', desc: 'Solana token metadata, 0-100 risk score, and canonical SPL mints.', args: { query: 'SOL' } },
+  { name: 'solana_prediction_markets', provider: 'Jupiter Predict', desc: 'Live Solana binary event markets, Yes/No odds & volume.', args: {} },
+  { name: 'solana_breaking_news', provider: 'FOLDEXC Wire', desc: 'Latest 24/7 Solana & macro breaking headlines.', args: { limit: 5 } },
 ];
 
 export default function GatewayPage() {
   const [endpoints, setEndpoints] = useState<CatalogEndpoint[]>([]);
   const [totalCount, setTotalCount] = useState<number>(81);
-  const [selectedTest, setSelectedTest] = useState(TESTABLE_ENDPOINTS[0].path);
+  const [selectedTest, setSelectedTest] = useState(TESTABLE_ENDPOINTS[0].label);
   const [testResult, setTestResult] = useState<string>('');
   const [testMeta, setTestMeta] = useState<{ status: number; ms: number } | null>(null);
   const [testing, setTesting] = useState(false);
+
+  const [toolResults, setToolResults] = useState<Record<string, { status: number; ms: number; body: string }>>({});
+  const [testingTool, setTestingTool] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = 'x402 Gateway Explorer · FOLDEXC';
@@ -37,16 +48,21 @@ export default function GatewayPage() {
       .then((j: { total?: number; endpoints?: CatalogEndpoint[]; items?: CatalogEndpoint[] }) => {
         const list = j.endpoints ?? j.items ?? [];
         setTotalCount(j.total ?? (list.length || 81));
-        setEndpoints(list.slice(0, 18));
+        setEndpoints(list.slice(0, 14));
       })
       .catch(() => {});
   }, []);
 
   const runLiveTest = async () => {
+    const spec = TESTABLE_ENDPOINTS.find((e) => e.label === selectedTest) ?? TESTABLE_ENDPOINTS[0];
     setTesting(true);
     const t0 = performance.now();
     try {
-      const res = await fetch(selectedTest);
+      const res = await fetch(spec.path, {
+        method: spec.method,
+        headers: spec.method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+        body: spec.method === 'POST' ? JSON.stringify(spec.body) : undefined,
+      });
       const ms = Math.round(performance.now() - t0);
       const txt = await res.text();
       setTestMeta({ status: res.status, ms });
@@ -63,6 +79,46 @@ export default function GatewayPage() {
     }
   };
 
+  const runMcpToolTest = async (toolName: string, args: Record<string, unknown>) => {
+    setTestingTool(toolName);
+    const t0 = performance.now();
+    try {
+      const res = await fetch('/api/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: Date.now(),
+          method: 'tools/call',
+          params: { name: toolName, arguments: args },
+        }),
+      });
+      const ms = Math.round(performance.now() - t0);
+      const txt = await res.text();
+      let formatted = txt;
+      try {
+        formatted = JSON.stringify(JSON.parse(txt), null, 2);
+      } catch {
+        // raw text
+      }
+      setToolResults((prev) => ({
+        ...prev,
+        [toolName]: { status: res.status, ms, body: formatted.slice(0, 1400) },
+      }));
+    } catch (err) {
+      setToolResults((prev) => ({
+        ...prev,
+        [toolName]: {
+          status: 0,
+          ms: Math.round(performance.now() - t0),
+          body: err instanceof Error ? err.message : 'MCP call failed',
+        },
+      }));
+    } finally {
+      setTestingTool(null);
+    }
+  };
+
   return (
     <StandalonePageShell activeNav="gateway">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -71,11 +127,11 @@ export default function GatewayPage() {
             <Server className="h-3.5 w-3.5" />
             <span>HTTP 402 · SPL USDC Settlement</span>
           </div>
-          <h1 className="mt-2 font-serif-display text-3xl font-normal sm:text-4xl">
+          <h1 className="font-editorial mt-2 text-3xl font-normal sm:text-4xl">
             x402 Gateway Explorer
           </h1>
           <p className="mt-1 text-[14px] text-[#5C5951] dark:text-[#A39E93]">
-            Live status, SPL USDC per-call pricing, and interactive request tester for {totalCount}+ Solana &amp; market endpoints.
+            Live status, SPL USDC per-call pricing, and interactive MCP JSON-RPC tester for {totalCount}+ Solana &amp; market endpoints.
           </p>
         </div>
         <div className="inline-flex items-center gap-2 rounded-full border border-[#DCD6C8] bg-[#EBE6DA] px-3.5 py-1.5 font-mono text-[12px] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
@@ -84,8 +140,57 @@ export default function GatewayPage() {
         </div>
       </div>
 
+      {/* Interactive Live MCP Tool Cards */}
+      <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-2">
+        {MCP_TOOLS.map((tool) => {
+          const result = toolResults[tool.name];
+          const isRunning = testingTool === tool.name;
+          return (
+            <div
+              key={tool.name}
+              className="flex flex-col justify-between rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <ProviderLogo provider={tool.provider} size={22} />
+                    <code className="font-mono text-[13px] font-bold text-[#161513] dark:text-[#F2EFE9]">
+                      {tool.name}
+                    </code>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isRunning}
+                    onClick={() => void runMcpToolTest(tool.name, tool.args)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#1B4D2E] px-3 py-1.5 font-mono text-[11px] font-semibold text-[#F3EFE6] hover:opacity-90 disabled:opacity-50 dark:bg-[#4ADE80] dark:text-[#161513]"
+                  >
+                    <Play className="h-3 w-3" />
+                    <span>{isRunning ? 'Calling...' : 'Test Live Endpoint'}</span>
+                  </button>
+                </div>
+                <p className="mt-2 text-[13px] text-[#5C5951] dark:text-[#A39E93]">{tool.desc}</p>
+              </div>
+
+              {result && (
+                <div className="mt-3">
+                  <div className="mb-1 flex items-center gap-2.5 font-mono text-[11px]">
+                    <span className="font-semibold text-[#1B4D2E] dark:text-[#4ADE80]">
+                      HTTP {result.status}
+                    </span>
+                    <span className="text-[#6E6A61] dark:text-[#A39E93]">{result.ms}ms</span>
+                  </div>
+                  <pre className="max-h-44 overflow-auto rounded-xl border border-[#DCD6C8] bg-[#F3EFE6] p-3 font-mono text-[11px] text-[#161513] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#86EFAC]">
+                    {result.body}
+                  </pre>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
       {/* Live Request Tester */}
-      <div className="mt-7 rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+      <div className="mt-6 rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
         <div className="font-mono text-[11.5px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
           Live Gateway Request Tester
         </div>
@@ -96,7 +201,7 @@ export default function GatewayPage() {
             className="h-10 flex-1 rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] px-3 font-mono text-[12.5px] dark:border-[#2A2926] dark:bg-[#161513]"
           >
             {TESTABLE_ENDPOINTS.map((ep) => (
-              <option key={ep.path} value={ep.path}>
+              <option key={ep.label} value={ep.label}>
                 {ep.label}
               </option>
             ))}
@@ -104,7 +209,7 @@ export default function GatewayPage() {
           <button
             type="button"
             disabled={testing}
-            onClick={runLiveTest}
+            onClick={() => void runLiveTest()}
             className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#1B4D2E] px-5 font-mono text-[12px] font-semibold text-[#F3EFE6] hover:opacity-90 disabled:opacity-50 dark:bg-[#4ADE80] dark:text-[#161513]"
           >
             <Play className="h-3.5 w-3.5" />

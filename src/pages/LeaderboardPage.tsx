@@ -1,47 +1,124 @@
-import { useEffect, useState } from 'react';
-import { Trophy } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Activity, RefreshCw, Trophy } from 'lucide-react';
 import { CoinLogo } from '../components/CoinLogo';
 import { ProviderLogo } from '../components/ProviderLogo';
 import { StandalonePageShell } from '../components/StandalonePageShell';
 import { getAppUrl } from '../utils/domains';
 
-type BoardTab = 'traders' | 'agents' | 'endpoints';
+type BoardTab = 'perps' | 'predictions' | 'endpoints';
+type PerpsSort = 'volume' | 'oi' | 'funding';
 
-const TRADERS = [
-  { rank: 1, wallet: '7xKp...9mQ2', pair: 'SOL-PERP', venue: 'Drift', volume: '$14.8M', pnl: '+$184,210', winRate: '74.2%' },
-  { rank: 2, wallet: '4rVn...3aZx', pair: 'JUP-PERP', venue: 'Jupiter Perps', volume: '$9.2M', pnl: '+$112,450', winRate: '69.8%' },
-  { rank: 3, wallet: '9cMw...8pLk', pair: 'SOL-PERP', venue: 'Drift', volume: '$7.6M', pnl: '+$89,300', winRate: '67.5%' },
-  { rank: 4, wallet: '2fRt...5vBn', pair: 'PYTH-PERP', venue: 'Drift', volume: '$5.1M', pnl: '+$64,120', winRate: '64.1%' },
-  { rank: 5, wallet: '6hYs...1dWq', pair: 'WIF-PERP', venue: 'Jupiter Perps', volume: '$4.3M', pnl: '+$51,980', winRate: '61.9%' },
-  { rank: 6, wallet: '3nQv...7tLp', pair: 'BONK-PERP', venue: 'Drift', volume: '$3.7M', pnl: '+$43,640', winRate: '59.4%' },
-  { rank: 7, wallet: '8bWz...2kRm', pair: 'JTO-PERP', venue: 'Drift', volume: '$2.9M', pnl: '+$34,810', winRate: '58.0%' },
-];
+interface PerpRow {
+  symbol: string;
+  marketName: string;
+  venue: string;
+  markPrice: number;
+  fundingRate1h: number;
+  openInterestUsd: number;
+  volume24hUsd: number;
+  change24hPct: number;
+}
 
-const AGENTS = [
-  { rank: 1, name: 'agent:solana-alpha', client: 'Claude Code', venue: 'Drift', calls: '48,920', spend: '$39.14 USDC', avgMs: '42ms' },
-  { rank: 2, name: 'agent:drift-desk', client: 'Cursor', venue: 'Jupiter Perps', calls: '36,410', spend: '$29.12 USDC', avgMs: '38ms' },
-  { rank: 3, name: 'agent:helius-watch', client: 'Codex', venue: 'Solana', calls: '27,805', spend: '$19.46 USDC', avgMs: '45ms' },
-  { rank: 4, name: 'agent:jito-arb', client: 'OpenCode', venue: 'x402 MCP', calls: '21,190', spend: '$14.83 USDC', avgMs: '29ms' },
-];
+interface PredictionRow {
+  id: string;
+  symbol: string;
+  question: string;
+  source: string;
+  yesPrice: number;
+  volumeUsd: number;
+  liquidityUsd: number;
+}
 
-const ENDPOINTS = [
-  { rank: 1, id: 'jupiter.quote.v6', provider: 'Jupiter Ultra', venue: 'Solana', calls: '112,400', price: 'Free', latency: '28ms' },
-  { rank: 2, id: 'drift.markets.stats', provider: 'Drift Protocol', venue: 'Drift', calls: '84,210', price: '$0.0005', latency: '41ms' },
-  { rank: 3, id: 'tokens_xyz.v1.curated', provider: 'Tokens.xyz', venue: 'Solana', calls: '67,900', price: 'Free', latency: '34ms' },
-  { rank: 4, id: 'pyth.hermes.latest', provider: 'Pyth Network', venue: 'Pyth', calls: '59,320', price: '$0.0004', latency: '19ms' },
-  { rank: 5, id: 'helius.das.holders', provider: 'Helius RPC', venue: 'Helius', calls: '44,180', price: '$0.0007', latency: '52ms' },
-  { rank: 6, id: 'foldexc.mcp.tools', provider: 'x402 MCP', venue: 'x402 MCP', calls: '38,640', price: 'Free', latency: '24ms' },
-];
+interface McpToolRow {
+  name: string;
+  description: string;
+  provider: string;
+  price: string;
+}
+
+function formatUsdCompact(n: number) {
+  if (!Number.isFinite(n) || n <= 0) return '$0';
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
+  return `$${n.toFixed(0)}`;
+}
+
+function formatPrice(n: number) {
+  if (n >= 1000) return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (n >= 1) return `$${n.toFixed(3)}`;
+  if (n >= 0.01) return `$${n.toFixed(4)}`;
+  return `$${n.toFixed(7)}`;
+}
+
+function inferToolProvider(name: string): string {
+  if (name.includes('perp')) return 'Drift Protocol';
+  if (name.includes('token')) return 'Tokens.xyz';
+  if (name.includes('prediction')) return 'Jupiter Predict';
+  return 'FOLDEXC Wire';
+}
 
 export default function LeaderboardPage() {
-  const [tab, setTab] = useState<BoardTab>('traders');
-  const [tf, setTf] = useState<'24H' | '7D' | '30D'>('7D');
+  const [tab, setTab] = useState<BoardTab>('perps');
+  const [sortBy, setSortBy] = useState<PerpsSort>('volume');
+  const [perps, setPerps] = useState<PerpRow[]>([]);
+  const [predictions, setPredictions] = useState<PredictionRow[]>([]);
+  const [tools, setTools] = useState<McpToolRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState('');
+
+  const loadLiveBoard = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [perpsRes, predRes, mcpRes] = await Promise.all([
+        fetch('/api/solana/perps').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch('/api/solana/predictions').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch('/api/mcp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]);
+
+      if (Array.isArray(perpsRes?.markets)) setPerps(perpsRes.markets);
+      if (Array.isArray(predRes?.events)) setPredictions(predRes.events);
+      const rawTools = mcpRes?.result?.tools;
+      if (Array.isArray(rawTools)) {
+        setTools(
+          rawTools.map((t: { name?: string; description?: string }) => ({
+            name: t.name ?? 'tool',
+            description: t.description ?? '',
+            provider: inferToolProvider(t.name ?? ''),
+            price: 'Free · SPL USDC',
+          })),
+        );
+      }
+      setLastUpdated(new Date().toLocaleTimeString('en-US', { hour12: false }));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const label =
-      tab === 'traders' ? 'Top Solana Traders' : tab === 'agents' ? 'Top AI Agents' : 'Top x402 Endpoints';
-    document.title = `${label} (${tf}) · Leaderboard · FOLDEXC`;
-  }, [tab, tf]);
+    document.title = 'Live Solana Markets & Perps Leaderboard · FOLDEXC';
+    void loadLiveBoard();
+    const id = window.setInterval(() => void loadLiveBoard(), 15000);
+    return () => window.clearInterval(id);
+  }, [loadLiveBoard]);
+
+  const sortedPerps = useMemo(() => {
+    return [...perps].sort((a, b) => {
+      if (sortBy === 'oi') return b.openInterestUsd - a.openInterestUsd;
+      if (sortBy === 'funding') return Math.abs(b.fundingRate1h) - Math.abs(a.fundingRate1h);
+      return b.volume24hUsd - a.volume24hUsd;
+    });
+  }, [perps, sortBy]);
+
+  const sortedPredictions = useMemo(() => {
+    return [...predictions].sort((a, b) => b.volumeUsd - a.volumeUsd);
+  }, [predictions]);
 
   return (
     <StandalonePageShell activeNav="leaderboard">
@@ -49,157 +126,195 @@ export default function LeaderboardPage() {
         <div>
           <div className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-[#1B4D2E] dark:text-[#4ADE80]">
             <Trophy className="h-3.5 w-3.5" />
-            <span>Solana Mainnet &amp; x402 Telemetry</span>
+            <span>Live Solana Mainnet &amp; x402 Telemetry</span>
           </div>
           <h1 className="font-editorial mt-2 text-3xl font-normal tracking-tight text-[#161513] sm:text-4xl dark:text-[#F2EFE9]">
-            FOLDEXC Leaderboard
+            Live Solana Markets Leaderboard
           </h1>
           <p className="mt-1.5 text-[14.5px] leading-relaxed text-[#5C5951] dark:text-[#A39E93]">
-            Top Solana Perps traders, autonomous AI agents, and highest-volume x402 MCP endpoints.
+            Real-time Solana Perps ranked by 24h Volume, Open Interest, and 1h Funding alongside live Prediction Markets and x402 MCP tools.
           </p>
         </div>
 
-        <div className="flex shrink-0 gap-1.5 font-mono text-[11.5px]">
-          {(['24H', '7D', '30D'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTf(t)}
-              className={`rounded-lg border px-3 py-1.5 font-semibold transition-colors ${
-                tf === t
-                  ? 'border-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
-                  : 'border-[#DCD6C8] bg-transparent text-[#5C5951] hover:text-[#161513] dark:border-[#2A2926] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]'
-              }`}
-            >
-              {t}
-            </button>
-          ))}
+        <div className="flex shrink-0 items-center gap-2 font-mono text-[11.5px]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1B4D2E]/30 bg-[#1B4D2E]/10 px-3 py-1 font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]">
+            <Activity className="h-3 w-3" />
+            LIVE {lastUpdated ? `· ${lastUpdated}` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => void loadLiveBoard()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCD6C8] bg-[#EBE6DA] px-3 py-1.5 font-semibold text-[#5C5951] hover:text-[#161513] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Sync
+          </button>
         </div>
       </div>
 
-      {/* Category Tabs */}
-      <div className="mt-6 flex flex-wrap gap-2">
-        {[
-          { id: 'traders', label: 'Top Solana Traders' },
-          { id: 'agents', label: 'Top AI Agents' },
-          { id: 'endpoints', label: 'Top x402 Endpoints' },
-        ].map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id as BoardTab)}
-            className={`rounded-full border px-4 py-1.5 text-[12.5px] transition-colors ${
-              tab === item.id
-                ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
-                : 'border-[#DCD6C8] bg-transparent font-medium text-[#5C5951] hover:text-[#161513] dark:border-[#2A2926] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+      {/* Category Tabs + Perps Sort Controls */}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: 'perps', label: 'Solana Perps (Live)' },
+            { id: 'predictions', label: 'Prediction Markets (Live)' },
+            { id: 'endpoints', label: 'x402 MCP Tools' },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id as BoardTab)}
+              className={`rounded-full border px-4 py-1.5 text-[12.5px] transition-colors ${
+                tab === item.id
+                  ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                  : 'border-[#DCD6C8] bg-transparent font-medium text-[#5C5951] hover:text-[#161513] dark:border-[#2A2926] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'perps' && (
+          <div className="flex items-center gap-1.5 font-mono text-[11px]">
+            <span className="text-[#6E6A61] dark:text-[#A39E93]">Rank by:</span>
+            {([
+              { id: 'volume', label: '24h Vol' },
+              { id: 'oi', label: 'Open Interest' },
+              { id: 'funding', label: '1h Funding' },
+            ] as const).map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSortBy(s.id)}
+                className={`rounded-lg border px-2.5 py-1 font-semibold transition-colors ${
+                  sortBy === s.id
+                    ? 'border-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                    : 'border-[#DCD6C8] bg-transparent text-[#5C5951] dark:border-[#2A2926] dark:text-[#A39E93]'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Responsive Table Card (#EBE6DA Light / #1E1D1A Dark, balanced widths, zero right-edge clipping) */}
+      {/* Responsive Table Card (#EBE6DA Light / #1E1D1A Dark) */}
       <div className="mt-6 w-full overflow-hidden rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
         <div className="w-full overflow-x-auto">
-          {tab === 'traders' && (
-            <table className="w-full min-w-[680px] border-collapse text-left font-mono text-[12.5px] tabular-nums">
+          {tab === 'perps' && (
+            <table className="w-full min-w-[700px] border-collapse text-left font-mono text-[12.5px] tabular-nums">
               <thead>
                 <tr className="border-b border-[#DCD6C8] text-[11px] uppercase tracking-wider text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
                   <th className="w-[8%] whitespace-nowrap px-4 py-3.5 sm:px-5">Rank</th>
-                  <th className="w-[22%] whitespace-nowrap px-4 py-3.5 sm:px-5">Solana Wallet</th>
-                  <th className="w-[24%] whitespace-nowrap px-4 py-3.5 sm:px-5">Primary Pair</th>
-                  <th className="w-[16%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{tf} Volume</th>
-                  <th className="w-[16%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{tf} PnL</th>
-                  <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">Win Rate</th>
+                  <th className="w-[22%] whitespace-nowrap px-4 py-3.5 sm:px-5">Market</th>
+                  <th className="w-[18%] whitespace-nowrap px-4 py-3.5 sm:px-5">Venue</th>
+                  <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">Mark Price</th>
+                  <th className="w-[13%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">1h Funding</th>
+                  <th className="w-[13%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">Open Interest</th>
+                  <th className="w-[12%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">24h Vol</th>
                 </tr>
               </thead>
               <tbody>
-                {TRADERS.map((r) => (
+                {sortedPerps.map((r, idx) => (
                   <tr
-                    key={r.rank}
+                    key={r.marketName}
                     className="border-b border-[#DCD6C8]/70 last:border-0 transition-colors hover:bg-[#F3EFE6]/50 dark:border-[#2A2926]/70 dark:hover:bg-[#161513]/40"
                   >
-                    <td className="whitespace-nowrap px-4 py-3.5 font-bold sm:px-5">#{r.rank}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 font-bold sm:px-5">#{idx + 1}</td>
                     <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
-                      <span className="inline-flex items-center gap-2">
-                        <CoinLogo symbol="SOL" size={18} />
-                        <span>{r.wallet}</span>
+                      <a
+                        href={getAppUrl(`/trade?symbol=${r.symbol}`)}
+                        className="inline-flex items-center gap-2 font-semibold text-[#1B4D2E] hover:underline dark:text-[#4ADE80]"
+                      >
+                        <CoinLogo symbol={r.symbol} size={20} />
+                        <span>{r.marketName}</span>
+                      </a>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
+                      <span className="inline-flex items-center gap-1.5 rounded border border-[#DCD6C8] bg-[#F3EFE6] px-2 py-0.5 text-[11px] text-[#5C5951] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93]">
+                        <ProviderLogo provider={r.venue} size={13} />
+                        <span>{r.venue.split('/')[0].trim()}</span>
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
-                      <div className="inline-flex items-center gap-2">
-                        <CoinLogo symbol={r.pair} size={20} />
-                        <a
-                          href={getAppUrl(`/trade?symbol=${r.pair.replace('-PERP', '')}`)}
-                          className="font-semibold text-[#1B4D2E] hover:underline dark:text-[#4ADE80]"
-                        >
-                          {r.pair}
-                        </a>
-                        <span className="hidden items-center gap-1 rounded border border-[#DCD6C8] bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] font-medium text-[#5C5951] lg:inline-flex dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93]">
-                          <ProviderLogo provider={r.venue} size={12} />
-                          <span>{r.venue}</span>
-                        </span>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">
+                      <div>{formatPrice(r.markPrice)}</div>
+                      <div
+                        className={`text-[10.5px] ${
+                          r.change24hPct >= 0 ? 'text-[#1B4D2E] dark:text-[#4ADE80]' : 'text-[#B91C1C] dark:text-[#F87171]'
+                        }`}
+                      >
+                        {r.change24hPct >= 0 ? '+' : ''}
+                        {r.change24hPct.toFixed(2)}%
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{r.volume}</td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-[#1B4D2E] sm:px-5 dark:text-[#4ADE80]">
-                      {r.pnl}
+                      {r.fundingRate1h >= 0 ? '+' : ''}
+                      {(r.fundingRate1h * 100).toFixed(4)}%
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-[#1B4D2E] sm:px-5 dark:text-[#4ADE80]">
-                      {r.winRate}
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">
+                      {formatUsdCompact(r.openInterestUsd)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold sm:px-5">
+                      {formatUsdCompact(r.volume24hUsd)}
                     </td>
                   </tr>
                 ))}
+                {sortedPerps.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-8 text-center text-[#6E6A61] dark:text-[#A39E93]">
+                      {loading ? 'Loading live Solana Perps leaderboard...' : 'No perp markets available.'}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
 
-          {tab === 'agents' && (
+          {tab === 'predictions' && (
             <table className="w-full min-w-[680px] border-collapse text-left font-mono text-[12.5px] tabular-nums">
               <thead>
                 <tr className="border-b border-[#DCD6C8] text-[11px] uppercase tracking-wider text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
                   <th className="w-[8%] whitespace-nowrap px-4 py-3.5 sm:px-5">Rank</th>
-                  <th className="w-[26%] whitespace-nowrap px-4 py-3.5 sm:px-5">Agent Identity</th>
-                  <th className="w-[24%] whitespace-nowrap px-4 py-3.5 sm:px-5">Client &amp; Venue</th>
-                  <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{tf} x402 Calls</th>
-                  <th className="w-[16%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">SPL USDC Spent</th>
-                  <th className="w-[12%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">Avg Latency</th>
+                  <th className="w-[38%] whitespace-nowrap px-4 py-3.5 sm:px-5">Prediction Market</th>
+                  <th className="w-[18%] whitespace-nowrap px-4 py-3.5 sm:px-5">Venue</th>
+                  <th className="w-[12%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">Yes Odds</th>
+                  <th className="w-[12%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">Liquidity</th>
+                  <th className="w-[12%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">Volume</th>
                 </tr>
               </thead>
               <tbody>
-                {AGENTS.map((r) => (
+                {sortedPredictions.map((r, idx) => (
                   <tr
-                    key={r.rank}
+                    key={r.id}
                     className="border-b border-[#DCD6C8]/70 last:border-0 transition-colors hover:bg-[#F3EFE6]/50 dark:border-[#2A2926]/70 dark:hover:bg-[#161513]/40"
                   >
-                    <td className="whitespace-nowrap px-4 py-3.5 font-bold sm:px-5">#{r.rank}</td>
-                    <td className="whitespace-nowrap px-4 py-3.5 font-semibold sm:px-5">
-                      <span className="inline-flex items-center gap-2">
-                        <ProviderLogo provider="x402 MCP" size={18} />
-                        <span>{r.name}</span>
-                      </span>
+                    <td className="whitespace-nowrap px-4 py-3.5 font-bold sm:px-5">#{idx + 1}</td>
+                    <td className="px-4 py-3.5 sm:px-5">
+                      <a
+                        href={getAppUrl('/predictions')}
+                        className="inline-flex items-center gap-2 font-sans font-semibold text-[#161513] hover:text-[#1B4D2E] dark:text-[#F2EFE9] dark:hover:text-[#4ADE80]"
+                      >
+                        <CoinLogo symbol={r.symbol} size={18} />
+                        <span className="line-clamp-1">{r.question}</span>
+                      </a>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
-                      <div className="inline-flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-[#161513] dark:text-[#F2EFE9]">
-                          <ProviderLogo provider={r.client} size={18} />
-                          <span>{r.client}</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded border border-[#DCD6C8] bg-[#F3EFE6] px-1.5 py-0.5 text-[10.5px] text-[#5C5951] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93]">
-                          <ProviderLogo provider={r.venue} size={12} />
-                          <span>{r.venue}</span>
-                        </span>
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{r.calls}</td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-[#1B4D2E] sm:px-5 dark:text-[#4ADE80]">
-                      <span className="inline-flex items-center justify-end gap-1.5">
-                        <CoinLogo symbol="USDC" size={15} />
-                        <span>{r.spend}</span>
+                      <span className="inline-flex items-center gap-1.5 rounded border border-[#DCD6C8] bg-[#F3EFE6] px-2 py-0.5 text-[11px] text-[#5C5951] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93]">
+                        <ProviderLogo provider={r.source} size={13} />
+                        <span>{r.source}</span>
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{r.avgMs}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-[#1B4D2E] sm:px-5 dark:text-[#4ADE80]">
+                      {Math.round(r.yesPrice * 100)}¢
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">
+                      {formatUsdCompact(r.liquidityUsd)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold sm:px-5">
+                      {formatUsdCompact(r.volumeUsd)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -211,32 +326,32 @@ export default function LeaderboardPage() {
               <thead>
                 <tr className="border-b border-[#DCD6C8] text-[11px] uppercase tracking-wider text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
                   <th className="w-[8%] whitespace-nowrap px-4 py-3.5 sm:px-5">Rank</th>
-                  <th className="w-[28%] whitespace-nowrap px-4 py-3.5 sm:px-5">Endpoint</th>
-                  <th className="w-[24%] whitespace-nowrap px-4 py-3.5 sm:px-5">Solana Provider</th>
-                  <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{tf} Calls</th>
-                  <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">Price / Call</th>
-                  <th className="w-[12%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">P50 Latency</th>
+                  <th className="w-[26%] whitespace-nowrap px-4 py-3.5 sm:px-5">MCP Tool</th>
+                  <th className="w-[20%] whitespace-nowrap px-4 py-3.5 sm:px-5">Provider</th>
+                  <th className="w-[32%] whitespace-nowrap px-4 py-3.5 sm:px-5">Capability</th>
+                  <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">Settlement</th>
                 </tr>
               </thead>
               <tbody>
-                {ENDPOINTS.map((r) => (
+                {tools.map((r, idx) => (
                   <tr
-                    key={r.rank}
+                    key={r.name}
                     className="border-b border-[#DCD6C8]/70 last:border-0 transition-colors hover:bg-[#F3EFE6]/50 dark:border-[#2A2926]/70 dark:hover:bg-[#161513]/40"
                   >
-                    <td className="whitespace-nowrap px-4 py-3.5 font-bold sm:px-5">#{r.rank}</td>
-                    <td className="whitespace-nowrap px-4 py-3.5 font-semibold sm:px-5">{r.id}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 font-bold sm:px-5">#{idx + 1}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 font-semibold sm:px-5">{r.name}</td>
                     <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
-                      <span className="inline-flex items-center gap-2 text-[#161513] dark:text-[#F2EFE9]">
-                        <ProviderLogo provider={r.provider} size={20} />
+                      <span className="inline-flex items-center gap-2">
+                        <ProviderLogo provider={r.provider} size={18} />
                         <span>{r.provider}</span>
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{r.calls}</td>
+                    <td className="px-4 py-3.5 font-sans text-[12.5px] text-[#5C5951] sm:px-5 dark:text-[#A39E93]">
+                      {r.description}
+                    </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-[#1B4D2E] sm:px-5 dark:text-[#4ADE80]">
                       {r.price}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{r.latency}</td>
                   </tr>
                 ))}
               </tbody>

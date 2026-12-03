@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Play, Search, Sparkles } from 'lucide-react';
+import { Check, Copy, Play, Search, Sparkles, Terminal } from 'lucide-react';
 import { StandalonePageShell } from '../components/StandalonePageShell';
 import { ProviderLogo } from '../components/ProviderLogo';
 import { useWorkspace } from '../context/WorkspaceProvider';
@@ -12,6 +12,8 @@ interface SkillItem {
   provider: string;
   description: string;
   prompt: string;
+  mcpTool: string;
+  mcpArgs: Record<string, unknown>;
 }
 
 const SKILLS: SkillItem[] = [
@@ -23,6 +25,8 @@ const SKILLS: SkillItem[] = [
     provider: 'Helius DAS',
     description: 'Scan SPL token holdings, staked SOL, and recent whale transfers for any Solana address.',
     prompt: 'Scan the SPL asset portfolio and whale flows of Solana wallet ',
+    mcpTool: 'tokens_xyz_audit',
+    mcpArgs: { query: 'SOL' },
   },
   {
     id: 'whales',
@@ -32,6 +36,8 @@ const SKILLS: SkillItem[] = [
     provider: 'Helius + Solscan',
     description: 'Track large SPL USDC & SOL movements across labeled smart-money wallets.',
     prompt: 'Track recent whale flows on Solana via Helius & Solscan',
+    mcpTool: 'solana_prediction_markets',
+    mcpArgs: {},
   },
   {
     id: 'screen',
@@ -41,6 +47,8 @@ const SKILLS: SkillItem[] = [
     provider: 'RugCheck + Helius',
     description: 'Screen a Solana wallet address for risk flags, program interactions, and counterparty labels.',
     prompt: 'Screen the Solana wallet address for risk, labels, and recent interactions: ',
+    mcpTool: 'tokens_xyz_audit',
+    mcpArgs: { query: 'USDC' },
   },
   {
     id: 'token',
@@ -50,6 +58,8 @@ const SKILLS: SkillItem[] = [
     provider: 'Tokens.xyz + RugCheck',
     description: 'Verify mint authority, freeze authority, LP lock, and top-10 holder concentration before swapping.',
     prompt: 'Analyze SOL on Solana via Tokens.xyz and check RugCheck safety score',
+    mcpTool: 'tokens_xyz_audit',
+    mcpArgs: { query: 'JUP' },
   },
   {
     id: 'perps',
@@ -59,6 +69,8 @@ const SKILLS: SkillItem[] = [
     provider: 'Drift + Jupiter Perps',
     description: 'Compare 1h funding rates, open interest, and Pyth mark-index spreads across Solana Perps.',
     prompt: 'Analyze Drift Protocol and Jupiter Perps funding & OI for SOL-PERP',
+    mcpTool: 'solana_perps_markets',
+    mcpArgs: {},
   },
   {
     id: 'news',
@@ -68,6 +80,8 @@ const SKILLS: SkillItem[] = [
     provider: 'FOLDEXC Wire + Tokens.xyz',
     description: 'Summarize breaking Solana & macro headlines and assess immediate price impact.',
     prompt: 'Summarize breaking Solana news and assess its price impact',
+    mcpTool: 'solana_breaking_news',
+    mcpArgs: { limit: 4 },
   },
 ];
 
@@ -75,6 +89,8 @@ export default function SkillsPage() {
   const { sendToChat } = useWorkspace();
   const [query, setQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [runningSkillId, setRunningSkillId] = useState<string | null>(null);
+  const [skillOutputs, setSkillOutputs] = useState<Record<string, { status: number; ms: number; body: string }>>({});
 
   useEffect(() => {
     document.title = 'Agent Skills · MCP & Slash Commands · FOLDEXC';
@@ -89,9 +105,49 @@ export default function SkillsPage() {
   );
 
   const handleCopy = (skill: SkillItem) => {
-    navigator.clipboard?.writeText(skill.prompt);
+    void navigator.clipboard?.writeText(skill.prompt);
     setCopiedId(skill.id);
-    setTimeout(() => setCopiedId(null), 1600);
+    window.setTimeout(() => setCopiedId(null), 1600);
+  };
+
+  const runLiveSkill = async (skill: SkillItem) => {
+    setRunningSkillId(skill.id);
+    const t0 = performance.now();
+    try {
+      const res = await fetch('/api/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: Date.now(),
+          method: 'tools/call',
+          params: { name: skill.mcpTool, arguments: skill.mcpArgs },
+        }),
+      });
+      const ms = Math.round(performance.now() - t0);
+      const txt = await res.text();
+      let formatted = txt;
+      try {
+        formatted = JSON.stringify(JSON.parse(txt), null, 2);
+      } catch {
+        // raw text
+      }
+      setSkillOutputs((prev) => ({
+        ...prev,
+        [skill.id]: { status: res.status, ms, body: formatted.slice(0, 900) },
+      }));
+    } catch (err) {
+      setSkillOutputs((prev) => ({
+        ...prev,
+        [skill.id]: {
+          status: 0,
+          ms: Math.round(performance.now() - t0),
+          body: err instanceof Error ? err.message : 'MCP execution failed',
+        },
+      }));
+    } finally {
+      setRunningSkillId(null);
+    }
   };
 
   return (
@@ -102,11 +158,11 @@ export default function SkillsPage() {
             <Sparkles className="h-3.5 w-3.5" />
             <span>MCP Skills &amp; AI Chat Presets</span>
           </div>
-          <h1 className="mt-2 font-serif-display text-3xl font-normal sm:text-4xl">
+          <h1 className="font-editorial mt-2 text-3xl font-normal sm:text-4xl">
             Solana Agent Skills
           </h1>
           <p className="mt-1 text-[14px] text-[#5C5951] dark:text-[#A39E93]">
-            Ready-to-run slash commands and MCP skill templates for FOLDEXC AI Chat and coding agents.
+            Ready-to-run slash commands and live MCP tools (`POST /api/mcp`) for FOLDEXC AI Chat and coding agents.
           </p>
         </div>
 
@@ -123,47 +179,74 @@ export default function SkillsPage() {
       </div>
 
       <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((s) => (
-          <div
-            key={s.id}
-            className="flex flex-col justify-between rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]"
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <code className="rounded bg-[#1B4D2E]/10 px-2 py-0.5 font-mono text-[11.5px] font-bold text-[#1B4D2E] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]">
-                  {s.cmd}
-                </code>
-                <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[#6E6A61] dark:text-[#A39E93]">
-                  <ProviderLogo provider={s.provider} size={14} />
-                  {s.provider}
-                </span>
-              </div>
-              <h2 className="mt-3 text-[15px] font-semibold">{s.title}</h2>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-[#5C5951] dark:text-[#A39E93]">
-                {s.description}
-              </p>
-            </div>
+        {filtered.map((s) => {
+          const liveOut = skillOutputs[s.id];
+          const isRunning = runningSkillId === s.id;
+          return (
+            <div
+              key={s.id}
+              className="flex flex-col justify-between rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <code className="rounded bg-[#1B4D2E]/10 px-2 py-0.5 font-mono text-[11.5px] font-bold text-[#1B4D2E] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]">
+                    {s.cmd}
+                  </code>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[#6E6A61] dark:text-[#A39E93]">
+                    <ProviderLogo provider={s.provider} size={14} />
+                    {s.provider}
+                  </span>
+                </div>
+                <h2 className="mt-3 text-[15px] font-semibold">{s.title}</h2>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-[#5C5951] dark:text-[#A39E93]">
+                  {s.description}
+                </p>
 
-            <div className="mt-5 flex items-center gap-2 border-t border-[#DCD6C8] pt-3.5 dark:border-[#2A2926]">
-              <button
-                type="button"
-                onClick={() => handleCopy(s)}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#DCD6C8] py-1.5 font-mono text-[11.5px] font-medium hover:border-[#141413] dark:border-[#2A2926] dark:hover:border-[#F2EFE9]"
-              >
-                {copiedId === s.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copiedId === s.id ? 'Copied' : 'Copy Skill'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => sendToChat(s.prompt)}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#1B4D2E] py-1.5 font-mono text-[11.5px] font-semibold text-[#F3EFE6] hover:opacity-90 dark:bg-[#4ADE80] dark:text-[#161513]"
-              >
-                <Play className="h-3 w-3" />
-                <span>Run in AI Chat</span>
-              </button>
+                {liveOut && (
+                  <div className="mt-3">
+                    <div className="mb-1 flex items-center justify-between font-mono text-[10.5px]">
+                      <span className="font-semibold text-[#1B4D2E] dark:text-[#4ADE80]">
+                        MCP {s.mcpTool} · HTTP {liveOut.status}
+                      </span>
+                      <span className="text-[#6E6A61] dark:text-[#A39E93]">{liveOut.ms}ms</span>
+                    </div>
+                    <pre className="max-h-36 overflow-auto rounded-xl border border-[#DCD6C8] bg-[#F3EFE6] p-2.5 font-mono text-[10.5px] text-[#161513] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#86EFAC]">
+                      {liveOut.body}
+                    </pre>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#DCD6C8] pt-3.5 dark:border-[#2A2926]">
+                <button
+                  type="button"
+                  onClick={() => handleCopy(s)}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] px-2.5 py-1.5 font-mono text-[11px] font-medium hover:border-[#141413] dark:border-[#2A2926] dark:bg-[#161513] dark:hover:border-[#F2EFE9]"
+                >
+                  {copiedId === s.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  <span>{copiedId === s.id ? 'Copied' : 'Copy'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isRunning}
+                  onClick={() => void runLiveSkill(s)}
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#1B4D2E]/40 bg-[#E2E6DC] py-1.5 font-mono text-[11px] font-semibold text-[#1B4D2E] hover:border-[#1B4D2E] disabled:opacity-50 dark:border-[#4ADE80]/40 dark:bg-[#1D2620] dark:text-[#86EFAC]"
+                >
+                  <Terminal className="h-3 w-3" />
+                  <span>{isRunning ? 'Calling...' : 'Run Skill'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sendToChat(s.prompt)}
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#1B4D2E] py-1.5 font-mono text-[11px] font-semibold text-[#F3EFE6] hover:opacity-90 dark:bg-[#4ADE80] dark:text-[#161513]"
+                >
+                  <Play className="h-3 w-3" />
+                  <span>AI Chat</span>
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </StandalonePageShell>
   );

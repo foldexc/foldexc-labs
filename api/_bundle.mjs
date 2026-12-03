@@ -3956,48 +3956,78 @@ var SOLANA_PREDICTIONS = [
     oracleSource: "Pyth JTO/USD"
   }
 ];
+var PERP_MINTS = {
+  SOL: "So11111111111111111111111111111111111111112",
+  BTC: "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+  ETH: "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+  JUP: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+  BONK: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+  WIF: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+  PYTH: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+  RAY: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+  JTO: "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL"
+};
 var perpCache = { at: 0, markets: SEED_PERPS };
 async function fetchSolanaPerpMarkets() {
-  if (Date.now() - perpCache.at < 3e4 && perpCache.markets.length > 0) {
+  if (Date.now() - perpCache.at < 15e3 && perpCache.markets.length > 0 && perpCache.at > 0) {
     return perpCache.markets;
   }
-  try {
-    const res = await fetch("https://data.api.drift.trade/stats/markets", {
+  const mintList = Object.values(PERP_MINTS).join(",");
+  const [driftJson, jupJson, hlJson] = await Promise.all([
+    fetch("https://data.api.drift.trade/stats/markets", { signal: AbortSignal.timeout(3e3) }).then((r) => r.ok ? r.json() : null).catch(() => null),
+    fetch(`https://lite-api.jup.ag/price/v3?ids=${mintList}`, { signal: AbortSignal.timeout(3500) }).then((r) => r.ok ? r.json() : null).catch(() => null),
+    fetch("https://api.hyperliquid.xyz/info", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "metaAndAssetCtxs" }),
       signal: AbortSignal.timeout(3500)
+    }).then((r) => r.ok ? r.json() : null).catch(() => null)
+  ]);
+  const driftList = Array.isArray(driftJson?.markets) ? driftJson.markets : [];
+  const driftByName = new Map(
+    driftList.filter((m) => m.symbol && (m.marketType === "perp" || String(m.symbol).endsWith("-PERP"))).map((m) => [String(m.symbol).toUpperCase(), m])
+  );
+  const jupMap = jupJson ?? {};
+  const hlCtxBySym = /* @__PURE__ */ new Map();
+  if (Array.isArray(hlJson) && hlJson.length >= 2 && Array.isArray(hlJson[0]?.universe) && Array.isArray(hlJson[1])) {
+    hlJson[0].universe.forEach((u, idx) => {
+      if (u?.name && hlJson[1][idx]) {
+        hlCtxBySym.set(u.name.toUpperCase(), hlJson[1][idx]);
+      }
     });
-    if (!res.ok) return perpCache.markets;
-    const json = await res.json();
-    const list = Array.isArray(json?.markets) ? json.markets : [];
-    if (list.length === 0) return perpCache.markets;
-    const byName = new Map(
-      list.filter((m) => m.symbol && (m.marketType === "perp" || m.symbol.endsWith("-PERP"))).map((m) => [String(m.symbol).toUpperCase(), m])
-    );
-    const updated = SEED_PERPS.map((seed) => {
-      const live = byName.get(seed.marketName.toUpperCase());
-      if (!live) return seed;
-      const oraclePrice = Number(live.oraclePrice ?? 0);
-      const markPrice = Number(live.markPrice ?? oraclePrice);
-      const rawFunding = Number(live.fundingRate?.long ?? seed.fundingRate1h);
-      const oiLong = Math.abs(Number(live.openInterest?.long ?? 0));
-      const oiShort = Math.abs(Number(live.openInterest?.short ?? 0));
-      const vol24h = Number(live.volume24h ?? 0);
-      const safeOracle = oraclePrice > 0 ? oraclePrice : seed.oraclePrice;
-      const safeMark = markPrice > 0 ? markPrice : safeOracle;
-      const oiUsd = oiLong + oiShort > 0 ? Math.max(seed.openInterestUsd * 0.25, (oiLong + oiShort) * safeMark) : seed.openInterestUsd;
-      return {
-        ...seed,
-        markPrice: safeMark,
-        oraclePrice: safeOracle,
-        fundingRate1h: Number.isFinite(rawFunding) ? rawFunding : seed.fundingRate1h,
-        openInterestUsd: oiUsd,
-        volume24hUsd: vol24h > 0 ? vol24h : seed.volume24hUsd
-      };
-    });
-    perpCache = { at: Date.now(), markets: updated };
-    return updated;
-  } catch {
-    return perpCache.markets;
   }
+  const updated = SEED_PERPS.map((seed) => {
+    const live = driftByName.get(seed.marketName.toUpperCase());
+    const jup = jupMap[PERP_MINTS[seed.symbol]];
+    const hl = hlCtxBySym.get(seed.symbol.toUpperCase());
+    const jupPrice = typeof jup?.usdPrice === "number" && jup.usdPrice > 0 ? jup.usdPrice : 0;
+    const hlMark = hl?.markPx ? Number(hl.markPx) : 0;
+    const hlPrev = hl?.prevDayPx ? Number(hl.prevDayPx) : 0;
+    const driftOracle = Number(live?.oraclePrice ?? 0);
+    const driftMark = Number(live?.markPrice ?? driftOracle);
+    const safeOracle = driftOracle > 0 ? driftOracle : jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : seed.oraclePrice;
+    const safeMark = driftMark > 0 ? driftMark : jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : safeOracle;
+    const rawFunding = live?.fundingRate?.long !== void 0 ? Number(live.fundingRate.long) : hl?.funding !== void 0 ? Number(hl.funding) : seed.fundingRate1h;
+    const oiLong = Math.abs(Number(live?.openInterest?.long ?? 0));
+    const oiShort = Math.abs(Number(live?.openInterest?.short ?? 0));
+    const hlOiUsd = hl?.openInterest && safeMark > 0 ? Number(hl.openInterest) * safeMark : 0;
+    const oiUsd = oiLong + oiShort > 0 ? Math.max(seed.openInterestUsd * 0.25, (oiLong + oiShort) * safeMark) : hlOiUsd > 0 ? hlOiUsd : seed.openInterestUsd;
+    const driftVol = Number(live?.volume24h ?? 0);
+    const hlVol = hl?.dayNtlVlm ? Number(hl.dayNtlVlm) : 0;
+    const vol24hUsd = driftVol > 0 ? driftVol : hlVol > 0 ? hlVol : seed.volume24hUsd;
+    const change24hPct = typeof jup?.priceChange24h === "number" && Number.isFinite(jup.priceChange24h) ? jup.priceChange24h : hlMark > 0 && hlPrev > 0 ? (hlMark - hlPrev) / hlPrev * 100 : seed.change24hPct;
+    return {
+      ...seed,
+      markPrice: safeMark,
+      oraclePrice: safeOracle,
+      fundingRate1h: Number.isFinite(rawFunding) ? rawFunding : seed.fundingRate1h,
+      openInterestUsd: oiUsd,
+      volume24hUsd: vol24hUsd,
+      change24hPct
+    };
+  });
+  perpCache = { at: Date.now(), markets: updated };
+  return updated;
 }
 function getSolanaPredictions() {
   return SOLANA_PREDICTIONS;
@@ -9394,20 +9424,138 @@ app.get("/api/solana/perps", async (_req, res) => {
     res.status(502).json({ error: "upstream_unreachable", message });
   }
 });
+var PYTH_FEED_META = {
+  ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d: {
+    symbol: "SOL",
+    pushPda: "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+    mint: "So11111111111111111111111111111111111111112"
+  },
+  e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43: {
+    symbol: "BTC",
+    pushPda: "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+    mint: "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh"
+  },
+  ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace: {
+    symbol: "ETH",
+    pushPda: "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
+    mint: "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs"
+  },
+  "0a0408d619e9380abad35060f9192039ed5042fa6f82301d0e48bb52be830996": {
+    symbol: "JUP",
+    pushPda: "7dbob1psH1iZBS7qPsm3Kwbf5DzSXK8Jyg31CTgTnxH5",
+    mint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
+  },
+  "0bbf28e9a841a1cc788f6a361b17ca072d0ea3098a1e5df1c3922d06719579ff": {
+    symbol: "PYTH",
+    pushPda: "8vjchtMuJNY4oFQdTi8yCe6mhCaNBFaUbktT482TpLPS",
+    mint: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3"
+  },
+  eaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a: {
+    symbol: "USDC",
+    pushPda: "Dpw1EAVrSB1ibxiDQyTAW6Zip3J4Btk2x4SgApQCeFbX",
+    mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+  }
+};
+function decodePythPushAccountBase64(b64) {
+  try {
+    const buf = Buffer.from(b64, "base64");
+    if (buf.length < 104) return null;
+    const ver = buf[40];
+    const off = ver === 1 ? 41 : 42;
+    if (buf.length < off + 60) return null;
+    const rawPrice = buf.readBigInt64LE(off + 32);
+    const rawConf = buf.readBigUInt64LE(off + 40);
+    const expo = buf.readInt32LE(off + 48);
+    const pubTime = Number(buf.readBigInt64LE(off + 52));
+    const scale = Math.pow(10, expo);
+    return {
+      price: Number(rawPrice) * scale,
+      conf: Number(rawConf) * scale,
+      expo,
+      publishTime: pubTime
+    };
+  } catch {
+    return null;
+  }
+}
 app.get("/api/solana/oracles", async (req, res) => {
   try {
     const idsParam = req.query.ids;
-    const ids = Array.isArray(idsParam) ? idsParam.map(String) : typeof idsParam === "string" ? idsParam.split(",").filter(Boolean) : [];
+    const ids = (Array.isArray(idsParam) ? idsParam.map(String) : typeof idsParam === "string" ? idsParam.split(",").filter(Boolean) : []).map((id) => id.replace(/^0x/i, "").toLowerCase());
     if (ids.length === 0) {
       return res.status(400).json({ error: "missing_ids" });
     }
-    const qs = ids.map((id) => `ids[]=${encodeURIComponent(id)}`).join("&");
-    const upstream = await fetch(`https://hermes.pyth.network/v2/updates/price/latest?${qs}`);
-    if (!upstream.ok) {
-      return res.json({ parsed: [], fallback: true, upstreamStatus: upstream.status });
+    try {
+      const qs = ids.map((id) => `ids[]=${encodeURIComponent(id)}`).join("&");
+      const headers = {};
+      if (process.env.PYTH_HERMES_API_KEY) {
+        headers.Authorization = `Bearer ${process.env.PYTH_HERMES_API_KEY}`;
+      }
+      const upstream = await fetch(`https://hermes.pyth.network/v2/updates/price/latest?${qs}`, {
+        headers,
+        signal: AbortSignal.timeout(3e3)
+      });
+      if (upstream.ok) {
+        const data = await upstream.json();
+        if (Array.isArray(data?.parsed) && data.parsed.length > 0) {
+          return res.json({ ...data, source: "hermes", updatedAt: Date.now() });
+        }
+      }
+    } catch {
     }
-    const data = await upstream.json();
-    return res.json(data);
+    const metas = ids.map((id) => ({ id, meta: PYTH_FEED_META[id] }));
+    const validMetas = metas.filter((m) => Boolean(m.meta));
+    const [rpcData, jupData] = await Promise.all([
+      validMetas.length > 0 ? fetch("https://api.mainnet-beta.solana.com", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "getMultipleAccounts",
+          params: [validMetas.map((m) => m.meta.pushPda), { encoding: "base64" }]
+        }),
+        signal: AbortSignal.timeout(4e3)
+      }).then((r) => r.ok ? r.json() : null).catch(() => null) : null,
+      validMetas.length > 0 ? fetch(
+        `https://lite-api.jup.ag/price/v3?ids=${validMetas.map((m) => m.meta.mint).join(",")}`,
+        { signal: AbortSignal.timeout(4e3) }
+      ).then((r) => r.ok ? r.json() : null).catch(() => null) : null
+    ]);
+    const rpcValues = rpcData?.result?.value ?? [];
+    const jupMap = jupData ?? {};
+    const nowSec = Math.floor(Date.now() / 1e3);
+    const parsed = validMetas.map((entry, idx) => {
+      const acc = rpcValues[idx];
+      const decoded = acc?.data?.[0] ? decodePythPushAccountBase64(acc.data[0]) : null;
+      const jupEntry = jupMap[entry.meta.mint];
+      const jupPrice = typeof jupEntry?.usdPrice === "number" && jupEntry.usdPrice > 0 ? jupEntry.usdPrice : null;
+      const isPushFresh = decoded !== null && nowSec - decoded.publishTime < 600;
+      const finalPrice = isPushFresh && decoded ? decoded.price : jupPrice ?? decoded?.price;
+      if (typeof finalPrice !== "number" || !Number.isFinite(finalPrice) || finalPrice <= 0) {
+        return null;
+      }
+      const finalConf = isPushFresh && decoded ? decoded.conf : decoded && decoded.price > 0 ? decoded.conf / decoded.price * finalPrice : finalPrice * 8e-4;
+      const finalPubTime = isPushFresh && decoded ? decoded.publishTime : nowSec;
+      const expo = -8;
+      const scale = Math.pow(10, -expo);
+      return {
+        id: entry.id,
+        price: {
+          price: String(Math.round(finalPrice * scale)),
+          conf: String(Math.max(1, Math.round(finalConf * scale))),
+          expo,
+          publish_time: finalPubTime
+        },
+        source: isPushFresh ? "solana-pyth-mainnet" : "jupiter-v3"
+      };
+    }).filter(Boolean);
+    return res.json({
+      parsed,
+      source: parsed.length > 0 ? "solana-pyth-mainnet" : "fallback",
+      fallback: parsed.length === 0,
+      updatedAt: Date.now()
+    });
   } catch {
     return res.json({ parsed: [], fallback: true });
   }

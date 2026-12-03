@@ -360,76 +360,126 @@ export const SOLANA_PREDICTIONS: SolanaPredictionMarket[] = [
   },
 ];
 
+const PERP_MINTS: Record<string, string> = {
+  SOL: 'So11111111111111111111111111111111111111112',
+  BTC: '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh',
+  ETH: '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs',
+  JUP: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+  BONK: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+  WIF: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+  PYTH: 'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3',
+  RAY: '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R',
+  JTO: 'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL',
+};
+
 let perpCache: { at: number; markets: SolanaPerpMarket[] } = { at: 0, markets: SEED_PERPS };
 
-/** Fetch live Drift Protocol market stats with 30s cache & resilient fallback. */
+/** Fetch live Drift Protocol + Jupiter Price v3 + Hyperliquid stats with 15s cache. */
 export async function fetchSolanaPerpMarkets(): Promise<SolanaPerpMarket[]> {
-  if (Date.now() - perpCache.at < 30_000 && perpCache.markets.length > 0) {
+  if (Date.now() - perpCache.at < 15_000 && perpCache.markets.length > 0 && perpCache.at > 0) {
     return perpCache.markets;
   }
 
-  try {
-    const res = await fetch('https://data.api.drift.trade/stats/markets', {
+  const mintList = Object.values(PERP_MINTS).join(',');
+  const [driftJson, jupJson, hlJson] = await Promise.all([
+    fetch('https://data.api.drift.trade/stats/markets', { signal: AbortSignal.timeout(3000) })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null),
+    fetch(`https://lite-api.jup.ag/price/v3?ids=${mintList}`, { signal: AbortSignal.timeout(3500) })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null),
+    fetch('https://api.hyperliquid.xyz/info', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'metaAndAssetCtxs' }),
       signal: AbortSignal.timeout(3500),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null),
+  ]);
+
+  const driftList = Array.isArray(driftJson?.markets) ? driftJson.markets : [];
+  const driftByName = new Map<string, Record<string, unknown>>(
+    driftList
+      .filter((m: Record<string, unknown>) => m.symbol && (m.marketType === 'perp' || String(m.symbol).endsWith('-PERP')))
+      .map((m: Record<string, unknown>) => [String(m.symbol).toUpperCase(), m]),
+  );
+
+  const jupMap = (jupJson ?? {}) as Record<string, { usdPrice?: number; priceChange24h?: number }>;
+
+  const hlCtxBySym = new Map<string, { funding?: string; openInterest?: string; dayNtlVlm?: string; markPx?: string; prevDayPx?: string }>();
+  if (Array.isArray(hlJson) && hlJson.length >= 2 && Array.isArray(hlJson[0]?.universe) && Array.isArray(hlJson[1])) {
+    hlJson[0].universe.forEach((u: { name?: string }, idx: number) => {
+      if (u?.name && hlJson[1][idx]) {
+        hlCtxBySym.set(u.name.toUpperCase(), hlJson[1][idx]);
+      }
     });
-    if (!res.ok) return perpCache.markets;
+  }
 
-    const json = (await res.json()) as {
-      markets?: Array<{
-        symbol?: string;
-        marketType?: string;
-        oraclePrice?: string | number;
-        markPrice?: string | number;
-        fundingRate?: { long?: string | number; short?: string | number };
-        openInterest?: { long?: string | number; short?: string | number };
-        volume24h?: string | number;
-        priceHigh24h?: string | number;
-        priceLow24h?: string | number;
-      }>;
-    };
+  const updated = SEED_PERPS.map((seed) => {
+    const live = driftByName.get(seed.marketName.toUpperCase()) as
+      | {
+          oraclePrice?: string | number;
+          markPrice?: string | number;
+          fundingRate?: { long?: string | number };
+          openInterest?: { long?: string | number; short?: string | number };
+          volume24h?: string | number;
+        }
+      | undefined;
 
-    const list = Array.isArray(json?.markets) ? json.markets : [];
-    if (list.length === 0) return perpCache.markets;
+    const jup = jupMap[PERP_MINTS[seed.symbol]];
+    const hl = hlCtxBySym.get(seed.symbol.toUpperCase());
 
-    const byName = new Map(
-      list
-        .filter((m) => m.symbol && (m.marketType === 'perp' || m.symbol.endsWith('-PERP')))
-        .map((m) => [String(m.symbol).toUpperCase(), m]),
-    );
+    const jupPrice = typeof jup?.usdPrice === 'number' && jup.usdPrice > 0 ? jup.usdPrice : 0;
+    const hlMark = hl?.markPx ? Number(hl.markPx) : 0;
+    const hlPrev = hl?.prevDayPx ? Number(hl.prevDayPx) : 0;
 
-    const updated = SEED_PERPS.map((seed) => {
-      const live = byName.get(seed.marketName.toUpperCase());
-      if (!live) return seed;
+    const driftOracle = Number(live?.oraclePrice ?? 0);
+    const driftMark = Number(live?.markPrice ?? driftOracle);
 
-      const oraclePrice = Number(live.oraclePrice ?? 0);
-      const markPrice = Number(live.markPrice ?? oraclePrice);
-      const rawFunding = Number(live.fundingRate?.long ?? seed.fundingRate1h);
-      const oiLong = Math.abs(Number(live.openInterest?.long ?? 0));
-      const oiShort = Math.abs(Number(live.openInterest?.short ?? 0));
-      const vol24h = Number(live.volume24h ?? 0);
+    const safeOracle = driftOracle > 0 ? driftOracle : jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : seed.oraclePrice;
+    const safeMark = driftMark > 0 ? driftMark : jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : safeOracle;
 
-      const safeOracle = oraclePrice > 0 ? oraclePrice : seed.oraclePrice;
-      const safeMark = markPrice > 0 ? markPrice : safeOracle;
-      const oiUsd =
-        oiLong + oiShort > 0
-          ? Math.max(seed.openInterestUsd * 0.25, (oiLong + oiShort) * safeMark)
+    const rawFunding = live?.fundingRate?.long !== undefined
+      ? Number(live.fundingRate.long)
+      : hl?.funding !== undefined
+        ? Number(hl.funding)
+        : seed.fundingRate1h;
+
+    const oiLong = Math.abs(Number(live?.openInterest?.long ?? 0));
+    const oiShort = Math.abs(Number(live?.openInterest?.short ?? 0));
+    const hlOiUsd = hl?.openInterest && safeMark > 0 ? Number(hl.openInterest) * safeMark : 0;
+    const oiUsd =
+      oiLong + oiShort > 0
+        ? Math.max(seed.openInterestUsd * 0.25, (oiLong + oiShort) * safeMark)
+        : hlOiUsd > 0
+          ? hlOiUsd
           : seed.openInterestUsd;
 
-      return {
-        ...seed,
-        markPrice: safeMark,
-        oraclePrice: safeOracle,
-        fundingRate1h: Number.isFinite(rawFunding) ? rawFunding : seed.fundingRate1h,
-        openInterestUsd: oiUsd,
-        volume24hUsd: vol24h > 0 ? vol24h : seed.volume24hUsd,
-      };
-    });
+    const driftVol = Number(live?.volume24h ?? 0);
+    const hlVol = hl?.dayNtlVlm ? Number(hl.dayNtlVlm) : 0;
+    const vol24hUsd = driftVol > 0 ? driftVol : hlVol > 0 ? hlVol : seed.volume24hUsd;
 
-    perpCache = { at: Date.now(), markets: updated };
-    return updated;
-  } catch {
-    return perpCache.markets;
-  }
+    const change24hPct =
+      typeof jup?.priceChange24h === 'number' && Number.isFinite(jup.priceChange24h)
+        ? jup.priceChange24h
+        : hlMark > 0 && hlPrev > 0
+          ? ((hlMark - hlPrev) / hlPrev) * 100
+          : seed.change24hPct;
+
+    return {
+      ...seed,
+      markPrice: safeMark,
+      oraclePrice: safeOracle,
+      fundingRate1h: Number.isFinite(rawFunding) ? rawFunding : seed.fundingRate1h,
+      openInterestUsd: oiUsd,
+      volume24hUsd: vol24hUsd,
+      change24hPct,
+    };
+  });
+
+  perpCache = { at: Date.now(), markets: updated };
+  return updated;
 }
 
 export function getSolanaPredictions(): SolanaPredictionMarket[] {

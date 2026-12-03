@@ -39,12 +39,12 @@ function RouteTitleSync() {
     if (pathname === '/predictions') return 'Prediction Markets · FOLDEXC';
     if (pathname === '/compare') return 'Compare Solana Tools · FOLDEXC';
     if (pathname === '/leaderboard') return 'Leaderboard · FOLDEXC';
-    if (pathname === '/skills') return 'Agent Skills · FOLDEXC';
-    if (pathname === '/gateway') return 'x402 MCP Gateway · FOLDEXC';
-    if (pathname === '/sdk') return 'MCP SDK · FOLDEXC';
-    if (pathname === '/perps') return 'Solana Perps · FOLDEXC';
-    if (pathname === '/routing') return 'DEX Routing · FOLDEXC';
-    if (pathname === '/oracles') return 'Pyth Oracles · FOLDEXC';
+    if (pathname === '/skills' || pathname === '/agent-skills') return 'Agent Skills · FOLDEXC';
+    if (pathname === '/gateway' || pathname === '/x402-gateway') return 'x402 MCP Gateway · FOLDEXC';
+    if (pathname === '/sdk' || pathname === '/mcp-sdk') return 'MCP SDK · FOLDEXC';
+    if (pathname === '/perps' || pathname === '/solana-perps') return 'Solana Perps · FOLDEXC';
+    if (pathname === '/routing' || pathname === '/dex-routing') return 'DEX Routing · FOLDEXC';
+    if (pathname === '/oracles' || pathname === '/pyth-oracles') return 'Pyth Oracles · FOLDEXC';
     if (pathname === '/docs') return 'Docs · FOLDEXC';
     if (pathname === '/privacy') return 'Privacy Policy · FOLDEXC';
     if (pathname === '/terms') return 'Terms of Use · FOLDEXC';
@@ -110,11 +110,17 @@ export default function App() {
                     <Route path="/compare/:slug" element={<ComparePage />} />
                     <Route path="/leaderboard" element={<LeaderboardPage />} />
                     <Route path="/skills" element={<SkillsPage />} />
+                    <Route path="/agent-skills" element={<SkillsPage />} />
                     <Route path="/gateway" element={<GatewayPage />} />
+                    <Route path="/x402-gateway" element={<GatewayPage />} />
                     <Route path="/sdk" element={<SdkPage />} />
+                    <Route path="/mcp-sdk" element={<SdkPage />} />
                     <Route path="/perps" element={<PerpsProtocolPage />} />
+                    <Route path="/solana-perps" element={<PerpsProtocolPage />} />
                     <Route path="/routing" element={<DexRoutingPage />} />
+                    <Route path="/dex-routing" element={<DexRoutingPage />} />
                     <Route path="/oracles" element={<PythOraclesPage />} />
+                    <Route path="/pyth-oracles" element={<PythOraclesPage />} />
 
                     <Route
                       path="*"
