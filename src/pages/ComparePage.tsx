@@ -130,8 +130,13 @@ export default function ComparePage() {
 
   useEffect(() => {
     document.title = profile
-      ? `FOLDEXC vs ${profile.competitor} · Compare · FOLDEXC`
-      : 'Compare FOLDEXC · Solana-Native MCP & Trading Terminal';
+      ? `FOLDEXC vs ${profile.competitor} · FOLDEXC`
+      : categoryFilter !== 'All'
+        ? `${categoryFilter} · Compare · FOLDEXC`
+        : 'Compare Solana Tools · FOLDEXC';
+  }, [profile, categoryFilter]);
+
+  useEffect(() => {
     setOpenFaq(0);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [profile]);

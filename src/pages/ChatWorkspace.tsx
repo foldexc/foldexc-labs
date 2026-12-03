@@ -17,7 +17,7 @@ export default function ChatWorkspace() {
   const navigate = useNavigate();
   const { setVisible: openWalletModal } = useWalletModal();
   const { bySymbol } = useMarketData();
-  const { handoffPrompt, clearHandoff, pushRecent } = useWorkspace();
+  const { handoffPrompt, clearHandoff, pushRecent, tokenModalSymbol } = useWorkspace();
   const { address, state, connectDemo } = useFoldexcWallet();
   const {
     messages,
@@ -34,6 +34,15 @@ export default function ChatWorkspace() {
   } = useChatSession();
 
   useEffect(() => {
+    if (tokenModalSymbol) {
+      const sym = tokenModalSymbol.toUpperCase();
+      const px = bySymbol.get(sym)?.price ?? 0;
+      document.title =
+        px > 0
+          ? `${sym} ($${px >= 1 ? px.toFixed(2) : px.toPrecision(4)}) · AI Chat · FOLDEXC`
+          : `${sym} · AI Chat · FOLDEXC`;
+      return;
+    }
     const active = activeSessionId
       ? sessions.find((s) => s.id === activeSessionId)
       : undefined;
@@ -42,7 +51,7 @@ export default function ChatWorkspace() {
       title && active && active.messages.length > 0
         ? `${title} · FOLDEXC`
         : 'AI Chat · FOLDEXC';
-  }, [activeSessionId, sessions]);
+  }, [activeSessionId, sessions, tokenModalSymbol, bySymbol]);
   const [input, setInput] = useState('');
   const [openMatrixTick, setOpenMatrixTick] = useState(0);
   const [openPresetsTick, setOpenPresetsTick] = useState(0);

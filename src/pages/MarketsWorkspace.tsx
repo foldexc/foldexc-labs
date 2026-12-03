@@ -578,18 +578,25 @@ export default function MarketsWorkspace() {
   const { openTokenModal, closeTokenModal, tokenModalSymbol } = useWorkspace();
   const { snapshot, native, bySymbol, loading } = useMarketData();
 
+  const [coinCategory, setCoinCategory] = useState<CoinCategory>('all');
+
   useEffect(() => {
     if (tokenModalSymbol) {
       const coin = bySymbol.get(tokenModalSymbol.toUpperCase());
       const px = coin?.price ?? 0;
       document.title =
         px > 0
-          ? `$${formatPrice(px)} ${tokenModalSymbol.toUpperCase()} · FOLDEXC`
-          : `${tokenModalSymbol.toUpperCase()} · FOLDEXC`;
-    } else {
-      document.title = 'Markets · FOLDEXC';
+          ? `${tokenModalSymbol.toUpperCase()} ($${formatPrice(px)}) · Markets · FOLDEXC`
+          : `${tokenModalSymbol.toUpperCase()} · Markets · FOLDEXC`;
+      return;
     }
-  }, [tokenModalSymbol, bySymbol]);
+    if (coinCategory !== 'all') {
+      const label = COIN_CATEGORIES.find((c) => c.id === coinCategory)?.label ?? coinCategory;
+      document.title = `${label} · Markets · FOLDEXC`;
+      return;
+    }
+    document.title = 'Markets · FOLDEXC';
+  }, [tokenModalSymbol, bySymbol, coinCategory]);
 
   /* ── Controls ─────────────────────────────────────────────── */
 
@@ -602,7 +609,6 @@ export default function MarketsWorkspace() {
   const [moversExpanded, setMoversExpanded] = useState(false);
   const [volumeFilter, setVolumeFilter] = useState(true);
   const [binanceOnly, setBinanceOnly] = useState(false);
-  const [coinCategory, setCoinCategory] = useState<CoinCategory>('all');
   const [coinSort, setCoinSort] = useState<{ key: CoinSortKey; dir: 'asc' | 'desc' }>({
     key: 'rank',
     dir: 'asc',

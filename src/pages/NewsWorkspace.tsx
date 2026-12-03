@@ -84,15 +84,6 @@ export default function NewsWorkspace() {
   /** Active channel filter — empty means "the default set". */
   const [channel, setChannel] = useState('');
   const [mobileChannelsOpen, setMobileChannelsOpen] = useState(false);
-
-  useEffect(() => {
-    if (channel) {
-      const ch = eqnChannel(channel);
-      document.title = `${ch?.label ?? channel} · FOLDEXC`;
-    } else {
-      document.title = '24/7 Newswire · FOLDEXC';
-    }
-  }, [channel]);
   /** The per-channel counts for the left rail. */
   const [counts, setCounts] = useState<Record<string, number>>({});
   /** The most recent story per channel, for the date badges. */
@@ -102,6 +93,20 @@ export default function NewsWorkspace() {
   /** The story open in the in-app article reader. */
   const [reading, setReading] = useState<NewsStory | null>(null);
   const [inspectAsset, setInspectAsset] = useState<string | null>(null);
+
+  useEffect(() => {
+    const modalSym = (inspectAsset || '').trim().toUpperCase();
+    if (modalSym) {
+      document.title = `${modalSym} · News · FOLDEXC`;
+      return;
+    }
+    if (channel) {
+      const ch = eqnChannel(channel);
+      document.title = `${ch?.label ?? channel} · News · FOLDEXC`;
+    } else {
+      document.title = '24/7 Newswire · FOLDEXC';
+    }
+  }, [channel, inspectAsset]);
   const [searchParams, setSearchParams] = useSearchParams();
   const storyParam = searchParams.get('story');
   const [activeStory, setActiveStory] = useState<NewsStory | null>(null);

@@ -962,8 +962,8 @@ export default function TradeWorkspace() {
   useEffect(() => {
     document.title =
       livePrice > 0
-        ? `$${formatPrice(livePrice)} ${asset.symbol} · FOLDEXC`
-        : `${asset.symbol} · FOLDEXC`;
+        ? `$${formatPrice(livePrice)} ${asset.symbol} · Trade · FOLDEXC`
+        : `${asset.symbol} · Trade · FOLDEXC`;
   }, [livePrice, asset.symbol]);
 
   return (

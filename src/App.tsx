@@ -1,4 +1,5 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { AppShell } from './components/AppShell';
 import { WorkspaceStage } from './components/WorkspaceStage';
 import { FoldexcWalletProvider } from './context/WalletProvider';
@@ -22,6 +23,26 @@ import { PerpsProtocolPage } from './pages/PerpsProtocolPage';
 import { DexRoutingPage } from './pages/DexRoutingPage';
 import { PythOraclesPage } from './pages/PythOraclesPage';
 
+function RouteTitleSync() {
+  const { pathname } = useLocation();
+  const title = (() => {
+    if (pathname === '/') return 'FOLDEXC · Solana MCP Router & Super-App';
+    if (pathname === '/app' || pathname === '/chat') return 'AI Chat · FOLDEXC';
+    if (pathname === '/news') return '24/7 Newswire · FOLDEXC';
+    if (pathname === '/markets') return 'Markets · FOLDEXC';
+    if (pathname === '/explore') return 'Explore Solana DEX · FOLDEXC';
+    if (pathname === '/trade') return 'Trade · FOLDEXC';
+    if (pathname === '/predictions') return 'Prediction Markets · FOLDEXC';
+    if (pathname === '/compare') return 'Compare Solana Tools · FOLDEXC';
+    if (pathname === '/docs') return 'Docs · FOLDEXC';
+    if (pathname === '/privacy') return 'Privacy Policy · FOLDEXC';
+    if (pathname === '/terms') return 'Terms of Use · FOLDEXC';
+    return '';
+  })();
+  useDocumentTitle(title);
+  return null;
+}
+
 export default function App() {
   const isDocsHost =
     typeof window !== 'undefined' && window.location.hostname.startsWith('docs.');
@@ -31,6 +52,7 @@ export default function App() {
       <FoldexcWalletProvider>
         <BalanceProvider>
           <BrowserRouter>
+            <RouteTitleSync />
             <WorkspaceProvider>
               {/* One AI session shared by the Chat workspace and the
                   floating command bar, and one market snapshot shared by

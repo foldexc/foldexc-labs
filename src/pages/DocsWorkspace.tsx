@@ -454,7 +454,7 @@ export default function DocsWorkspace() {
 
   // Reset active section and scroll to top on page change
   useEffect(() => {
-    document.title = `${activePage.title} · FOLDEXC Docs`;
+    document.title = `${activePage.title} · Docs · FOLDEXC`;
     setActiveSectionId(activePage.sections[0]?.id ?? '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activePage]);

@@ -36,7 +36,7 @@ export default function LandingPage() {
     // Original treg.to landing uses light surface tokens by default
     htmlEl.classList.remove('dark');
     bodyEl.setAttribute('data-signed-in', 'false');
-    document.title = 'FOLDEXC: OpenRouter for agent tools and data, pay per call';
+    document.title = 'FOLDEXC · Solana MCP Router & Super-App';
 
     const injectedLinks: HTMLLinkElement[] = [];
     for (const href of LANDING_STYLESHEETS) {
@@ -79,6 +79,22 @@ export default function LandingPage() {
     const root = containerRef.current;
     const onContainerClick = (e: MouseEvent) => {
       const el = e.target as HTMLElement | null;
+      const ctab = el?.closest?.('.ctab') as HTMLElement | null;
+      if (ctab) {
+        const label = ctab.textContent?.trim();
+        if (label) document.title = `${label} · FOLDEXC`;
+      }
+      const anchor = el?.closest?.('a[href^="#"]') as HTMLAnchorElement | null;
+      if (anchor) {
+        const hash = anchor.getAttribute('href') || '';
+        const sectionTitle =
+          hash === '#catalog'
+            ? 'The Catalog'
+            : hash === '#why'
+              ? 'Architecture & Pricing'
+              : anchor.textContent?.trim();
+        if (sectionTitle) document.title = `${sectionTitle} · FOLDEXC`;
+      }
       const navTarget = el?.closest?.('[data-nav-to]') as HTMLElement | null;
       if (navTarget) {
         e.preventDefault();

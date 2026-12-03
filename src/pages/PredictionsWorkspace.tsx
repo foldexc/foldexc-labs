@@ -222,10 +222,12 @@ export default function PredictionsWorkspace() {
     if (selectedEvent) {
       const pct = Math.round(selectedEvent.yesPrice * 100);
       document.title = `${pct}% ${selectedEvent.symbol} · Predictions · FOLDEXC`;
+    } else if (category !== 'All Markets') {
+      document.title = `${category} · Predictions · FOLDEXC`;
     } else {
-      document.title = 'Predictions · FOLDEXC';
+      document.title = 'Prediction Markets · FOLDEXC';
     }
-  }, [selectedEvent]);
+  }, [selectedEvent, category]);
 
   const toggleBookmark = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();

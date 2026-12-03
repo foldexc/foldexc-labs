@@ -169,16 +169,21 @@ export function ExploreWorkspace() {
           p.symbol.toUpperCase() === target,
       );
       if (pair && pair.priceUsd > 0) {
-        document.title = `$${formatPrice(pair.priceUsd)} ${pair.symbol} · FOLDEXC`;
+        document.title = `${pair.symbol} ($${formatPrice(pair.priceUsd)}) · Explore · FOLDEXC`;
         return;
       }
       if (pair) {
-        document.title = `${pair.symbol} · FOLDEXC`;
+        document.title = `${pair.symbol} · Explore · FOLDEXC`;
         return;
       }
     }
+    if (filter !== 'all') {
+      const label = FILTERS.find((f) => f.id === filter)?.label ?? filter;
+      document.title = `${label} · Explore · FOLDEXC`;
+      return;
+    }
     document.title = 'Explore Solana DEX · FOLDEXC';
-  }, [tokenModalSymbol, data]);
+  }, [tokenModalSymbol, data, filter]);
 
   const handleFilterChange = (next: FilterMode) => {
     setFilter(next);
