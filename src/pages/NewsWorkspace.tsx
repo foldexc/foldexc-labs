@@ -393,7 +393,7 @@ export default function NewsWorkspace() {
             <button
               type="button"
               onClick={() => setMobileChannelsOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#DDD7C9] bg-[#FAF8F3] px-3 py-1.5 text-[12px] font-semibold text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#DCD6C8] bg-[#EBE6DA] px-3 py-1.5 text-[12px] font-semibold text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9]"
             >
               <span>Channels</span>
               <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -415,7 +415,7 @@ export default function NewsWorkspace() {
                     className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${
                       activePill
                         ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
-                        : 'border-[#DDD7C9] bg-[#FAF8F3] text-[#5C5951] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#A39E93]'
+                        : 'border-[#DCD6C8] bg-[#EBE6DA] text-[#5C5951] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#A39E93]'
                     }`}
                   >
                     {pill.label}
@@ -562,8 +562,8 @@ export default function NewsWorkspace() {
             onClick={() => setMobileChannelsOpen(false)}
             aria-label="Close channels"
           />
-          <div className="relative z-10 max-h-[80dvh] w-full overflow-y-auto rounded-t-2xl border-t border-[#DDD7C9] bg-[#F3EFE6] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl dark:border-[#2A2926] dark:bg-[#161513]">
-            <div className="mb-3 flex items-center justify-between border-b border-[#DDD7C9] pb-2.5 dark:border-[#2A2926]">
+          <div className="relative z-10 max-h-[80dvh] w-full overflow-y-auto rounded-t-2xl border-t border-[#DCD6C8] bg-[#F3EFE6] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl dark:border-[#2A2926] dark:bg-[#161513]">
+            <div className="mb-3 flex items-center justify-between border-b border-[#DCD6C8] pb-2.5 dark:border-[#2A2926]">
               <span className="font-semibold text-[#141413] dark:text-[#F2EFE9]">News Channels</span>
               <button
                 type="button"
@@ -583,7 +583,7 @@ export default function NewsWorkspace() {
               className={`mb-3 flex w-full items-center justify-between rounded-xl border px-3 py-2 text-[13px] font-medium ${
                 channel === ''
                   ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
-                  : 'border-[#DDD7C9] bg-[#FAF8F3] text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9]'
+                  : 'border-[#DCD6C8] bg-[#EBE6DA] text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9]'
               }`}
             >
               <span>All news</span>
@@ -609,7 +609,7 @@ export default function NewsWorkspace() {
                           className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-[12px] font-medium ${
                             activeItem
                               ? 'border-[#1B4D2E] bg-[#1B4D2E]/10 text-[#1B4D2E] dark:border-[#4ADE80] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]'
-                              : 'border-[#DDD7C9] bg-[#FAF8F3] text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9]'
+                              : 'border-[#DCD6C8] bg-[#EBE6DA] text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9]'
                           }`}
                         >
                           <span className="truncate">{entry.label}</span>

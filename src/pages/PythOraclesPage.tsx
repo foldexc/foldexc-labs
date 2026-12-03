@@ -137,7 +137,7 @@ export function PythOraclesPage() {
           </div>
           <button
             onClick={fetchPyth}
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-[#DDD7C9] bg-[#FAF8F3] px-4 py-2.5 font-mono text-[12.5px] font-semibold hover:border-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:hover:border-[#F2EFE9]"
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-[#DCD6C8] bg-[#EBE6DA] px-4 py-2.5 font-mono text-[12.5px] font-semibold hover:border-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:hover:border-[#F2EFE9]"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             Sync Hermes Feeds
@@ -148,7 +148,7 @@ export function PythOraclesPage() {
           {feeds.map((feed) => (
             <div
               key={feed.feedId}
-              className="rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]"
+              className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]"
             >
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 font-mono text-[15px] font-bold">
@@ -159,7 +159,7 @@ export function PythOraclesPage() {
                   className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10.5px] font-semibold ${
                     feed.status === 'TRADING'
                       ? 'bg-[#1B4D2E]/10 text-[#1B4D2E] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]'
-                      : 'bg-[#DDD7C9]/60 text-[#5F5A52] dark:bg-[#2A2926] dark:text-[#B6B0A4]'
+                      : 'bg-[#DCD6C8]/60 text-[#5F5A52] dark:bg-[#2A2926] dark:text-[#B6B0A4]'
                   }`}
                 >
                   <Activity className="h-3 w-3" />
@@ -178,7 +178,7 @@ export function PythOraclesPage() {
                 Confidence: ±${feed.conf.toFixed(feed.price < 10 ? 4 : 2)}
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-[#DDD7C9] pt-3 font-mono text-[11px] text-[#7D786F] dark:border-[#2A2926] dark:text-[#A39E93]">
+              <div className="mt-4 flex items-center justify-between border-t border-[#DCD6C8] pt-3 font-mono text-[11px] text-[#7D786F] dark:border-[#2A2926] dark:text-[#A39E93]">
                 <span className="inline-flex items-center gap-1">
                   <ShieldCheck className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" />
                   {feed.feedId.slice(0, 8)}...{feed.feedId.slice(-6)}
@@ -189,7 +189,7 @@ export function PythOraclesPage() {
           ))}
         </div>
 
-        <div className="mt-10 flex items-center justify-between rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+        <div className="mt-10 flex items-center justify-between rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
           <div>
             <div className="font-semibold">Need oracle feeds inside an AI agent?</div>
             <div className="text-[13px] text-[#5F5A52] dark:text-[#B6B0A4]">

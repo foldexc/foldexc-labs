@@ -284,7 +284,7 @@ export default function PublicPayPage() {
               <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
                 The transaction was confirmed on Solana{result.demo ? ' (Demo Mode)' : ''}
               </p>
-              <code className="mt-3 block break-all rounded-md border border-[var(--surface-line)] bg-white p-2.5 font-mono text-[10px] text-gray-600 dark:bg-ink-950 dark:text-gray-400">
+              <code className="mt-3 block break-all rounded-md border border-[#DCD6C8] bg-[#EBE6DA] p-2.5 font-mono text-[10px] text-[#4A4741] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#B6B0A4]">
                 {result.signature}
               </code>
               <a

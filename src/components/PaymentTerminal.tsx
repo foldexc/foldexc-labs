@@ -102,7 +102,7 @@ export function PaymentTerminal({
       <div className="terminal h-[340px] overflow-y-auto px-4 py-4 text-[12px] leading-relaxed">
         {lines.length === 0 && phase === 'idle' && (
           <div className="terminal-dim flex flex-col gap-1">
-            <p>$ foldexc curl https://x402.foldexc.xyz{path}</p>
+            <p>$ foldexc curl https://foldexc.xyz{path}</p>
             <p className="mt-1">Press “Run request” to replay the live 402 challenge.</p>
           </div>
         )}
@@ -153,7 +153,7 @@ export function PaymentTerminal({
       {/* Footer */}
       <div className="flex items-center justify-between gap-3 border-t border-[var(--surface-line)] px-4 py-2.5">
         <code className="truncate font-mono text-[11px] text-gray-500">
-          x402.foldexc.xyz{path}
+          foldexc.xyz{path}
         </code>
         <button
           onClick={run}

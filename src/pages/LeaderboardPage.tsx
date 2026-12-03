@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Trophy } from 'lucide-react';
 import { StandalonePageShell } from '../components/StandalonePageShell';
+import { getAppUrl } from '../utils/domains';
 
 type BoardTab = 'traders' | 'agents' | 'endpoints';
 
@@ -33,8 +33,10 @@ export default function LeaderboardPage() {
   const [tf, setTf] = useState<'24H' | '7D' | '30D'>('7D');
 
   useEffect(() => {
-    document.title = 'Leaderboard · Solana Traders & AI Agents · FOLDEXC';
-  }, []);
+    const label =
+      tab === 'traders' ? 'Top Solana Traders' : tab === 'agents' ? 'Top AI Agents' : 'Top x402 Endpoints';
+    document.title = `${label} (${tf}) · Leaderboard · FOLDEXC`;
+  }, [tab, tf]);
 
   return (
     <StandalonePageShell activeNav="leaderboard">
@@ -44,24 +46,24 @@ export default function LeaderboardPage() {
             <Trophy className="h-3.5 w-3.5" />
             <span>Solana Mainnet &amp; x402 Telemetry</span>
           </div>
-          <h1 className="mt-2 font-serif-display text-3xl font-normal sm:text-4xl">
+          <h1 className="font-editorial mt-2 text-3xl font-normal tracking-tight text-[#161513] sm:text-4xl dark:text-[#F2EFE9]">
             FOLDEXC Leaderboard
           </h1>
-          <p className="mt-1 text-[14px] text-[#5C5951] dark:text-[#A39E93]">
+          <p className="mt-1.5 text-[14.5px] leading-relaxed text-[#5C5951] dark:text-[#A39E93]">
             Top Solana Perps traders, autonomous AI agents, and highest-volume x402 MCP endpoints.
           </p>
         </div>
 
-        <div className="flex gap-1.5 font-mono text-[11.5px]">
+        <div className="flex shrink-0 gap-1.5 font-mono text-[11.5px]">
           {(['24H', '7D', '30D'] as const).map((t) => (
             <button
               key={t}
               type="button"
               onClick={() => setTf(t)}
-              className={`rounded-lg border px-3 py-1.5 font-semibold ${
+              className={`rounded-lg border px-3 py-1.5 font-semibold transition-colors ${
                 tf === t
-                  ? 'border-[#1B4D2E] bg-[#1B4D2E] text-[#F3EFE6] dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161513]'
-                  : 'border-[#DDD7C9] text-[#5C5951] dark:border-[#2A2926] dark:text-[#A39E93]'
+                  ? 'border-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                  : 'border-[#DCD6C8] bg-transparent text-[#5C5951] hover:text-[#161513] dark:border-[#2A2926] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]'
               }`}
             >
               {t}
@@ -81,10 +83,10 @@ export default function LeaderboardPage() {
             key={item.id}
             type="button"
             onClick={() => setTab(item.id as BoardTab)}
-            className={`rounded-full border px-4 py-1.5 text-[12.5px] font-medium ${
+            className={`rounded-full border px-4 py-1.5 text-[12.5px] transition-colors ${
               tab === item.id
-                ? 'border-[#141413] bg-[#141413] text-[#F3EFE6] dark:border-[#F2EFE9] dark:bg-[#F2EFE9] dark:text-[#161513]'
-                : 'border-[#DDD7C9] text-[#5C5951] dark:border-[#2A2926] dark:text-[#A39E93]'
+                ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                : 'border-[#DCD6C8] bg-transparent font-medium text-[#5C5951] hover:text-[#161513] dark:border-[#2A2926] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]'
             }`}
           >
             {item.label}
@@ -92,34 +94,44 @@ export default function LeaderboardPage() {
         ))}
       </div>
 
-      {/* Table */}
-      <div className="mt-5 overflow-hidden rounded-2xl border border-[#DDD7C9] bg-[#FAF8F3] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
-        <div className="overflow-x-auto">
+      {/* Responsive Table Card (#EBE6DA Light / #1E1D1A Dark, balanced widths, zero right-edge clipping) */}
+      <div className="mt-6 w-full overflow-hidden rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+        <div className="w-full overflow-x-auto">
           {tab === 'traders' && (
-            <table className="w-full text-left font-mono text-[12.5px]">
+            <table className="w-full min-w-[640px] border-collapse text-left font-mono text-[12.5px] tabular-nums">
               <thead>
-                <tr className="border-b border-[#DDD7C9] text-[11px] uppercase text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
-                  <th className="px-5 py-3">Rank</th>
-                  <th className="px-5 py-3">Solana Wallet</th>
-                  <th className="px-5 py-3">Primary Pair</th>
-                  <th className="px-5 py-3 text-right">{tf} Volume</th>
-                  <th className="px-5 py-3 text-right">{tf} PnL</th>
-                  <th className="px-5 py-3 text-right">ROI</th>
+                <tr className="border-b border-[#DCD6C8] text-[11px] uppercase tracking-wider text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
+                  <th className="w-[10%] whitespace-nowrap px-4 py-3.5 sm:px-5">Rank</th>
+                  <th className="w-[24%] whitespace-nowrap px-4 py-3.5 sm:px-5">Solana Wallet</th>
+                  <th className="w-[20%] whitespace-nowrap px-4 py-3.5 sm:px-5">Primary Pair</th>
+                  <th className="w-[16%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{tf} Volume</th>
+                  <th className="w-[16%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{tf} PnL</th>
+                  <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">ROI</th>
                 </tr>
               </thead>
               <tbody>
                 {TRADERS.map((r) => (
-                  <tr key={r.rank} className="border-b border-[#DDD7C9]/60 last:border-0 dark:border-[#2A2926]/60">
-                    <td className="px-5 py-3.5 font-bold">#{r.rank}</td>
-                    <td className="px-5 py-3.5">{r.wallet}</td>
-                    <td className="px-5 py-3.5">
-                      <Link to="/trade" className="text-[#1B4D2E] hover:underline dark:text-[#4ADE80]">
+                  <tr
+                    key={r.rank}
+                    className="border-b border-[#DCD6C8]/70 last:border-0 dark:border-[#2A2926]/70"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3.5 font-bold sm:px-5">#{r.rank}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">{r.wallet}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
+                      <a
+                        href={getAppUrl(`/trade?symbol=${r.pair.replace('-PERP', '')}`)}
+                        className="font-semibold text-[#1B4D2E] hover:underline dark:text-[#4ADE80]"
+                      >
                         {r.pair}
-                      </Link>
+                      </a>
                     </td>
-                    <td className="px-5 py-3.5 text-right">{r.volume}</td>
-                    <td className="px-5 py-3.5 text-right font-semibold text-[#1B4D2E] dark:text-[#4ADE80]">{r.pnl}</td>
-                    <td className="px-5 py-3.5 text-right text-[#1B4D2E] dark:text-[#4ADE80]">{r.roi}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{r.volume}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-[#1B4D2E] dark:text-[#4ADE80]">
+                      {r.pnl}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-[#1B4D2E] sm:px-5 dark:text-[#4ADE80]">
+                      {r.roi}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -127,26 +139,33 @@ export default function LeaderboardPage() {
           )}
 
           {tab === 'agents' && (
-            <table className="w-full text-left font-mono text-[12.5px]">
+            <table className="w-full min-w-[640px] border-collapse text-left font-mono text-[12.5px] tabular-nums">
               <thead>
-                <tr className="border-b border-[#DDD7C9] text-[11px] uppercase text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
-                  <th className="px-5 py-3">Rank</th>
-                  <th className="px-5 py-3">Agent Identity</th>
-                  <th className="px-5 py-3">Client</th>
-                  <th className="px-5 py-3 text-right">{tf} x402 Calls</th>
-                  <th className="px-5 py-3 text-right">SPL USDC Spent</th>
-                  <th className="px-5 py-3 text-right">Avg Latency</th>
+                <tr className="border-b border-[#DCD6C8] text-[11px] uppercase tracking-wider text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
+                  <th className="w-[10%] whitespace-nowrap px-4 py-3.5 sm:px-5">Rank</th>
+                  <th className="w-[26%] whitespace-nowrap px-4 py-3.5 sm:px-5">Agent Identity</th>
+                  <th className="w-[18%] whitespace-nowrap px-4 py-3.5 sm:px-5">Client</th>
+                  <th className="w-[16%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{tf} x402 Calls</th>
+                  <th className="w-[16%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">SPL USDC Spent</th>
+                  <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">Avg Latency</th>
                 </tr>
               </thead>
               <tbody>
                 {AGENTS.map((r) => (
-                  <tr key={r.rank} className="border-b border-[#DDD7C9]/60 last:border-0 dark:border-[#2A2926]/60">
-                    <td className="px-5 py-3.5 font-bold">#{r.rank}</td>
-                    <td className="px-5 py-3.5 font-semibold">{r.name}</td>
-                    <td className="px-5 py-3.5 text-[#6E6A61] dark:text-[#A39E93]">{r.client}</td>
-                    <td className="px-5 py-3.5 text-right">{r.calls}</td>
-                    <td className="px-5 py-3.5 text-right text-[#1B4D2E] dark:text-[#4ADE80]">{r.spend}</td>
-                    <td className="px-5 py-3.5 text-right">{r.avgMs}</td>
+                  <tr
+                    key={r.rank}
+                    className="border-b border-[#DCD6C8]/70 last:border-0 dark:border-[#2A2926]/70"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3.5 font-bold sm:px-5">#{r.rank}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 font-semibold sm:px-5">{r.name}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-[#6E6A61] sm:px-5 dark:text-[#A39E93]">
+                      {r.client}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{r.calls}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-[#1B4D2E] sm:px-5 dark:text-[#4ADE80]">
+                      {r.spend}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{r.avgMs}</td>
                   </tr>
                 ))}
               </tbody>
@@ -154,26 +173,33 @@ export default function LeaderboardPage() {
           )}
 
           {tab === 'endpoints' && (
-            <table className="w-full text-left font-mono text-[12.5px]">
+            <table className="w-full min-w-[640px] border-collapse text-left font-mono text-[12.5px] tabular-nums">
               <thead>
-                <tr className="border-b border-[#DDD7C9] text-[11px] uppercase text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
-                  <th className="px-5 py-3">Rank</th>
-                  <th className="px-5 py-3">Endpoint</th>
-                  <th className="px-5 py-3">Solana Provider</th>
-                  <th className="px-5 py-3 text-right">{tf} Calls</th>
-                  <th className="px-5 py-3 text-right">Price / Call</th>
-                  <th className="px-5 py-3 text-right">P50 Latency</th>
+                <tr className="border-b border-[#DCD6C8] text-[11px] uppercase tracking-wider text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
+                  <th className="w-[10%] whitespace-nowrap px-4 py-3.5 sm:px-5">Rank</th>
+                  <th className="w-[28%] whitespace-nowrap px-4 py-3.5 sm:px-5">Endpoint</th>
+                  <th className="w-[20%] whitespace-nowrap px-4 py-3.5 sm:px-5">Solana Provider</th>
+                  <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{tf} Calls</th>
+                  <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">Price / Call</th>
+                  <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-right sm:px-5">P50 Latency</th>
                 </tr>
               </thead>
               <tbody>
                 {ENDPOINTS.map((r) => (
-                  <tr key={r.rank} className="border-b border-[#DDD7C9]/60 last:border-0 dark:border-[#2A2926]/60">
-                    <td className="px-5 py-3.5 font-bold">#{r.rank}</td>
-                    <td className="px-5 py-3.5 font-semibold">{r.id}</td>
-                    <td className="px-5 py-3.5 text-[#6E6A61] dark:text-[#A39E93]">{r.provider}</td>
-                    <td className="px-5 py-3.5 text-right">{r.calls}</td>
-                    <td className="px-5 py-3.5 text-right text-[#1B4D2E] dark:text-[#4ADE80]">{r.price}</td>
-                    <td className="px-5 py-3.5 text-right">{r.latency}</td>
+                  <tr
+                    key={r.rank}
+                    className="border-b border-[#DCD6C8]/70 last:border-0 dark:border-[#2A2926]/70"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3.5 font-bold sm:px-5">#{r.rank}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 font-semibold sm:px-5">{r.id}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-[#6E6A61] sm:px-5 dark:text-[#A39E93]">
+                      {r.provider}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{r.calls}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-[#1B4D2E] sm:px-5 dark:text-[#4ADE80]">
+                      {r.price}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">{r.latency}</td>
                   </tr>
                 ))}
               </tbody>

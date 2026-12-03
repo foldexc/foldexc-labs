@@ -101,7 +101,7 @@ export function DexRoutingPage() {
         </div>
 
         <div className="mb-10 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+          <div className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
             <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#7D786F] dark:text-[#A39E93]">
               <Route className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" />
               Zero Protocol Markup
@@ -110,7 +110,7 @@ export function DexRoutingPage() {
             <div className="mt-1 text-[12px] text-[#5F5A52] dark:text-[#B6B0A4]">Direct Jupiter Ultra &amp; DEX pool quotes</div>
           </div>
 
-          <div className="rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+          <div className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
             <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#7D786F] dark:text-[#A39E93]">
               <Shield className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" />
               Sandwich Protection
@@ -119,7 +119,7 @@ export function DexRoutingPage() {
             <div className="mt-1 text-[12px] text-[#5F5A52] dark:text-[#B6B0A4]">Private RPC submission via Helius</div>
           </div>
 
-          <div className="rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+          <div className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
             <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#7D786F] dark:text-[#A39E93]">
               <Sparkles className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" />
               Liquidity Venues
@@ -129,7 +129,7 @@ export function DexRoutingPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] p-6 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+        <div className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-6 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="text-lg font-bold">Interactive Route Quote Simulator</h2>
@@ -146,7 +146,7 @@ export function DexRoutingPage() {
                 <select
                   value={pair}
                   onChange={(e) => setPair(e.target.value as typeof pair)}
-                  className="rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] px-3 py-2 font-mono text-[12.5px] dark:border-[#2A2926] dark:bg-[#161513]"
+                  className="rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] px-3 py-2 font-mono text-[12.5px] dark:border-[#2A2926] dark:bg-[#161513]"
                 >
                   <option value="USDC->SOL">USDC → SOL</option>
                   <option value="USDC->JUP">USDC → JUP</option>
@@ -164,7 +164,7 @@ export function DexRoutingPage() {
                   min="1"
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
-                  className="w-36 rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] px-3 py-2 font-mono text-[12.5px] dark:border-[#2A2926] dark:bg-[#161513]"
+                  className="w-36 rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] px-3 py-2 font-mono text-[12.5px] dark:border-[#2A2926] dark:bg-[#161513]"
                 />
               </div>
             </div>
@@ -177,7 +177,7 @@ export function DexRoutingPage() {
                 className={`flex flex-col justify-between gap-3 rounded-lg border p-4 sm:flex-row sm:items-center ${
                   idx === 0
                     ? 'border-[#1B4D2E] bg-[#1B4D2E]/5 dark:border-[#4ADE80]/60 dark:bg-[#4ADE80]/5'
-                    : 'border-[#DDD7C9] bg-[#F3EFE6]/60 dark:border-[#2A2926] dark:bg-[#161513]/60'
+                    : 'border-[#DCD6C8] bg-[#F3EFE6]/60 dark:border-[#2A2926] dark:bg-[#161513]/60'
                 }`}
               >
                 <div>

@@ -1007,7 +1007,7 @@ export function comparisonToMarkdown(p: ComparisonProfile): string {
     '',
     '## At a Glance',
     '',
-    '| Metric | FOLDEXC (x402.foldexc.xyz) | ' + p.competitor + ' |',
+    '| Metric | FOLDEXC (foldexc.xyz) | ' + p.competitor + ' |',
     '| --- | --- | --- |',
     ...FOLDEXC_CARD_STATS.map(
       (s, i) => `| ${s.label} | ${s.value} | ${p.competitorStats[i]?.value ?? '—'} |`,

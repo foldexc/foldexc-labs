@@ -78,14 +78,14 @@ export default function GatewayPage() {
             Live status, SPL USDC per-call pricing, and interactive request tester for {totalCount}+ Solana &amp; market endpoints.
           </p>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-full border border-[#DDD7C9] bg-[#FAF8F3] px-3.5 py-1.5 font-mono text-[12px] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+        <div className="inline-flex items-center gap-2 rounded-full border border-[#DCD6C8] bg-[#EBE6DA] px-3.5 py-1.5 font-mono text-[12px] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
           <Activity className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" />
           <span>{totalCount} endpoints online</span>
         </div>
       </div>
 
       {/* Live Request Tester */}
-      <div className="mt-7 rounded-2xl border border-[#DDD7C9] bg-[#FAF8F3] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+      <div className="mt-7 rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
         <div className="font-mono text-[11.5px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
           Live Gateway Request Tester
         </div>
@@ -93,7 +93,7 @@ export default function GatewayPage() {
           <select
             value={selectedTest}
             onChange={(e) => setSelectedTest(e.target.value)}
-            className="h-10 flex-1 rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] px-3 font-mono text-[12.5px] dark:border-[#2A2926] dark:bg-[#161513]"
+            className="h-10 flex-1 rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] px-3 font-mono text-[12.5px] dark:border-[#2A2926] dark:bg-[#161513]"
           >
             {TESTABLE_ENDPOINTS.map((ep) => (
               <option key={ep.path} value={ep.path}>
@@ -129,11 +129,11 @@ export default function GatewayPage() {
 
       {/* Live Endpoint Directory Sample */}
       {endpoints.length > 0 && (
-        <div className="mt-6 overflow-hidden rounded-2xl border border-[#DDD7C9] bg-[#FAF8F3] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
-          <div className="border-b border-[#DDD7C9] px-5 py-3 font-mono text-[11.5px] font-semibold uppercase tracking-wider dark:border-[#2A2926]">
+        <div className="mt-6 overflow-hidden rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+          <div className="border-b border-[#DCD6C8] px-5 py-3 font-mono text-[11.5px] font-semibold uppercase tracking-wider dark:border-[#2A2926]">
             Active x402 Catalog Endpoints
           </div>
-          <div className="divide-y divide-[#DDD7C9]/60 font-mono text-[12px] dark:divide-[#2A2926]/60">
+          <div className="divide-y divide-[#DCD6C8]/60 font-mono text-[12px] dark:divide-[#2A2926]/60">
             {endpoints.map((ep, i) => (
               <div key={ep.id ?? i} className="flex items-center justify-between gap-4 px-5 py-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">

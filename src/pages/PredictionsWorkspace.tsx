@@ -510,19 +510,19 @@ export default function PredictionsWorkspace() {
                         openDetail(ev, 'yes');
                       }
                     }}
-                    className="group flex cursor-pointer flex-col justify-between rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 transition-colors hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#161513] dark:hover:border-[#4ADE80]"
+                    className="group flex cursor-pointer flex-col justify-between rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-4 transition-colors hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:hover:border-[#4ADE80]"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2.5">
                         <div className="flex min-w-0 items-start gap-2.5">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#DDD7C9] bg-[#EAE4D7] font-mono text-[11px] font-bold text-[#141413] dark:border-[#2A2926] dark:bg-[#211F1C] dark:text-[#F2EFE9]">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] font-mono text-[11px] font-bold text-[#141413] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]">
                             {ev.symbol.slice(0, 3)}
                           </div>
                           <h2 className="line-clamp-2 text-[14px] font-semibold leading-snug text-[#141413] group-hover:text-[#1B4D2E] dark:text-[#F2EFE9] dark:group-hover:text-[#4ADE80]">
                             {ev.question}
                           </h2>
                         </div>
-                        <span className="shrink-0 rounded border border-[#DDD7C9] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
+                        <span className="shrink-0 rounded border border-[#DCD6C8] bg-[#F3EFE6] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6E6A61] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93]">
                           {ev.source}
                         </span>
                       </div>

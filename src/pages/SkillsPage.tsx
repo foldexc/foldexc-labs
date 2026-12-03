@@ -117,7 +117,7 @@ export default function SkillsPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search skills or /command..."
-            className="h-9 w-full rounded-lg border border-[#DDD7C9] bg-[#FAF8F3] pl-8 pr-3 text-[12.5px] focus:border-[#1B4D2E] focus:outline-none dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:focus:border-[#4ADE80]"
+            className="h-9 w-full rounded-lg border border-[#DCD6C8] bg-[#EBE6DA] pl-8 pr-3 text-[12.5px] focus:border-[#1B4D2E] focus:outline-none dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:focus:border-[#4ADE80]"
           />
         </div>
       </div>
@@ -126,7 +126,7 @@ export default function SkillsPage() {
         {filtered.map((s) => (
           <div
             key={s.id}
-            className="flex flex-col justify-between rounded-2xl border border-[#DDD7C9] bg-[#FAF8F3] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]"
+            className="flex flex-col justify-between rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]"
           >
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -144,11 +144,11 @@ export default function SkillsPage() {
               </p>
             </div>
 
-            <div className="mt-5 flex items-center gap-2 border-t border-[#DDD7C9] pt-3.5 dark:border-[#2A2926]">
+            <div className="mt-5 flex items-center gap-2 border-t border-[#DCD6C8] pt-3.5 dark:border-[#2A2926]">
               <button
                 type="button"
                 onClick={() => handleCopy(s)}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#DDD7C9] py-1.5 font-mono text-[11.5px] font-medium hover:border-[#141413] dark:border-[#2A2926] dark:hover:border-[#F2EFE9]"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#DCD6C8] py-1.5 font-mono text-[11.5px] font-medium hover:border-[#141413] dark:border-[#2A2926] dark:hover:border-[#F2EFE9]"
               >
                 {copiedId === s.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 <span>{copiedId === s.id ? 'Copied' : 'Copy Skill'}</span>

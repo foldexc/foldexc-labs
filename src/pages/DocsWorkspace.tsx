@@ -647,7 +647,7 @@ export default function DocsWorkspace() {
                 ))}
 
                 {section.callout && (
-                  <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
+                  <div className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-4 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
                     <div className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
                       {section.callout.title}
                     </div>
@@ -658,10 +658,10 @@ export default function DocsWorkspace() {
                 )}
 
                 {section.table && (
-                  <div className="overflow-x-auto rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] dark:border-[#2A2926] dark:bg-[#161513]">
+                  <div className="overflow-x-auto rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
                     <table className="w-full border-collapse text-left text-[13px]">
                       <thead>
-                        <tr className="border-b border-[#DDD7C9] bg-[#F3EFE6] dark:border-[#2A2926] dark:bg-[#161513]">
+                        <tr className="border-b border-[#DCD6C8] bg-[#EBE6DA] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
                           {section.table.headers.map((h) => (
                             <th
                               key={h}
@@ -672,7 +672,7 @@ export default function DocsWorkspace() {
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#DDD7C9] dark:divide-[#2A2926]">
+                      <tbody className="divide-y divide-[#DCD6C8] dark:divide-[#2A2926]">
                         {section.table.rows.map((row, rIdx) => (
                           <tr key={rIdx}>
                             {row.map((cell, cIdx) => (
@@ -695,8 +695,8 @@ export default function DocsWorkspace() {
                 )}
 
                 {section.code && (
-                  <div className="overflow-hidden rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] dark:border-[#2A2926] dark:bg-[#161513]">
-                    <div className="flex items-center justify-between border-b border-[#DDD7C9] bg-[#F3EFE6] px-4 py-2 dark:border-[#2A2926] dark:bg-[#161513]">
+                  <div className="overflow-hidden rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+                    <div className="flex items-center justify-between border-b border-[#DCD6C8] bg-[#EBE6DA] px-4 py-2 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
                       <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#4A4842] dark:text-[#B8B4AC]">
                         <Terminal className="h-3.5 w-3.5" />
                         {section.code.label}
@@ -713,12 +713,12 @@ export default function DocsWorkspace() {
           </div>
 
           {/* Previous / Next Page Navigation Cards */}
-          <div className="mt-12 grid grid-cols-1 gap-4 border-t border-[#DDD7C9] pt-6 sm:grid-cols-2 dark:border-[#2A2926]">
+          <div className="mt-12 grid grid-cols-1 gap-4 border-t border-[#DCD6C8] pt-6 sm:grid-cols-2 dark:border-[#2A2926]">
             {prevPage ? (
               <button
                 type="button"
                 onClick={() => selectPage(prevPage.id)}
-                className="group flex flex-col items-start rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 text-left transition-colors hover:border-[#1B4D2E]/50 dark:border-[#2A2926] dark:bg-[#161513] dark:hover:border-[#4ADE80]/50"
+                className="group flex flex-col items-start rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-4 text-left transition-colors hover:border-[#1B4D2E]/50 dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:hover:border-[#4ADE80]/50"
               >
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6E6B63] dark:text-[#9A968E]">
                   <ArrowLeft className="h-3 w-3" />
@@ -736,7 +736,7 @@ export default function DocsWorkspace() {
               <button
                 type="button"
                 onClick={() => selectPage(nextPage.id)}
-                className="group flex flex-col items-end rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 text-right transition-colors hover:border-[#1B4D2E]/50 dark:border-[#2A2926] dark:bg-[#161513] dark:hover:border-[#4ADE80]/50"
+                className="group flex flex-col items-end rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-4 text-right transition-colors hover:border-[#1B4D2E]/50 dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:hover:border-[#4ADE80]/50"
               >
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6E6B63] dark:text-[#9A968E]">
                   Next

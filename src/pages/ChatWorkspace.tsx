@@ -175,7 +175,7 @@ export default function ChatWorkspace() {
                         void send(chip.template);
                       }
                     }}
-                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#DDD7C9] bg-[#FAF8F3] px-3 py-1 text-[11.5px] transition-colors hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:hover:border-[#4ADE80]"
+                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#DCD6C8] bg-[#EBE6DA] px-3 py-1 text-[11.5px] transition-colors hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:hover:border-[#4ADE80]"
                   >
                     <span className="font-mono font-semibold text-[#1B4D2E] dark:text-[#4ADE80]">
                       {chip.cmd}

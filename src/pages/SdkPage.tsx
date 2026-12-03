@@ -56,7 +56,7 @@ export default function SdkPage() {
 
       <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Controls */}
-        <div className="space-y-4 rounded-2xl border border-[#DDD7C9] bg-[#FAF8F3] p-5 lg:col-span-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+        <div className="space-y-4 rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 lg:col-span-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
           <div>
             <label className="block font-mono text-[11px] uppercase tracking-wider text-[#6E6A61] dark:text-[#A39E93]">
               AI Coding Client
@@ -75,7 +75,7 @@ export default function SdkPage() {
                   className={`rounded-lg border py-2 font-mono text-[12px] font-semibold ${
                     client === c.id
                       ? 'border-[#1B4D2E] bg-[#1B4D2E] text-[#F3EFE6] dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161513]'
-                      : 'border-[#DDD7C9] text-[#5C5951] dark:border-[#2A2926] dark:text-[#A39E93]'
+                      : 'border-[#DCD6C8] text-[#5C5951] dark:border-[#2A2926] dark:text-[#A39E93]'
                   }`}
                 >
                   {c.label}
@@ -97,7 +97,7 @@ export default function SdkPage() {
                   className={`rounded-lg border py-2 font-mono text-[12px] font-semibold ${
                     network === net
                       ? 'border-[#141413] bg-[#141413] text-[#F3EFE6] dark:border-[#F2EFE9] dark:bg-[#F2EFE9] dark:text-[#161513]'
-                      : 'border-[#DDD7C9] text-[#5C5951] dark:border-[#2A2926] dark:text-[#A39E93]'
+                      : 'border-[#DCD6C8] text-[#5C5951] dark:border-[#2A2926] dark:text-[#A39E93]'
                   }`}
                 >
                   {net}
@@ -114,7 +114,7 @@ export default function SdkPage() {
               type="text"
               value={wallet}
               onChange={(e) => setWallet(e.target.value)}
-              className="mt-1.5 h-9 w-full rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] px-3 font-mono text-[12.5px] dark:border-[#2A2926] dark:bg-[#161513]"
+              className="mt-1.5 h-9 w-full rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] px-3 font-mono text-[12.5px] dark:border-[#2A2926] dark:bg-[#161513]"
             />
           </div>
         </div>
@@ -144,7 +144,7 @@ export default function SdkPage() {
             </pre>
           </div>
 
-          <div className="rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] p-4 font-mono text-[12px] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+          <div className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-4 font-mono text-[12px] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
             <div className="text-[11px] uppercase text-[#6E6A61] dark:text-[#A39E93]">
               One-line CLI Quickstart
             </div>

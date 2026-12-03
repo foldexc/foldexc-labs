@@ -38,6 +38,13 @@ function RouteTitleSync() {
     if (pathname === '/trade') return 'Trade · FOLDEXC';
     if (pathname === '/predictions') return 'Prediction Markets · FOLDEXC';
     if (pathname === '/compare') return 'Compare Solana Tools · FOLDEXC';
+    if (pathname === '/leaderboard') return 'Leaderboard · FOLDEXC';
+    if (pathname === '/skills') return 'Agent Skills · FOLDEXC';
+    if (pathname === '/gateway') return 'x402 MCP Gateway · FOLDEXC';
+    if (pathname === '/sdk') return 'MCP SDK · FOLDEXC';
+    if (pathname === '/perps') return 'Solana Perps · FOLDEXC';
+    if (pathname === '/routing') return 'DEX Routing · FOLDEXC';
+    if (pathname === '/oracles') return 'Pyth Oracles · FOLDEXC';
     if (pathname === '/docs') return 'Docs · FOLDEXC';
     if (pathname === '/privacy') return 'Privacy Policy · FOLDEXC';
     if (pathname === '/terms') return 'Terms of Use · FOLDEXC';

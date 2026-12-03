@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeftRight, Check, Copy } from 'lucide-react';
 import { USDC_MINT } from '../data/terminalAssets';
 import { fetchTerminalAssets } from '../services/tradingTerminal';
-import { DOCS_URL } from './StandalonePageShell';
+import { getDocsUrl } from '../utils/domains';
 
 export function GlobalFooterBar() {
   const { pathname } = useLocation();
@@ -191,7 +191,7 @@ export function GlobalFooterBar() {
           Terms
         </Link>
         <a
-          href={DOCS_URL}
+          href={getDocsUrl()}
           target="_blank"
           rel="noopener noreferrer"
           className="transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"

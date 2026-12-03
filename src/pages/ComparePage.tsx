@@ -18,10 +18,11 @@ import {
   comparisonToMarkdown,
   type CompareCategory,
 } from '../data/comparisons';
-import { DOCS_URL } from '../components/StandalonePageShell';
 import { FoldexcMascot } from '../components/FoldexcMascot';
+import { GlobalFooterBar } from '../components/GlobalFooterBar';
 import { ProviderLogo } from '../components/ProviderLogo';
 import { useTheme } from '../hooks/useTheme';
+import { getAppUrl, getDocsUrl, getMarketingUrl } from '../utils/domains';
 
 const CATEGORIES: Array<'All' | CompareCategory> = [
   'All',
@@ -40,23 +41,23 @@ function CompareShell({
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <div className="min-h-screen bg-[#F3EFE6] text-[#161513] dark:bg-[#161513] dark:text-[#F2EFE9]">
-      <header className="sticky top-0 z-40 border-b border-[#161513]/[0.08] bg-[#F3EFE6]/95 backdrop-blur-sm dark:border-[#F2EFE9]/[0.08] dark:bg-[#161513]/95">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+    <div className="flex min-h-screen flex-col bg-[#F3EFE6] text-[#161513] dark:bg-[#161513] dark:text-[#F2EFE9]">
+      <header className="sticky top-0 z-40 border-b border-[#DCD6C8] bg-[#F3EFE6]/95 backdrop-blur-sm dark:border-[#2A2926] dark:bg-[#161513]/95">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-[13px]">
-            <Link to="/" className="flex shrink-0 items-center gap-2 hover:opacity-85">
+            <a href={getMarketingUrl()} className="flex shrink-0 items-center gap-2 hover:opacity-85">
               <FoldexcMascot size={22} />
               <span className="font-mono text-[13.5px] font-bold tracking-tight text-[#161513] dark:text-[#F2EFE9]">
                 FOLDEXC
               </span>
-            </Link>
+            </a>
             <span className="text-[#8E897E] dark:text-[#6E6A61]">/</span>
             <Link
               to="/compare"
               className={`shrink-0 font-medium transition-colors ${
                 competitorName
                   ? 'text-[#5C5951] hover:text-[#161513] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]'
-                  : 'font-semibold text-[#1B4D2E] dark:text-[#4ADE80]'
+                  : 'font-semibold text-[#1B4D2E] dark:text-[#86EFAC]'
               }`}
             >
               Compare
@@ -64,15 +65,15 @@ function CompareShell({
             {competitorName && (
               <>
                 <span className="hidden text-[#8E897E] sm:inline dark:text-[#6E6A61]">/</span>
-                <span className="hidden truncate font-semibold text-[#1B4D2E] sm:inline dark:text-[#4ADE80]">
+                <span className="hidden truncate font-semibold text-[#1B4D2E] sm:inline dark:text-[#86EFAC]">
                   vs {competitorName}
                 </span>
               </>
             )}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-3 sm:gap-5">
-            {competitorName && (
+          <div className="flex shrink-0 items-center gap-3 sm:gap-4">
+            {competitorName ? (
               <div className="hidden items-center gap-4 text-[13px] font-medium text-[#5C5951] md:flex dark:text-[#A39E93]">
                 <a href="#side-by-side" className="hover:text-[#161513] dark:hover:text-[#F2EFE9]">
                   Side by side
@@ -83,38 +84,60 @@ function CompareShell({
                 <a href="#faq" className="hover:text-[#161513] dark:hover:text-[#F2EFE9]">
                   FAQ
                 </a>
+                <Link to="/leaderboard" className="hover:text-[#161513] dark:hover:text-[#F2EFE9]">
+                  Leaderboard
+                </Link>
+                <a href={getDocsUrl()} className="hover:text-[#161513] dark:hover:text-[#F2EFE9]">
+                  Docs
+                </a>
+              </div>
+            ) : (
+              <div className="hidden items-center gap-4 text-[13px] font-medium text-[#5C5951] md:flex dark:text-[#A39E93]">
+                <Link to="/leaderboard" className="hover:text-[#161513] dark:hover:text-[#F2EFE9]">
+                  Leaderboard
+                </Link>
+                <Link to="/gateway" className="hover:text-[#161513] dark:hover:text-[#F2EFE9]">
+                  x402 Gateway
+                </Link>
+                <a
+                  href="https://github.com/foldexc"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 hover:text-[#161513] dark:hover:text-[#F2EFE9]"
+                >
+                  <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">
+                    <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
+                  </svg>
+                  <span>GitHub</span>
+                </a>
+                <a href={getDocsUrl()} className="hover:text-[#161513] dark:hover:text-[#F2EFE9]">
+                  Docs
+                </a>
               </div>
             )}
-            <a
-              href={DOCS_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden text-[13px] font-medium text-[#5C5951] hover:text-[#161513] sm:inline dark:text-[#A39E93] dark:hover:text-[#F2EFE9]"
-            >
-              Docs ↗
-            </a>
             <button
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle color theme"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#161513]/[0.12] text-[#5C5951] hover:text-[#161513] dark:border-[#F2EFE9]/[0.12] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] text-[#5C5951] hover:text-[#161513] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]"
             >
               {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
-            <Link
-              to="/trade"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#1B4D2E] px-3.5 text-[12px] font-semibold text-[#F3EFE6] hover:opacity-90 dark:bg-[#4ADE80] dark:text-[#161513]"
+            <a
+              href={getAppUrl('/app')}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#C8C0B0] bg-[#EAE4D7] px-3.5 text-[12.5px] font-semibold text-[#161513] transition-colors hover:bg-[#E1D9C8] dark:border-[#F3EFE6] dark:bg-[#F3EFE6] dark:text-[#161513] dark:hover:bg-[#E5DFD2]"
             >
               <span>Open App</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            </a>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-10 text-[#161513] sm:px-6 dark:text-[#F2EFE9]">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 text-[#161513] sm:px-6 dark:text-[#F2EFE9]">
         {children}
       </main>
+
+      <GlobalFooterBar />
     </div>
   );
 }
@@ -187,11 +210,11 @@ export default function ComparePage() {
             <Link
               key={item.slug}
               to={`/compare/${item.slug}`}
-              className="group flex flex-col justify-between rounded-2xl border border-[#161513]/[0.1] bg-[#FAF8F3]/60 p-6 transition-colors hover:border-[#1B4D2E] dark:border-[#F2EFE9]/[0.1] dark:bg-[#1E1D1A]/60 dark:hover:border-[#4ADE80]"
+              className="group flex flex-col justify-between rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-6 transition-colors hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:hover:border-[#4ADE80]"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 rounded-full border border-[#161513]/[0.1] bg-[#F3EFE6] px-2.5 py-1 text-[11.5px] font-semibold text-[#161513] dark:border-[#F2EFE9]/[0.1] dark:bg-[#161513] dark:text-[#F2EFE9]">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-[#DCD6C8] bg-[#F3EFE6] px-2.5 py-1 text-[11.5px] font-semibold text-[#161513] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]">
                     <FoldexcMascot size={14} />
                     <span className="text-[#7D786F] dark:text-[#A39E93]">vs</span>
                     <ProviderLogo provider={item.competitor} serviceUrl={`https://${item.domain}`} size={16} />
@@ -209,7 +232,7 @@ export default function ComparePage() {
                   {item.shortAnswer}
                 </p>
               </div>
-              <div className="mt-5 border-t border-[#161513]/[0.08] pt-3 text-[12.5px] font-semibold text-[#1B4D2E] dark:border-[#F2EFE9]/[0.08] dark:text-[#4ADE80]">
+              <div className="mt-5 border-t border-[#DCD6C8] pt-3 text-[12.5px] font-semibold text-[#1B4D2E] dark:border-[#2A2926] dark:text-[#4ADE80]">
                 Read full comparison →
               </div>
             </Link>
@@ -250,7 +273,7 @@ export default function ComparePage() {
     <CompareShell competitorName={profile.competitor}>
       {/* ── Hero VS Cards ── */}
       <section className="pt-2">
-        <div className="inline-flex items-center gap-2 rounded-full border border-[#161513]/[0.1] bg-[#FAF8F3]/60 px-3 py-1 text-[11.5px] font-medium text-[#4A4741] dark:border-[#F2EFE9]/[0.1] dark:bg-[#1E1D1A]/60 dark:text-[#B6B0A4]">
+        <div className="inline-flex items-center gap-2 rounded-full border border-[#DCD6C8] bg-[#EBE6DA] px-3 py-1 text-[11.5px] font-medium text-[#4A4741] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#B6B0A4]">
           <span className="h-1.5 w-1.5 rounded-full bg-[#1B4D2E] dark:bg-[#4ADE80]" />
           Facts last checked 2 December 2026
         </div>
@@ -265,13 +288,13 @@ export default function ComparePage() {
         {/* Dual VS Cards */}
         <div className="relative mt-8 grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 md:gap-8">
           {/* Left Card: FOLDEXC */}
-          <div className="rounded-2xl border-2 border-[#1B4D2E] bg-[#FAF8F3]/70 p-6 dark:border-[#4ADE80] dark:bg-[#1E1D1A]/70">
-            <div className="flex items-center gap-2.5 border-b border-[#161513]/[0.08] pb-4 dark:border-[#F2EFE9]/[0.08]">
+          <div className="rounded-2xl border-2 border-[#1B4D2E] bg-[#EBE6DA] p-6 dark:border-[#4ADE80] dark:bg-[#1E1D1A]">
+            <div className="flex items-center gap-2.5 border-b border-[#DCD6C8] pb-4 dark:border-[#2A2926]">
               <FoldexcMascot size={24} />
               <div>
                 <div className="text-[14px] font-bold text-[#161513] dark:text-[#F2EFE9]">FOLDEXC</div>
                 <div className="font-mono text-[11px] text-[#6E6A61] dark:text-[#A39E93]">
-                  x402.foldexc.xyz
+                  foldexc.xyz
                 </div>
               </div>
               <span className="ml-auto rounded-full bg-[#1B4D2E]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#1B4D2E] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]">
@@ -291,13 +314,13 @@ export default function ComparePage() {
           </div>
 
           {/* Center VS Badge */}
-          <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 hidden h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#161513]/[0.12] bg-[#F3EFE6] font-mono text-[11px] font-bold text-[#161513] shadow-sm md:flex dark:border-[#F2EFE9]/[0.12] dark:bg-[#161513] dark:text-[#F2EFE9]">
+          <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 hidden h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#DCD6C8] bg-[#F3EFE6] font-mono text-[11px] font-bold text-[#161513] shadow-sm md:flex dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]">
             VS
           </div>
 
           {/* Right Card: Competitor */}
-          <div className="rounded-2xl border border-[#161513]/[0.1] bg-[#FAF8F3]/70 p-6 dark:border-[#F2EFE9]/[0.1] dark:bg-[#1E1D1A]/70">
-            <div className="flex items-center gap-2.5 border-b border-[#161513]/[0.08] pb-4 dark:border-[#F2EFE9]/[0.08]">
+          <div className="rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-6 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+            <div className="flex items-center gap-2.5 border-b border-[#DCD6C8] pb-4 dark:border-[#2A2926]">
               <ProviderLogo
                 provider={profile.competitor}
                 serviceUrl={`https://${profile.domain}`}
@@ -330,18 +353,18 @@ export default function ComparePage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <a
               href="#side-by-side"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#161513]/[0.12] bg-transparent px-4 py-2 text-[12.5px] font-semibold text-[#161513] hover:border-[#161513] dark:border-[#F2EFE9]/[0.12] dark:text-[#F2EFE9] dark:hover:border-[#F2EFE9]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DCD6C8] bg-transparent px-4 py-2 text-[12.5px] font-semibold text-[#161513] hover:border-[#161513] dark:border-[#2A2926] dark:text-[#F2EFE9] dark:hover:border-[#F2EFE9]"
             >
               <span>See the side by side</span>
               <ArrowDown className="h-3.5 w-3.5" />
             </a>
-            <Link
-              to="/trade"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#1B4D2E] px-5 py-2 text-[12.5px] font-semibold text-[#F3EFE6] hover:opacity-90 dark:bg-[#4ADE80] dark:text-[#161513]"
+            <a
+              href={getAppUrl('/app')}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#C8C0B0] bg-[#EAE4D7] px-5 py-2 text-[12.5px] font-semibold text-[#161513] transition-colors hover:bg-[#E1D9C8] dark:border-[#F3EFE6] dark:bg-[#F3EFE6] dark:text-[#161513] dark:hover:bg-[#E5DFD2]"
             >
               <span>Open App</span>
               <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            </a>
           </div>
 
           <nav
@@ -381,9 +404,9 @@ export default function ComparePage() {
       {/* ── Which One Fits (2 columns) ── */}
       <section
         id="which-one-fits"
-        className="mt-12 grid grid-cols-1 gap-8 border-t border-[#161513]/[0.08] pt-10 md:grid-cols-2 dark:border-[#F2EFE9]/[0.08]"
+        className="mt-12 grid grid-cols-1 gap-8 border-t border-[#DCD6C8] pt-10 md:grid-cols-2 dark:border-[#2A2926]"
       >
-        <div className="rounded-2xl border border-[#161513]/[0.1] bg-[#FAF8F3]/50 p-6 dark:border-[#F2EFE9]/[0.1] dark:bg-[#1E1D1A]/50">
+        <div className="rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-6 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
           <h2 className="font-editorial text-2xl font-normal text-[#161513] dark:text-[#F2EFE9]">
             Choose {profile.competitor} if
           </h2>
@@ -397,7 +420,7 @@ export default function ComparePage() {
           </ul>
         </div>
 
-        <div className="rounded-2xl border border-[#1B4D2E]/35 bg-[#FAF8F3]/50 p-6 dark:border-[#4ADE80]/35 dark:bg-[#1E1D1A]/50">
+        <div className="rounded-2xl border border-[#1B4D2E]/45 bg-[#EBE6DA] p-6 dark:border-[#4ADE80]/45 dark:bg-[#1E1D1A]">
           <h2 className="font-editorial text-2xl font-normal text-[#161513] dark:text-[#F2EFE9]">
             Choose FOLDEXC if
           </h2>
@@ -519,7 +542,7 @@ export default function ComparePage() {
 
       <section
         id="using-both"
-        className="mt-12 rounded-2xl border border-[#161513]/[0.1] bg-[#FAF8F3]/60 p-6 sm:p-8 dark:border-[#F2EFE9]/[0.1] dark:bg-[#1E1D1A]/60"
+        className="mt-12 rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-6 sm:p-8 dark:border-[#2A2926] dark:bg-[#1E1D1A]"
       >
         <div className="text-[11px] font-semibold uppercase tracking-widest text-[#1B4D2E] dark:text-[#4ADE80]">
           Not either-or
@@ -535,7 +558,7 @@ export default function ComparePage() {
           {profile.usingTogether.steps.map((st) => (
             <div
               key={st.title}
-              className="rounded-xl border border-[#161513]/[0.08] bg-[#F3EFE6] p-4 dark:border-[#F2EFE9]/[0.08] dark:bg-[#161513]"
+              className="rounded-xl border border-[#DCD6C8] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]"
             >
               <div className="text-[13.5px] font-semibold text-[#161513] dark:text-[#F2EFE9]">
                 {st.title}
@@ -566,7 +589,7 @@ export default function ComparePage() {
       {/* ── FAQ, Sources & Copy Markdown ── */}
       <section
         id="faq"
-        className="mt-12 border-t border-[#161513]/[0.08] pt-10 dark:border-[#F2EFE9]/[0.08]"
+        className="mt-12 border-t border-[#DCD6C8] pt-10 dark:border-[#2A2926]"
       >
         <h2 className="font-editorial text-3xl font-normal text-[#161513] dark:text-[#F2EFE9]">
           FAQ
@@ -577,7 +600,7 @@ export default function ComparePage() {
             return (
               <div
                 key={faq.q}
-                className="rounded-xl border border-[#161513]/[0.1] bg-[#FAF8F3]/50 dark:border-[#F2EFE9]/[0.1] dark:bg-[#1E1D1A]/50"
+                className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] dark:border-[#2A2926] dark:bg-[#1E1D1A]"
               >
                 <button
                   type="button"
@@ -591,7 +614,7 @@ export default function ComparePage() {
                   />
                 </button>
                 {open && (
-                  <div className="border-t border-[#161513]/[0.08] px-5 py-3.5 text-[14px] leading-relaxed text-[#4A4741] dark:border-[#F2EFE9]/[0.08] dark:text-[#B6B0A4]">
+                  <div className="border-t border-[#DCD6C8] px-5 py-3.5 text-[14px] leading-relaxed text-[#4A4741] dark:border-[#2A2926] dark:text-[#B6B0A4]">
                     {faq.a}
                   </div>
                 )}
@@ -603,7 +626,7 @@ export default function ComparePage() {
 
       <section
         id="sources"
-        className="mt-10 border-t border-[#161513]/[0.08] pt-8 dark:border-[#F2EFE9]/[0.08]"
+        className="mt-10 border-t border-[#DCD6C8] pt-8 dark:border-[#2A2926]"
       >
         <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6A61] dark:text-[#A39E93]">
           Sources
@@ -615,7 +638,7 @@ export default function ComparePage() {
               href={src.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#161513]/[0.1] bg-[#FAF8F3]/60 px-3 py-1.5 text-[12.5px] font-medium text-[#161513] hover:border-[#1B4D2E] dark:border-[#F2EFE9]/[0.1] dark:bg-[#1E1D1A]/60 dark:text-[#F2EFE9] dark:hover:border-[#4ADE80]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCD6C8] bg-[#EBE6DA] px-3 py-1.5 text-[12.5px] font-medium text-[#161513] hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9] dark:hover:border-[#4ADE80]"
             >
               <span>{src.label}</span>
               <ExternalLink className="h-3 w-3 opacity-70" />
@@ -623,7 +646,7 @@ export default function ComparePage() {
           ))}
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#161513]/[0.1] bg-[#FAF8F3]/60 px-5 py-4 dark:border-[#F2EFE9]/[0.1] dark:bg-[#1E1D1A]/60">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] px-5 py-4 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
           <div className="text-[13.5px] font-medium text-[#161513] dark:text-[#F2EFE9]">
             This page as markdown, for your agent or notes
           </div>
@@ -631,7 +654,7 @@ export default function ComparePage() {
             <button
               type="button"
               onClick={handleCopyMarkdown}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#161513]/[0.12] bg-[#F3EFE6] px-3.5 py-1.5 text-[12px] font-semibold text-[#161513] hover:border-[#1B4D2E] dark:border-[#F2EFE9]/[0.12] dark:bg-[#161513] dark:text-[#F2EFE9] dark:hover:border-[#4ADE80]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] px-3.5 py-1.5 text-[12px] font-semibold text-[#161513] hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:hover:border-[#4ADE80]"
             >
               {copiedMd ? <Check className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" /> : <Copy className="h-3.5 w-3.5" />}
               <span>{copiedMd ? 'Copied' : 'Copy markdown'}</span>
@@ -648,7 +671,7 @@ export default function ComparePage() {
       </section>
 
       {/* ── Other comparisons Grid ── */}
-      <section className="mt-12 border-t border-[#161513]/[0.08] pt-10 dark:border-[#F2EFE9]/[0.08]">
+      <section className="mt-12 border-t border-[#DCD6C8] pt-10 dark:border-[#2A2926]">
         <div className="flex items-center justify-between gap-4">
           <h2 className="font-editorial text-2xl font-normal text-[#161513] dark:text-[#F2EFE9]">
             Other comparisons
@@ -668,8 +691,8 @@ export default function ComparePage() {
               to={`/compare/${item.slug}`}
               className={`flex items-center justify-between gap-3 rounded-xl border p-4 transition-colors ${
                 item.slug === profile.slug
-                  ? 'border-[#1B4D2E] bg-[#1B4D2E]/5 dark:border-[#4ADE80]/60 dark:bg-[#4ADE80]/5'
-                  : 'border-[#161513]/[0.1] bg-[#FAF8F3]/60 hover:border-[#1B4D2E] dark:border-[#F2EFE9]/[0.1] dark:bg-[#1E1D1A]/60 dark:hover:border-[#4ADE80]'
+                  ? 'border-[#1B4D2E] bg-[#E2E6DC] dark:border-[#4ADE80]/60 dark:bg-[#1D2620]'
+                  : 'border-[#DCD6C8] bg-[#EBE6DA] hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:hover:border-[#4ADE80]'
               }`}
             >
               <div className="flex min-w-0 items-center gap-2.5">

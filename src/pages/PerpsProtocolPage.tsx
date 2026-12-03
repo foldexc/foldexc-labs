@@ -168,7 +168,7 @@ export function PerpsProtocolPage() {
         </div>
 
         <div className="mb-10 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+          <div className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
             <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#7D786F] dark:text-[#A39E93]">
               <Layers className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" />
               Aggregate Open Interest
@@ -177,7 +177,7 @@ export function PerpsProtocolPage() {
             <div className="mt-1 text-[12px] text-[#5F5A52] dark:text-[#B6B0A4]">Across Drift &amp; Jupiter Perps</div>
           </div>
 
-          <div className="rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+          <div className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
             <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#7D786F] dark:text-[#A39E93]">
               <Zap className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" />
               24h Perps Volume
@@ -186,7 +186,7 @@ export function PerpsProtocolPage() {
             <div className="mt-1 text-[12px] text-[#5F5A52] dark:text-[#B6B0A4]">Settled on Solana L1 (~400ms slots)</div>
           </div>
 
-          <div className="rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+          <div className="rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
             <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#7D786F] dark:text-[#A39E93]">
               <ShieldCheck className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" />
               Collateral &amp; Custody
@@ -205,7 +205,7 @@ export function PerpsProtocolPage() {
                 className={`rounded-lg border px-3 py-1.5 font-mono text-[12px] transition-colors ${
                   venueFilter === v
                     ? 'border-[#1B4D2E] bg-[#1B4D2E] text-[#F3EFE6] dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161513]'
-                    : 'border-[#DDD7C9] bg-[#FAF8F3] text-[#5F5A52] hover:text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#B6B0A4] dark:hover:text-[#F2EFE9]'
+                    : 'border-[#DCD6C8] bg-[#EBE6DA] text-[#5F5A52] hover:text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#B6B0A4] dark:hover:text-[#F2EFE9]'
                 }`}
               >
                 {v === 'ALL' ? 'All Venues' : v}
@@ -215,17 +215,17 @@ export function PerpsProtocolPage() {
 
           <button
             onClick={fetchMarkets}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DDD7C9] bg-[#FAF8F3] px-3 py-1.5 font-mono text-[11.5px] text-[#5F5A52] hover:text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#B6B0A4] dark:hover:text-[#F2EFE9]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCD6C8] bg-[#EBE6DA] px-3 py-1.5 font-mono text-[11.5px] text-[#5F5A52] hover:text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#B6B0A4] dark:hover:text-[#F2EFE9]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             {lastUpdated ? `Updated ${lastUpdated}` : 'Refresh'}
           </button>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-[#DDD7C9] bg-[#FAF8F3] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+        <div className="overflow-x-auto rounded-xl border border-[#DCD6C8] bg-[#EBE6DA] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
           <table className="w-full min-w-[780px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-[#DDD7C9] font-mono text-[11px] uppercase tracking-wider text-[#7D786F] dark:border-[#2A2926] dark:text-[#A39E93]">
+              <tr className="border-b border-[#DCD6C8] font-mono text-[11px] uppercase tracking-wider text-[#7D786F] dark:border-[#2A2926] dark:text-[#A39E93]">
                 <th className="px-4 py-3">Market</th>
                 <th className="px-4 py-3">Venue</th>
                 <th className="px-4 py-3 text-right">Mark Price</th>
@@ -236,7 +236,7 @@ export function PerpsProtocolPage() {
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#DDD7C9] text-[13px] dark:divide-[#2A2926]">
+            <tbody className="divide-y divide-[#DCD6C8] text-[13px] dark:divide-[#2A2926]">
               {filtered.map((m) => (
                 <tr key={m.symbol} className="hover:bg-[#F3EFE6]/70 dark:hover:bg-[#161513]/60">
                   <td className="px-4 py-3.5">
@@ -244,7 +244,7 @@ export function PerpsProtocolPage() {
                     <div className="text-[11.5px] text-[#7D786F] dark:text-[#A39E93]">{m.marketName}</div>
                   </td>
                   <td className="px-4 py-3.5">
-                    <span className="inline-flex items-center gap-1.5 rounded border border-[#DDD7C9] bg-[#F3EFE6] px-2 py-0.5 font-mono text-[11px] dark:border-[#2A2926] dark:bg-[#161513]">
+                    <span className="inline-flex items-center gap-1.5 rounded border border-[#DCD6C8] bg-[#F3EFE6] px-2 py-0.5 font-mono text-[11px] dark:border-[#2A2926] dark:bg-[#161513]">
                       <ProviderLogo provider={m.venue} size={14} />
                       {m.venue}
                     </span>
