@@ -18,6 +18,7 @@ import { useWorkspace, WORKSPACES, type WorkspaceId } from '../context/Workspace
 import { useChatSession } from '../context/ChatSessionProvider';
 import { useTheme } from '../hooks/useTheme';
 import { FoldexcMascot } from './FoldexcMascot';
+import { getMarketingUrl } from '../utils/domains';
 import { WalletPopover } from './WalletPopover';
 import { SearchDialog } from './SearchDialog';
 
@@ -97,7 +98,7 @@ export function TopNav() {
     >
       {/* ── Left: brand + underline workspace links ─────────────── */}
       <a
-        href="/"
+        href={getMarketingUrl()}
         className="flex shrink-0 items-center gap-2 rounded-md pr-0.5 sm:pr-1"
         aria-label="FOLDEXC home"
       >

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { TREG_LANDING_HTML } from '../data/tregLandingHtml';
+import { getAppUrl, getDocsUrl, isLocalOrPreviewHost } from '../utils/domains';
 
 const LANDING_STYLESHEETS = [
   'https://fonts.googleapis.com/css2?family=Geist+Pixel&family=Inter:wght@400;450;500;600;650;700&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap',
@@ -71,8 +72,16 @@ export default function LandingPage() {
       }
     })();
 
+    const openAppRoute = (path = '/app') => {
+      if (isLocalOrPreviewHost()) {
+        navigate(path);
+      } else {
+        window.location.href = getAppUrl(path);
+      }
+    };
+
     const onOpenApp = () => {
-      navigate('/trade');
+      openAppRoute('/app');
     };
     window.addEventListener('foldexc:open-app', onOpenApp);
 
@@ -95,17 +104,39 @@ export default function LandingPage() {
               : anchor.textContent?.trim();
         if (sectionTitle) document.title = `${sectionTitle} · FOLDEXC`;
       }
+      const docsLink = el?.closest?.('a[href*="docs.foldexc.xyz"]') as HTMLAnchorElement | null;
+      if (docsLink && isLocalOrPreviewHost()) {
+        e.preventDefault();
+        navigate(getDocsUrl());
+        return;
+      }
       const navTarget = el?.closest?.('[data-nav-to]') as HTMLElement | null;
       if (navTarget) {
         e.preventDefault();
         const to = navTarget.getAttribute('data-nav-to');
-        if (to) navigate(to);
+        if (!to) return;
+        const isOpenAppBtn = navTarget.classList.contains('candy');
+        const isAppRoute =
+          to === '/app' ||
+          to === '/chat' ||
+          to === '/trade' ||
+          to === '/news' ||
+          to === '/markets' ||
+          to === '/explore' ||
+          to === '/predictions';
+        if (isOpenAppBtn) {
+          openAppRoute('/app');
+        } else if (isAppRoute && !isLocalOrPreviewHost()) {
+          window.location.href = getAppUrl(to);
+        } else {
+          navigate(to);
+        }
         return;
       }
       const cta = el?.closest?.('[data-cta-app="1"]');
       if (cta) {
         e.preventDefault();
-        navigate('/trade');
+        openAppRoute('/app');
       }
     };
     root?.addEventListener('click', onContainerClick);

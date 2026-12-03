@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
+import { isAppSubdomain, isDocsSubdomain } from './utils/domains';
 import { AppShell } from './components/AppShell';
 import { WorkspaceStage } from './components/WorkspaceStage';
 import { FoldexcWalletProvider } from './context/WalletProvider';
@@ -25,8 +26,11 @@ import { PythOraclesPage } from './pages/PythOraclesPage';
 
 function RouteTitleSync() {
   const { pathname } = useLocation();
+  const isDocsHost = isDocsSubdomain();
+  const isAppHost = isAppSubdomain();
   const title = (() => {
-    if (pathname === '/') return 'FOLDEXC · Solana MCP Router & Super-App';
+    if (isDocsHost) return 'Docs · FOLDEXC';
+    if (pathname === '/') return isAppHost ? 'AI Chat · FOLDEXC' : 'FOLDEXC · Solana MCP Router & Super-App';
     if (pathname === '/app' || pathname === '/chat') return 'AI Chat · FOLDEXC';
     if (pathname === '/news') return '24/7 Newswire · FOLDEXC';
     if (pathname === '/markets') return 'Markets · FOLDEXC';
@@ -44,8 +48,8 @@ function RouteTitleSync() {
 }
 
 export default function App() {
-  const isDocsHost =
-    typeof window !== 'undefined' && window.location.hostname.startsWith('docs.');
+  const isDocsHost = isDocsSubdomain();
+  const isAppHost = isAppSubdomain();
 
   return (
     <ThemeProvider>
@@ -75,8 +79,24 @@ export default function App() {
                       />
                     ) : null}
 
-                    {/* Standalone 1:1 Landing Page at / with native window scroll */}
-                    <Route path="/" element={<LandingPage />} />
+                    {/* Standalone 1:1 Landing Page at / on marketing host; App workspace at / on app.foldexc.xyz */}
+                    <Route
+                      path="/"
+                      element={
+                        isAppHost ? (
+                          <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#F3EFE6] dark:bg-[#161513]">
+                            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                              <AppShell>
+                                <WorkspaceStage />
+                              </AppShell>
+                            </div>
+                            <GlobalFooterBar />
+                          </div>
+                        ) : (
+                          <LandingPage />
+                        )
+                      }
+                    />
 
                     {/* Standalone Warm Paper feature & comparison pages */}
                     <Route path="/compare" element={<ComparePage />} />

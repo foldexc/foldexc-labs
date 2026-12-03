@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { FoldexcMark } from '../components/FoldexcMark';
+import { getAppUrl, getMarketingUrl } from '../utils/domains';
 import { useTheme } from '../hooks/useTheme';
 
 interface DocSection {
@@ -501,22 +501,22 @@ export default function DocsWorkspace() {
               {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
 
-            <Link to="/" className="flex items-center gap-2">
+            <a href={getMarketingUrl()} className="flex items-center gap-2">
               <FoldexcMark size={20} />
               <span className="font-semibold tracking-tight">FOLDEXC</span>
               <span className="inline-flex items-center gap-1 rounded-full border border-[#1B4D2E]/25 bg-[#1B4D2E]/10 px-2 py-0.5 text-[11px] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/10 dark:text-[#4ADE80]">
                 <BookOpen className="h-3 w-3" />
                 Docs
               </span>
-            </Link>
+            </a>
 
-            <Link
-              to="/trade"
+            <a
+              href={getAppUrl('/app')}
               className="hidden items-center gap-1.5 rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-3 py-1 text-[12px] font-medium text-[#4A4842] transition-colors hover:border-[#1B4D2E]/40 hover:text-[#181816] sm:inline-flex dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC] dark:hover:text-[#F2EFE9]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Terminal
-            </Link>
+              Open App
+            </a>
           </div>
 
           <div className="flex items-center gap-2.5">

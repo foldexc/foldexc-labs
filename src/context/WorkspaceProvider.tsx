@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { isAppSubdomain } from '../utils/domains';
 
 /**
  * Workspace state — the four surfaces of the FOLDEXC trading station.
@@ -74,6 +75,7 @@ export function workspaceFromPath(pathname: string): WorkspaceId | null {
   if (pathname === '/trade' || pathname.startsWith('/trade/')) return 'trade';
   if (pathname === '/predictions' || pathname.startsWith('/predictions/')) return 'predictions';
   if (pathname === '/app' || pathname.startsWith('/app/') || pathname.startsWith('/chat')) return 'chat';
+  if (pathname === '/' && isAppSubdomain()) return 'chat';
   return null;
 }
 

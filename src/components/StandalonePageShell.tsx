@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Moon, Sun } from 'lucide-react';
 import { FoldexcMascot } from './FoldexcMascot';
 import { useTheme } from '../hooks/useTheme';
+import { getDocsUrl } from '../utils/domains';
 
-export const DOCS_URL = import.meta.env.VITE_DOCS_URL || 'https://docs.foldexc.xyz';
+export const DOCS_URL = getDocsUrl();
 
 export function StandalonePageShell({
   children,
