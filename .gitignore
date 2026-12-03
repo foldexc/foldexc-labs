@@ -22,3 +22,6 @@ dist
 
 # Temporary REA capture artifacts
 _rea_capture/
+
+# Standalone public SDK & MCP export package (pushed separately to foldexc-labs)
+community-mcp-repo/

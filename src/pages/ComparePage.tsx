@@ -100,7 +100,7 @@ function CompareShell({
                   x402 Gateway
                 </Link>
                 <a
-                  href="https://github.com/foldexc"
+                  href="https://github.com/foldexc/foldexc-labs"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 hover:text-[#161513] dark:hover:text-[#F2EFE9]"
