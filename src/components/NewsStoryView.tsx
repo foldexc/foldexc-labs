@@ -111,7 +111,7 @@ export function NewsStoryView({
   const tzLabel = `UTC${offsetHrs >= 0 ? `+${offsetHrs}` : offsetHrs}`;
   const dateStr = dt.toLocaleDateString('en-CA'); // YYYY-MM-DD
   const weekdayStr = dt.toLocaleDateString('en-US', { weekday: 'short' });
-  const localClock = dt.toLocaleTimeString('en-GB', { hour12: false });
+  const localClock = dt.toLocaleTimeString('en-US', { hour12: false });
   const utcStr = `UTC ${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(
     dt.getUTCDate(),
   ).padStart(2, '0')} ${String(dt.getUTCHours()).padStart(2, '0')}:${String(
@@ -422,7 +422,7 @@ export function NewsStoryView({
                     }`}
                   >
                     <div className="font-mono text-[10.5px] tabular-nums text-[var(--text-quaternary)]">
-                      {new Date(item.time).toLocaleTimeString('en-GB', { hour12: false })}
+                      {new Date(item.time).toLocaleTimeString('en-US', { hour12: false })}
                     </div>
                     <p className="mt-0.5 line-clamp-2 text-xs leading-snug">{item.title}</p>
                   </button>

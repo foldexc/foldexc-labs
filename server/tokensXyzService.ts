@@ -145,18 +145,126 @@ const SYMBOL_TO_ASSET_ID: Record<string, string> = {
   GLDX: 'spdr-gold-shares',
 };
 
-function normalizeCategoryBucket(cat: string, tags?: string[]): string {
+const LST_SYMBOLS = new Set([
+  'JITOSOL',
+  'MSOL',
+  'BSOL',
+  'JUPSOL',
+  'INF',
+  'DSOL',
+  'VSOL',
+  'HSOL',
+  'STSOL',
+  'JSOL',
+  'BNSOL',
+]);
+
+function normalizeCategoryBucket(
+  cat: string,
+  tags?: string[],
+  symbol?: string,
+  name?: string,
+): string {
   const c = (cat || '').toLowerCase();
   const t = (tags ?? []).join(' ').toLowerCase();
+  const sym = (symbol || '').toUpperCase();
+  const nm = (name || '').toLowerCase();
+  if (
+    c.includes('lst') ||
+    t.includes('lst') ||
+    t.includes('staking') ||
+    LST_SYMBOLS.has(sym) ||
+    nm.includes('staked sol') ||
+    nm.includes('liquid staking')
+  ) {
+    return 'lsts';
+  }
   if (c.includes('equity') || c.includes('stock') || t.includes('stock')) return 'stocks';
   if (c.includes('rwa') || t.includes('rwa')) return 'rwas';
-  if (c.includes('lst') || t.includes('lst') || t.includes('staking')) return 'lsts';
   if (c.includes('etf') || t.includes('etf')) return 'etfs';
   if (c.includes('metal') || c.includes('commodity') || t.includes('gold') || t.includes('silver')) {
     return 'metals';
   }
   if (c.includes('currency') || c.includes('fx') || c.includes('stable')) return 'currencies';
   return 'majors';
+}
+
+interface DexPairLite {
+  baseToken?: { address?: string };
+  priceUsd?: string;
+  priceChange?: { h24?: number };
+  volume?: { h24?: number };
+  liquidity?: { usd?: number };
+  marketCap?: number;
+  fdv?: number;
+}
+
+async function enrichAssetsWithDexScreener(items: TokensXyzCuratedAsset[]): Promise<void> {
+  const mintsToFetch = Array.from(
+    new Set(
+      items
+        .filter((item) => item.mint && (item.price ?? 0) <= 0)
+        .map((item) => item.mint as string),
+    ),
+  ).slice(0, 60);
+
+  if (mintsToFetch.length === 0) return;
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < mintsToFetch.length; i += 30) {
+    chunks.push(mintsToFetch.slice(i, i + 30));
+  }
+
+  const bestByMint = new Map<
+    string,
+    { price: number; change24h: number; volume24h: number; liquidity: number; marketCap: number }
+  >();
+
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      try {
+        const res = await fetch(
+          `https://api.dexscreener.com/tokens/v1/solana/${chunk.join(',')}`,
+          {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(4000),
+          },
+        );
+        if (!res.ok) return;
+        const pairs = (await res.json()) as DexPairLite[];
+        if (!Array.isArray(pairs)) return;
+        for (const p of pairs) {
+          const mint = p.baseToken?.address;
+          const price = Number(p.priceUsd ?? 0);
+          if (!mint || !Number.isFinite(price) || price <= 0) continue;
+          const liq = Number(p.liquidity?.usd ?? 0);
+          const prev = bestByMint.get(mint);
+          if (!prev || liq > prev.liquidity) {
+            bestByMint.set(mint, {
+              price,
+              change24h: Number(p.priceChange?.h24 ?? 0),
+              volume24h: Number(p.volume?.h24 ?? 0),
+              liquidity: liq,
+              marketCap: Number(p.marketCap ?? p.fdv ?? 0),
+            });
+          }
+        }
+      } catch {
+        // Non-blocking enrichment
+      }
+    }),
+  );
+
+  for (const item of items) {
+    if (!item.mint) continue;
+    const hit = bestByMint.get(item.mint);
+    if (!hit) continue;
+    if ((item.price ?? 0) <= 0) item.price = hit.price;
+    if ((item.change24h ?? 0) === 0) item.change24h = hit.change24h;
+    if ((item.volume24h ?? 0) === 0) item.volume24h = hit.volume24h;
+    if ((item.liquidity ?? 0) === 0) item.liquidity = hit.liquidity;
+    if ((item.marketCap ?? 0) === 0) item.marketCap = hit.marketCap;
+  }
 }
 
 export async function getTokensXyzCurated(): Promise<{
@@ -223,7 +331,7 @@ export async function getTokensXyzCurated(): Promise<{
     assetId: String(a.assetId ?? ''),
     name: String(a.name ?? a.symbol ?? ''),
     symbol: String(a.symbol ?? ''),
-    category: normalizeCategoryBucket(String(a.category ?? ''), a.tags),
+    category: normalizeCategoryBucket(String(a.category ?? ''), a.tags, a.symbol, a.name),
     mint: a.mint,
     region: a.region ?? null,
     industry: a.industry ?? null,
@@ -242,7 +350,7 @@ export async function getTokensXyzCurated(): Promise<{
     assetId: String(t.assetId ?? ''),
     name: String(t.name ?? t.symbol ?? ''),
     symbol: String(t.symbol ?? ''),
-    category: normalizeCategoryBucket(String(t.category ?? '')),
+    category: normalizeCategoryBucket(String(t.category ?? ''), undefined, t.symbol, t.name),
     mint: t.mint,
     region: t.region ?? null,
     industry: t.industry ?? null,
@@ -257,11 +365,127 @@ export async function getTokensXyzCurated(): Promise<{
     tone: 'safe',
   }));
 
+  const canonicalLsts: TokensXyzCuratedAsset[] = [
+    {
+      assetId: 'jitosol',
+      name: 'Jito Staked SOL',
+      symbol: 'JitoSOL',
+      category: 'lsts',
+      mint: 'J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn',
+      region: null,
+      industry: 'Liquid Staking',
+      imageUrl: 'https://storage.googleapis.com/tokens-asset-logos-prd/solana/J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn.webp',
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 96,
+      grade: 'A',
+      tone: 'safe',
+    },
+    {
+      assetId: 'msol',
+      name: 'Marinade Staked SOL',
+      symbol: 'mSOL',
+      category: 'lsts',
+      mint: 'mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So',
+      region: null,
+      industry: 'Liquid Staking',
+      imageUrl: 'https://storage.googleapis.com/tokens-asset-logos-prd/solana/mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So.webp',
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 95,
+      grade: 'A',
+      tone: 'safe',
+    },
+    {
+      assetId: 'jupsol',
+      name: 'Jupiter Staked SOL',
+      symbol: 'JupSOL',
+      category: 'lsts',
+      mint: 'jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v',
+      region: null,
+      industry: 'Liquid Staking',
+      imageUrl: 'https://storage.googleapis.com/tokens-asset-logos-prd/solana/jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v.webp',
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 96,
+      grade: 'A',
+      tone: 'safe',
+    },
+    {
+      assetId: 'bsol',
+      name: 'BlazeStake Staked SOL',
+      symbol: 'bSOL',
+      category: 'lsts',
+      mint: 'bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1',
+      region: null,
+      industry: 'Liquid Staking',
+      imageUrl: 'https://storage.googleapis.com/tokens-asset-logos-prd/solana/bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1.webp',
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 94,
+      grade: 'A',
+      tone: 'safe',
+    },
+    {
+      assetId: 'inf',
+      name: 'Sanctum Infinity',
+      symbol: 'INF',
+      category: 'lsts',
+      mint: '5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm',
+      region: null,
+      industry: 'Liquid Staking',
+      imageUrl: 'https://storage.googleapis.com/tokens-asset-logos-prd/solana/5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm.webp',
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 94,
+      grade: 'A',
+      tone: 'safe',
+    },
+    {
+      assetId: 'dsol',
+      name: 'Drift Staked SOL',
+      symbol: 'dSOL',
+      category: 'lsts',
+      mint: 'Dso1bDeDjCQxTrWHqUUi63oBvV7Mdm6WaobLbQ7gnPQ',
+      region: null,
+      industry: 'Liquid Staking',
+      imageUrl: 'https://storage.googleapis.com/tokens-asset-logos-prd/solana/Dso1bDeDjCQxTrWHqUUi63oBvV7Mdm6WaobLbQ7gnPQ.webp',
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 95,
+      grade: 'A',
+      tone: 'safe',
+    },
+  ];
+
+  const lstsFromCurated = curated.filter((c) => c.category === 'lsts');
+  const lsts = lstsFromCurated.length > 0 ? lstsFromCurated : canonicalLsts;
+
+  await enrichAssetsWithDexScreener([...trending, ...curated, ...(lstsFromCurated.length > 0 ? [] : lsts)]);
+
   const byCategory: Record<string, TokensXyzCuratedAsset[]> = {
     trending,
     stocks: curated.filter((c) => c.category === 'stocks'),
     rwas: curated.filter((c) => c.category === 'rwas'),
-    lsts: curated.filter((c) => c.category === 'lsts'),
+    lsts,
     etfs: curated.filter((c) => c.category === 'etfs'),
     metals: curated.filter((c) => c.category === 'metals'),
     currencies: curated.filter((c) => c.category === 'currencies'),

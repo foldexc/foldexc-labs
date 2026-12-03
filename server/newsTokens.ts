@@ -134,9 +134,8 @@ const STRUCTURAL_PATTERNS: RegExp[] = [
   /\(([A-Z]{2,10})\)/g,
   // `BTC/USDT`, `BTC-USDC`, `BTC/USD`
   /\b([A-Z]{2,10})[/\-](?:USDT|USDC|USD)\b/g,
-  // `BTCUSDT` — no separator. The quote currency is stripped, because
-  // the feed quotes the base asset.
-  /\b([A-Z][A-Z0-9]{1,8}?)(?:USDT|USDC)\b/g,
+  // `BTCUSDT` / `SNXXUSDT` / `BTC-PERP` — strip derivative suffixes.
+  /\b([A-Z][A-Z0-9]{1,12}?)(?:-?PERP|USDT|USDC)\b/g,
   // `MU (Micron Technology, Inc.)` — eqn's US-equity move feed writes
   // every story as a bare ticker followed by the company's legal name.
   // This is an unambiguous ticker position, so it counts even when the
@@ -867,13 +866,48 @@ export function buildRelatedTokens(
   // reconciled against it.
   for (const ticker of extractEquities(text)) pushEquity(ticker);
 
+const CRYPTO_DERIV_ALIASES: Record<string, string> = {
+  SNXX: 'SNX',
+  PYPLB: 'PYPL',
+};
+
+const FORCE_CRYPTO_TICKERS = new Set([
+  'SNX', 'RLUSD', 'XRP', 'SOL', 'JUP', 'WIF', 'BONK', 'PEPE', 'SHIB',
+  'BTC', 'ETH', 'USDC', 'USDT', 'PYTH', 'JTO', 'RAY', 'ORCA', 'DRIFT',
+  'KMNO', 'POPCAT', 'RENDER', 'HNT', 'DOGE', 'SUI', 'TRX', 'TON', 'ADA', 'AVAX',
+]);
+
+function normalizeNewsTicker(raw: string): string {
+  let sym = raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  sym = sym.replace(/-?PERP$/i, '').replace(/(USDT|USDC|USD)$/i, '').replace(/-/g, '');
+  if (/^1000[A-Z]{2,}$/.test(sym)) sym = sym.slice(4);
+  if (/^K[A-Z]{3,}$/.test(sym) && !isEquitySymbol(sym)) sym = sym.slice(1);
+  if (CRYPTO_DERIV_ALIASES[sym]) return CRYPTO_DERIV_ALIASES[sym];
+  // Tokenized stock wrappers (NVDAx -> NVDA, TSLAx -> TSLA, etc.)
+  if (/^[A-Z]{2,5}X$/.test(sym) && isEquitySymbol(sym.slice(0, -1))) {
+    return sym.slice(0, -1);
+  }
+  return sym;
+}
+
   // The story's own tags next. A tag that is also an equity ticker is
   // only treated as an equity when the text agrees — otherwise it is
   // the crypto asset of the same name. eqn files both under `coins`,
   // and MetaDAO (rank 332) is a different thing from Meta Platforms.
   for (const coin of story.coins ?? []) {
-    const sym = coin.trim().toUpperCase();
+    const sym = normalizeNewsTicker(coin);
     if (!sym) continue;
+
+    // Upstream eqn.news sometimes tags `SNXXUSDT` (Synthetix) as `SNDK` (Sandisk).
+    if (sym === 'SNDK' && /\bSNXX/i.test(text) && !/\b(SNDK|SANDISK)\b/i.test(text)) {
+      pushCrypto('SNX');
+      continue;
+    }
+
+    if (FORCE_CRYPTO_TICKERS.has(sym)) {
+      pushCrypto(sym);
+      continue;
+    }
 
     if (isEquitySymbol(sym)) {
       // Already identified as an equity by the text — keep it.
@@ -897,8 +931,10 @@ export function buildRelatedTokens(
   for (const pattern of STRUCTURAL_PATTERNS) {
     pattern.lastIndex = 0;
     for (const match of text.matchAll(pattern)) {
-      const sym = match[1].replace(/[^A-Z0-9]/g, '').toUpperCase();
-      if (isEquitySymbol(sym)) pushEquity(sym);
+      const sym = normalizeNewsTicker(match[1]);
+      if (!sym) continue;
+      if (FORCE_CRYPTO_TICKERS.has(sym)) pushCrypto(sym);
+      else if (isEquitySymbol(sym)) pushEquity(sym);
       else pushCrypto(sym);
     }
   }

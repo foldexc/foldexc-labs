@@ -228,15 +228,19 @@ export function ChatMarkdown({ text }: { text: string }) {
       continue;
     }
 
-    // Headings
+    // Headings (Landing display font for H1/H2 report titles; clean Sans for H3)
     const hMatch = line.match(/^(#{1,3})\s+(.+)$/);
     if (hMatch) {
       const level = hMatch[1].length;
       blocks.push(
         <h3
           key={`h-${i}`}
-          className={`font-semibold text-[var(--text-primary)] ${
-            level === 1 ? 'mt-4 text-[17px]' : level === 2 ? 'mt-3.5 text-[15.5px]' : 'mt-3 text-[14.5px]'
+          className={`text-[var(--text-primary)] ${
+            level === 1
+              ? 'font-landing-display mt-4 text-[19px] font-normal'
+              : level === 2
+                ? 'font-landing-display mt-3.5 text-[16.5px] font-normal'
+                : 'mt-3 text-[14.5px] font-semibold'
           }`}
         >
           {renderInline(hMatch[2], `h-${i}`)}

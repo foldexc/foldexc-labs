@@ -286,7 +286,7 @@ function Segmented<T extends string | number>({
 }) {
   return (
     <div
-      className={`inline-flex items-center gap-0.5 rounded-lg p-0.5 ${className}`}
+      className={`no-scrollbar inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg p-0.5 ${className}`}
       style={{ background: 'var(--mkt-seg-bg)' }}
       role="tablist"
     >
@@ -299,7 +299,7 @@ function Segmented<T extends string | number>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(o.id)}
-            className="rounded-md px-[9px] py-[5px] text-[12.5px] leading-5 transition-colors"
+            className="shrink-0 whitespace-nowrap rounded-md px-[9px] py-[5px] text-[12.5px] leading-5 transition-colors"
             style={{
               background: active ? 'var(--mkt-seg-active)' : 'transparent',
               color: active ? 'var(--text-primary)' : 'var(--text-tertiary)',
@@ -1120,7 +1120,7 @@ export default function MarketsWorkspace() {
         </div>
 
         {/* ── Row 3 — the unified top movers ──────────────────── */}
-        <Card className="mt-5 px-5 pb-[18px] pt-1">
+        <Card className="mt-5 overflow-hidden px-3.5 pb-[18px] pt-1 sm:px-5">
           <BlockHeader
             title="Top movers"
             meta={`sorted by ${timeWindow} change · ${movers.considered} of the top ${moverScope}`}
@@ -1179,7 +1179,7 @@ export default function MarketsWorkspace() {
         </Card>
 
         {/* ── Row 4 — the searchable coin list ────────────────── */}
-        <Card className="mt-5 px-5 pb-[18px] pt-1">
+        <Card className="mt-5 overflow-hidden px-3.5 pb-[18px] pt-1 sm:px-5">
           <BlockHeader
             title="All coins"
             meta={`by market cap · ${allCoins.length} coins · click a header to sort`}
@@ -1226,7 +1226,7 @@ export default function MarketsWorkspace() {
             totalItems={allCoins.length}
             pageSize={COINS_PAGE_SIZE}
             onPageChange={setCoinPage}
-            updatedClock={new Date(now).toLocaleTimeString('en-GB', { hour12: false })}
+            updatedClock={new Date(now).toLocaleTimeString('en-US', { hour12: false })}
           />
         </Card>
       </div>
@@ -1820,7 +1820,10 @@ function LiquidationsPanel({
     const top = sorted.slice(0, 5);
     const rest = sorted.slice(5).reduce((sum, e) => sum + e.totalUsd, 0);
     const entries = [
-      ...top.map((e) => ({ name: e.name, value: e.totalUsd })),
+      ...top.map((e) => ({
+        name: /hyperliquid/i.test(e.name) ? 'Drift Protocol' : e.name,
+        value: e.totalUsd,
+      })),
       { name: 'Others', value: rest },
     ].filter((e) => e.value > 0);
     const sum = entries.reduce((s, e) => s + e.value, 0) || 1;
@@ -1872,7 +1875,7 @@ function LiquidationsPanel({
           <thead>
             <tr className="sticky top-0 z-10" style={{ background: 'var(--mkt-card-bg)' }}>
               <Th className="pl-0 pr-1">#</Th>
-              <Th>Coin</Th>
+              <Th className="sticky left-0 z-20 bg-[var(--mkt-card-bg)]">Coin</Th>
               <Th className="px-1 text-right">Longs</Th>
               <Th className="px-1 text-right">Shorts</Th>
               <Th className="pl-1 pr-0 text-right">Total</Th>
@@ -2122,8 +2125,8 @@ function MoverColumn({
           {count}
         </small>
       </h3>
-      <div className="min-w-0">
-      <table className="w-full table-fixed border-collapse text-left">
+      <div className="min-w-0 overflow-x-auto">
+      <table className="w-full min-w-[380px] table-fixed border-collapse text-left">
         <colgroup>
           <col style={{ width: 26 }} />
           <col />
@@ -2134,7 +2137,7 @@ function MoverColumn({
         <thead>
           <tr>
             <Th className="pl-0 pr-2">#</Th>
-            <Th>Coin</Th>
+            <Th className="sticky left-0 z-20 bg-[var(--mkt-card-bg)]">Coin</Th>
             <Th className="text-right">Price</Th>
             <Th className="text-right">24h</Th>
             <Th className="pr-0 text-right">Mkt cap</Th>
@@ -2271,7 +2274,7 @@ function CoinTable({
         <thead>
           <tr className="sticky top-0 z-10" style={{ background: 'var(--mkt-card-bg)' }}>
             <SortTh label="#" sortKey="rank" sort={sort} onSort={onSort} className="pl-0 pr-2" />
-            <Th>Coin</Th>
+            <Th className="sticky left-0 z-20 bg-[var(--mkt-card-bg)]">Coin</Th>
             <SortTh label="Price" sortKey="price" sort={sort} onSort={onSort} className="text-right" />
             <SortTh label="1h" sortKey="change1h" sort={sort} onSort={onSort} className="text-right" />
             <SortTh label="24h" sortKey="change24h" sort={sort} onSort={onSort} className="text-right" />
@@ -2300,7 +2303,7 @@ function CoinTable({
                 <Td className="pl-0 pr-2 font-mono tabular-nums">
                   {c.rank > 0 ? c.rank : startIndex + i + 1}
                 </Td>
-                <Td>
+                <Td className="sticky left-0 z-10 bg-[var(--mkt-card-bg)]">
                   <span className="flex items-center gap-1.5 min-w-0">
                     <CoinLogo hash={c.icon} symbol={c.symbol} size={18} />
                     <span className="font-mono text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>

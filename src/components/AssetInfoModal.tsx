@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, Copy, ExternalLink, Loader2, X } from 'lucide-react';
 import { CoinLogo } from './CoinLogo';
+import { AssetLinksBar } from './AssetLinksBar';
+import { resolveAssetLinks } from '../utils/resolveAssetLinks';
 import { useWorkspace } from '../context/WorkspaceProvider';
 
 export interface AssetInfoModalProps {
@@ -154,7 +156,7 @@ export function AssetInfoModal({
   const explorerUrl =
     data?.explorerUrl ??
     (displayMint.startsWith('hl:')
-      ? `https://app.hyperliquid.xyz/trade/${encodeURIComponent(displaySymbol)}`
+      ? `https://app.drift.trade/${encodeURIComponent(displaySymbol)}-PERP`
       : `https://solscan.io/token/${encodeURIComponent(displayMint)}`);
 
   const copyMint = async () => {
@@ -214,35 +216,49 @@ export function AssetInfoModal({
                   </span>
                 )}
               </div>
-              <div className="mt-1 flex items-center gap-2 font-mono text-[11.5px] text-[#6E6B63] dark:text-[#9A968E]">
-                <span>{shortAddr(displayMint)}</span>
-                <button
-                  type="button"
-                  onClick={copyMint}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-2 py-0.5 text-[10.5px] text-[#181816] transition hover:bg-[#EAE4D7] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:hover:bg-[#252421]"
-                  title="Copy contract / mint address"
-                >
-                  {copied ? (
+              <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11.5px] text-[#6E6B63] dark:text-[#9A968E]">
+                {(() => {
+                  const resolved = resolveAssetLinks({
+                    symbol: displaySymbol,
+                    mint: displayMint,
+                    category: category ?? (assetClass === 'EQUITY' ? 'stonk' : undefined),
+                  });
+                  if (resolved.isStonk && resolved.exchangeBadge) {
+                    return (
+                      <span className="inline-flex items-center rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-2 py-0.5 text-[10.5px] font-semibold text-[#181816] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]">
+                        {resolved.exchangeBadge}
+                      </span>
+                    );
+                  }
+                  return (
                     <>
-                      <Check className="h-3 w-3 text-[#16A34A]" aria-hidden="true" />
-                      <span className="text-[#16A34A]">Copied!</span>
+                      <span>{shortAddr(displayMint)}</span>
+                      <button
+                        type="button"
+                        onClick={copyMint}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-2 py-0.5 text-[10.5px] text-[#181816] transition hover:bg-[#EAE4D7] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:hover:bg-[#252421]"
+                        title="Copy contract / mint address"
+                      >
+                        {copied ? (
+                          <>
+                            <Check className="h-3 w-3 text-[#16A34A]" aria-hidden="true" />
+                            <span className="text-[#16A34A]">Copied!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" aria-hidden="true" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
                     </>
-                  ) : (
-                    <>
-                      <Copy className="h-3 w-3" aria-hidden="true" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
-                <a
-                  href={explorerUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-full border border-[#DDD7C9] bg-[#F3EFE6] px-2 py-0.5 text-[10.5px] text-[#181816] transition hover:bg-[#EAE4D7] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:hover:bg-[#252421]"
-                >
-                  <span>Explorer</span>
-                  <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
-                </a>
+                  );
+                })()}
+                <AssetLinksBar
+                  symbol={displaySymbol}
+                  mint={displayMint}
+                  category={category ?? (assetClass === 'EQUITY' ? 'stonk' : undefined)}
+                />
               </div>
             </div>
           </div>

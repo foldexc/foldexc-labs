@@ -196,7 +196,7 @@ async function fetchHeadlines(): Promise<Headline[]> {
             signal: AbortSignal.timeout(6_000),
             headers: {
               accept: 'application/json',
-              'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
+              'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.xyz)',
             },
           },
         );
@@ -735,8 +735,11 @@ function pickRelatedNews(
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length >= 3);
 
+  const isPromoHeadline = (title: string) =>
+    /(?:equation\s*news|equationnews|t\.me\/equationnewsbot|enq\.news|eqn\.news)/i.test(title);
+
   const scored = headlines
-    .filter((h) => h.no && h.title)
+    .filter((h) => h.no && h.title && !isPromoHeadline(h.title))
     .map((h) => {
       let score = 0;
       for (const c of h.coins) {

@@ -5,7 +5,7 @@
  * Nansen, Birdeye, Exa…). FOLDEXC also runs three live desks of its
  * own, reached through the same paid-call path:
  *
- *   · **Hyperliquid Derivatives Intelligence** — the perps desk. Live
+ *   · **Drift Protocol Derivatives Intelligence** — the perps desk. Live
  *     mark prices, funding, open interest, the fill tape and the
  *     liquidation tape, served straight from the venue's public API.
  *   · **Jupiter Spot & Swap Data** — the spot desk. Live quotes, route
@@ -21,25 +21,25 @@
 
 import type { PayShProvider } from './payshCatalog';
 
-/** The perps desk — Hyperliquid market structure, tape and liquidations. */
+/** The perps desk — Drift Protocol market structure, tape and liquidations. */
 export const HYPERLIQUID_PROVIDER: PayShProvider = {
-  fqn: 'foldexc/hyperliquid-derivatives',
-  slug: 'foldexc/hyperliquid-derivatives',
-  title: 'Hyperliquid Derivatives Intelligence',
+  fqn: 'foldexc/drift-perps',
+  slug: 'foldexc/drift-perps',
+  title: 'Drift Protocol Derivatives Intelligence',
   description:
-    'Live Hyperliquid market data — mark prices, 24h change, open interest, funding rates, the fill tape and the liquidation tape across every listed perp.',
+    'Live Drift Protocol market data — mark prices, 24h change, open interest, funding rates, the fill tape and the liquidation tape across every listed perp.',
   useCase:
-    'Use for perps and futures questions: long/short positioning, largest trades, open interest, funding rates, liquidations and Hyperliquid market structure.',
+    'Use for perps and futures questions: long/short positioning, largest trades, open interest, funding rates, liquidations and Drift Protocol market structure.',
   category: 'finance',
   categoryLabel: 'CRYPTO / FINANCE',
   tone: 'brand',
-  serviceUrl: 'https://api.hyperliquid.xyz',
+  serviceUrl: 'https://drift.trade',
   endpointCount: 62,
   metered: true,
   freeTier: false,
   minPriceUsd: 0.01,
   maxPriceUsd: 0.01,
-  sha: 'foldexc-hyperliquid-derivatives',
+  sha: 'foldexc-drift-perps',
 };
 
 /** The spot desk — Jupiter quotes, routes and swap simulation. */

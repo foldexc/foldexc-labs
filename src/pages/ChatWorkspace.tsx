@@ -87,8 +87,8 @@ export default function ChatWorkspace() {
           {empty ? (
             /* ── Empty state: Warm Paper Editorial centerpiece ─────── */
             <div className="mx-auto flex min-h-full max-w-[740px] flex-col items-center justify-center px-4 py-12">
-              <h1 className="font-editorial text-center text-[36px] font-normal leading-[1.12] tracking-[-0.02em] text-[var(--text-primary)] sm:text-[44px]">
-                Ask anything on <strong className="font-bold">Solana.</strong>
+              <h1 className="font-landing-display text-center text-[36px] font-normal leading-[1.12] text-[var(--text-primary)] sm:text-[44px]">
+                Ask anything on <strong className="font-normal text-[#1B4D2E] dark:text-[#4ADE80]">Solana.</strong>
               </h1>
 
               {/* Rounded editorial composer */}
@@ -144,6 +144,36 @@ export default function ChatWorkspace() {
                 >
                   Non-custodial devnet settlement
                 </button>
+              </div>
+
+              {/* Landing-synced slash command chips (horizontally swipeable on mobile) */}
+              <div className="no-scrollbar mt-5 flex w-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center">
+                {[
+                  { cmd: '/wallet', hint: 'Portfolio & flows', template: '/wallet ' },
+                  { cmd: '/whales', hint: 'Smart money', template: 'Track recent whale flows on Solana via Helius & Solscan' },
+                  { cmd: '/screen', hint: 'Mint & wallet risk', template: '/screen ' },
+                  { cmd: '/news', hint: 'Live catalyst', template: 'Summarize breaking Solana news and assess its price impact' },
+                  { cmd: '/token', hint: 'Tokens.xyz audit', template: '/token SOL' },
+                ].map((chip) => (
+                  <button
+                    key={chip.cmd}
+                    type="button"
+                    onClick={() => {
+                      if (chip.template.endsWith(' ')) {
+                        setInput(chip.template);
+                      } else {
+                        pushRecent(chip.template);
+                        void send(chip.template);
+                      }
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#DDD7C9] bg-[#FAF8F3] px-3 py-1 text-[11.5px] transition-colors hover:border-[#1B4D2E] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:hover:border-[#4ADE80]"
+                  >
+                    <span className="font-mono font-semibold text-[#1B4D2E] dark:text-[#4ADE80]">
+                      {chip.cmd}
+                    </span>
+                    <span className="text-[#5C5951] dark:text-[#A39E93]">{chip.hint}</span>
+                  </button>
+                ))}
               </div>
             </div>
           ) : (
@@ -236,7 +266,7 @@ export default function ChatWorkspace() {
                                       </span>
                                       {n.time > 0 && (
                                         <span className="font-mono text-[10.5px] tabular-nums text-[var(--text-muted)]">
-                                          {new Date(n.time).toLocaleTimeString('en-GB', {
+                                          {new Date(n.time).toLocaleTimeString('en-US', {
                                             hour: '2-digit',
                                             minute: '2-digit',
                                             hour12: false,
@@ -293,7 +323,7 @@ export default function ChatWorkspace() {
 
       {/* ── Composer (conversation view) ─────────────────────────── */}
       {!empty && (
-        <div className="sticky bottom-0 z-20 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 px-4 py-3 backdrop-blur-sm">
+        <div className="sticky bottom-0 z-20 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 px-3 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:px-4 sm:py-3">
           <div className="mx-auto max-w-[740px]">
             <Composer
               value={input}

@@ -727,6 +727,11 @@
     font-family: var(--font-editorial);
   }
 
+  .font-landing-display {
+    font-family: 'Geist Pixel', var(--font-editorial), Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+
   /* ── Chat workspace ────────────────────────────────────────────── */
   .composer {
     @apply rounded-[22px] border;

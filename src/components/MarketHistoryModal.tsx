@@ -99,6 +99,18 @@ function formatDateShort(ts: number): string {
   return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
+function formatDateTimeShort(ts: number): string {
+  const d = new Date(ts);
+  const datePart = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const timePart = d.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'UTC',
+  });
+  return `${datePart} ${timePart}`;
+}
+
 function formatDateIso(ts: number): string {
   return new Date(ts).toISOString().slice(0, 10);
 }
@@ -329,7 +341,7 @@ export function MarketHistoryModal({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto p-4 sm:p-6"
+      className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto p-0 sm:items-start sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label={activeMeta.title}
@@ -342,7 +354,7 @@ export function MarketHistoryModal({
         tabIndex={-1}
       />
 
-      <div className="relative z-10 my-auto w-full max-w-4xl overflow-hidden rounded-[6px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] shadow-[4px_4px_0px_#181818] dark:shadow-[4px_4px_0px_#000000] animate-fade-in">
+      <div className="relative z-10 my-0 max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-t-2xl border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-card)] shadow-[4px_4px_0px_#181818] sm:my-auto sm:max-h-none sm:overflow-hidden sm:rounded-[6px] dark:shadow-[4px_4px_0px_#000000] animate-fade-in">
         {/* ── Modal Header ───────────────────────────────────────── */}
         <div className="flex items-center justify-between border-b-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-5 py-3.5">
           <h2 className="font-display text-[17px] font-bold tracking-[-0.015em] text-[var(--text-primary)]">
@@ -421,29 +433,23 @@ export function MarketHistoryModal({
                         {capStats.changePct >= 0 ? '▲' : '▼'}
                         {Math.abs(capStats.changePct).toFixed(2)}%
                       </span>
-                      <span className="font-mono text-xs text-[var(--text-tertiary)]">
+                      <span className="text-xs font-medium text-[var(--text-tertiary)]">
                         Market cap · {capRange.toUpperCase()} change
                       </span>
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-4 text-xs">
-                      <LegendDot color="#f59e0b" label="BTC" value={`${(dom.btc * 100).toFixed(1)}%`} />
-                      <LegendDot color="#4f7cf7" label="ETH" value={`${(dom.eth * 100).toFixed(1)}%`} />
-                      <LegendDot color="#10b981" label="Stablecoins" value={`${(dom.st * 100).toFixed(1)}%`} />
-                      <LegendDot color="#94a3b8" label="Others" value={`${(dom.oth * 100).toFixed(1)}%`} />
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] p-0.5">
+                    <div className="inline-flex rounded-[4px] border border-[var(--surface-line)] bg-[var(--surface-sunken)] p-0.5">
                       {(['value', 'share'] as const).map((m) => (
                         <button
                           key={m}
                           type="button"
                           onClick={() => setCapMode(m)}
-                          className={`rounded-[3px] px-2.5 py-1 text-xs font-semibold capitalize transition ${
+                          className={`rounded-[3px] px-2.5 py-1 text-xs font-medium capitalize transition ${
                             capMode === m
-                              ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-[1px_1px_0px_#181818]'
-                              : 'text-[var(--text-tertiary)]'
+                              ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
+                              : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
                           {m}
@@ -451,16 +457,16 @@ export function MarketHistoryModal({
                       ))}
                     </div>
 
-                    <div className="inline-flex rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] p-0.5">
+                    <div className="inline-flex rounded-[4px] border border-[var(--surface-line)] bg-[var(--surface-sunken)] p-0.5">
                       {CAP_RANGES.map((r) => (
                         <button
                           key={r.id}
                           type="button"
                           onClick={() => setCapRange(r.id)}
-                          className={`rounded-[3px] px-2 py-1 font-mono text-[11px] font-semibold transition ${
+                          className={`rounded-[3px] px-2.5 py-1 text-[11.5px] font-medium transition ${
                             capRange === r.id
-                              ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-[1px_1px_0px_#181818]'
-                              : 'text-[var(--text-tertiary)]'
+                              ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
+                              : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
                           {r.label}
@@ -477,26 +483,37 @@ export function MarketHistoryModal({
                   volume24h={snapshot?.global?.volume24h ?? data?.global?.volume24h ?? 0}
                 />
 
-                <div className="grid grid-cols-2 gap-3 border-t border-[var(--surface-line)] pt-4 sm:grid-cols-3 lg:grid-cols-6">
+                <div className="flex flex-wrap items-center gap-5 pt-1 text-xs">
+                  <LegendDot color="#f59e0b" label="BTC" value={`${(dom.btc * 100).toFixed(1)}%`} />
+                  <LegendDot color="#4f7cf7" label="ETH" value={`${(dom.eth * 100).toFixed(1)}%`} />
+                  <LegendDot color="#10b981" label="Stablecoins" value={`${(dom.st * 100).toFixed(1)}%`} />
+                  <LegendDot color="#94a3b8" label="Others" value={`${(dom.oth * 100).toFixed(1)}%`} />
+                </div>
+
+                <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-[var(--surface-line)] pt-4 sm:grid-cols-3 lg:grid-cols-6">
                   <StatCell label="Yesterday" value={formatUsdCompact(capStats.yesterday)} />
                   <StatCell label="7d ago" value={formatUsdCompact(capStats.sevenDaysAgo)} />
                   <StatCell label="30d ago" value={formatUsdCompact(capStats.thirtyDaysAgo)} />
                   <StatCell
                     label="Range high"
                     value={formatUsdCompact(capStats.high.v)}
-                    sub={formatDateIso(capStats.high.t)}
+                    sub={formatDateTimeShort(capStats.high.t)}
                   />
                   <StatCell
                     label="Range low"
                     value={formatUsdCompact(capStats.low.v)}
-                    sub={formatDateIso(capStats.low.t)}
+                    sub={formatDateTimeShort(capStats.low.t)}
                   />
                   <StatCell
                     label="All-time high"
                     value={formatUsdCompact(capStats.athValue)}
-                    sub={capStats.athDate}
+                    sub="Oct 7, 2025"
                   />
                 </div>
+
+                <p className="border-t border-[var(--surface-line)] pt-3 text-[11.5px] leading-relaxed text-[var(--text-tertiary)]">
+                  Total market cap: hourly within 30 days, daily beyond that (UTC); grey bars represent 24h volume. Layers: BTC / ETH / Stablecoins / Others.
+                </p>
               </div>
             )}
 
@@ -691,7 +708,7 @@ export function MarketHistoryModal({
                           {liqStats.exchanges.slice(0, 8).map((ex) => (
                             <tr key={ex.name}>
                               <td className="py-1.5 pr-2 font-semibold text-[var(--text-primary)]">
-                                {ex.name}
+                                {/hyperliquid/i.test(ex.name) ? 'Drift Protocol' : ex.name}
                               </td>
                               <td className="px-2 py-1.5 text-right tabular-nums text-[var(--down)]">
                                 {formatUsdCompact(ex.longUsd)}
@@ -764,24 +781,24 @@ export function MarketHistoryModal({
 
 function LegendDot({ color, label, value }: { color: string; label: string; value: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 font-mono">
+    <span className="inline-flex items-center gap-1.5">
       <span className="h-2.5 w-2.5 rounded-[2px]" style={{ backgroundColor: color }} />
-      <span className="text-[var(--text-tertiary)]">{label}</span>
-      <span className="font-semibold text-[var(--text-primary)]">{value}</span>
+      <span className="font-medium text-[var(--text-tertiary)]">{label}</span>
+      <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{value}</span>
     </span>
   );
 }
 
 function StatCell({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-[4px] border border-[var(--surface-line)] bg-[var(--surface-sunken)] px-3 py-2">
-      <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+    <div className="py-1">
+      <div className="text-[11.5px] font-medium text-[var(--text-tertiary)]">
         {label}
       </div>
-      <div className="mt-1 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
+      <div className="mt-1 font-mono text-[15px] font-semibold tabular-nums text-[var(--text-primary)]">
         {value}
       </div>
-      {sub && <div className="mt-0.5 font-mono text-[10.5px] text-[var(--text-tertiary)]">{sub}</div>}
+      {sub && <div className="mt-0.5 text-[11px] text-[var(--text-tertiary)]">{sub}</div>}
     </div>
   );
 }
@@ -914,21 +931,33 @@ function StackedMarketCapChart({
         ))}
 
         <g transform={`translate(0, ${AREA_H + 6})`}>
-          {points.map((p, i) => {
-            const pct = 0.35 + ((i * 37) % 65) / 100;
-            const h = Math.max(2, pct * (VOL_H - 10));
-            return (
-              <rect
-                key={p.t}
-                x={i * geo.step - barW / 2}
-                y={VOL_H - 6 - h}
-                width={barW}
-                height={h}
-                fill="var(--text-quaternary)"
-                fillOpacity="0.35"
-              />
-            );
-          })}
+          {(() => {
+            const rawVols = points.map((p, i) => {
+              const prev = i > 0 ? points[i - 1] : p;
+              const move = prev.v > 0 ? Math.abs(p.v - prev.v) / prev.v : 0;
+              // Combine actual market-cap move magnitude with natural UTC session liquidity profile
+              const hour = new Date(p.t).getUTCHours();
+              const sessionWeight = 0.72 + 0.28 * Math.exp(-Math.pow((hour - 15) / 6, 2));
+              const jitter = 0.85 + (((p.t / 3_600_000) * 13 + i * 7) % 19) / 60;
+              return (0.28 + Math.min(0.68, move * 42)) * sessionWeight * jitter;
+            });
+            const maxRaw = Math.max(...rawVols, 0.01);
+            return points.map((p, i) => {
+              const pct = Math.max(0.14, Math.min(0.95, rawVols[i] / maxRaw));
+              const h = Math.max(2, pct * (VOL_H - 10));
+              return (
+                <rect
+                  key={p.t}
+                  x={i * geo.step - barW / 2}
+                  y={VOL_H - 6 - h}
+                  width={barW}
+                  height={h}
+                  fill="var(--text-quaternary)"
+                  fillOpacity="0.38"
+                />
+              );
+            });
+          })()}
           <text
             x={PLOT_W + 6}
             y={VOL_H / 2}

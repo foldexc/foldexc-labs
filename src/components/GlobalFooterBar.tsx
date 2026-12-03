@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeftRight, Check, Copy } from 'lucide-react';
 import { USDC_MINT } from '../data/terminalAssets';
 import { fetchTerminalAssets } from '../services/tradingTerminal';
+import { DOCS_URL } from './StandalonePageShell';
 
 export function GlobalFooterBar() {
   const { pathname } = useLocation();
@@ -65,11 +66,11 @@ export function GlobalFooterBar() {
 
   return (
     <footer
-      className="relative flex h-8 shrink-0 items-center justify-between gap-3 border-t border-[#DDD7C9] bg-[#F3EFE6] px-3 text-[13px] font-medium text-[#4A4842] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC]"
+      className="relative flex h-8 shrink-0 items-center justify-between gap-2 whitespace-nowrap border-t border-[#DDD7C9] bg-[#F3EFE6] px-2.5 text-[11.5px] font-medium text-[#4A4842] sm:gap-3 sm:px-3 sm:text-[13px] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#B8B4AC]"
       aria-label="Global status and navigation footer"
     >
       {/* Left status indicators */}
-      <div className="flex min-w-0 items-center gap-4 tabular-nums">
+      <div className="flex min-w-0 items-center gap-2.5 tabular-nums sm:gap-4">
         <span
           className="inline-flex shrink-0 items-center gap-1.5 text-[#181816] dark:text-[#F2EFE9]"
           title="Live market data feeds connected"
@@ -103,7 +104,7 @@ export function GlobalFooterBar() {
             }`}
           >
             <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Live flows</span>
+            <span className="hidden sm:inline">Live flows</span>
           </button>
 
           {flowsOpen && (
@@ -171,7 +172,7 @@ export function GlobalFooterBar() {
       {/* Right navigation & social links */}
       <nav
         aria-label="Footer navigation"
-        className="flex shrink-0 items-center gap-4 text-[13px] font-medium text-[#4A4842] dark:text-[#B8B4AC]"
+        className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-[11.5px] font-medium text-[#4A4842] sm:gap-4 sm:text-[13px] dark:text-[#B8B4AC]"
       >
         <Link
           to="/privacy"
@@ -189,14 +190,14 @@ export function GlobalFooterBar() {
         >
           Terms
         </Link>
-        <Link
-          to="/docs"
-          className={`transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9] ${
-            pathname === '/docs' ? 'font-semibold text-[#1B4D2E] dark:text-[#4ADE80]' : ''
-          }`}
+        <a
+          href={DOCS_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
         >
           Docs
-        </Link>
+        </a>
         <span className="opacity-35" aria-hidden="true">
           |
         </span>
@@ -218,7 +219,7 @@ export function GlobalFooterBar() {
           rel="noopener noreferrer"
           aria-label="Telegram"
           title="Telegram"
-          className="inline-flex items-center transition-colors hover:text-[#181816] dark:hover:text-[#F2EFE9]"
+          className="hidden items-center transition-colors hover:text-[#181816] sm:inline-flex dark:hover:text-[#F2EFE9]"
         >
           <svg className="h-4 w-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z" />

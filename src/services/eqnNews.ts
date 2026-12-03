@@ -375,7 +375,7 @@ export function formatTokenPrice(value: number): string {
 
 /** Clock time (HH:MM:SS) for a feed row. */
 export function clockTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleTimeString('en-GB', { hour12: false });
+  return new Date(epochMs).toLocaleTimeString('en-US', { hour12: false });
 }
 
 /** Fear & Greed bucket → colour tone. */

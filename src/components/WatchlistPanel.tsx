@@ -14,9 +14,11 @@ import { CoinLogo } from './CoinLogo';
  */
 
 /** Coins the watchlist tracks by default. */
-const DEFAULT_WATCHLIST = ['SOL', 'BTC', 'ETH', 'HYPE', 'JUP'];
+const DEFAULT_WATCHLIST = ['SOL', 'BTC', 'ETH', 'JUP', 'ORCA'];
 
 const WATCHLIST_KEY = 'foldexc-watchlist';
+
+const NON_SOLANA_WATCH = new Set(['HYPE', 'NEAR', 'XMR', 'ZEC', 'BERA', 'MON', 'STRK', 'ZRO', 'ENA', 'LIT']);
 
 /** Read the user's watchlist, falling back to the defaults. */
 function useWatchlist(): [string[], (next: string[]) => void] {
@@ -24,7 +26,9 @@ function useWatchlist(): [string[], (next: string[]) => void] {
     if (typeof window === 'undefined') return DEFAULT_WATCHLIST;
     try {
       const raw = localStorage.getItem(WATCHLIST_KEY);
-      const parsed = raw ? (JSON.parse(raw) as string[]) : null;
+      const parsed = raw
+        ? (JSON.parse(raw) as string[]).filter((s) => !NON_SOLANA_WATCH.has(String(s).toUpperCase()))
+        : null;
       return parsed && parsed.length ? parsed : DEFAULT_WATCHLIST;
     } catch {
       return DEFAULT_WATCHLIST;

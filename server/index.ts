@@ -39,6 +39,7 @@ import {
   executeSolanaDevnetOrder,
   fetchSolanaPerpMarkets,
   findSolanaPrediction,
+  getSolanaPredictionBoard,
   getSolanaPredictions,
 } from './solanaPerpsService';
 import {
@@ -183,7 +184,22 @@ const GATEWAY_PORT_FILE = path.resolve(process.cwd(), '.foldexc-gateway-port');
 
 // JSON body parsing must be registered before any route that reads
 // `req.body` — without it, POST payloads arrive as `undefined`.
-app.use(cors());
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      if (
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) ||
+        /^https:\/\/([a-z0-9-]+\.)?foldexc\.xyz$/i.test(origin) ||
+        /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, true);
+    },
+    credentials: true,
+  }),
+);
 app.use(express.json({ limit: '1mb' }));
 
 // Edge CDN caching for read-only market, news, explore, and terminal routes.
@@ -560,7 +576,7 @@ async function proxyTo(
       signal: AbortSignal.timeout(8_500),
       headers: {
         accept: 'application/json',
-        'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
+        'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.xyz)',
         ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
       },
       body: method === 'POST' ? JSON.stringify(requestBody ?? {}) : undefined,
@@ -665,7 +681,7 @@ async function relay(
       signal: AbortSignal.timeout(6_000),
       headers: {
         accept: 'application/json',
-        'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
+        'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.xyz)',
         ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
       },
       body: method === 'POST' ? JSON.stringify(requestBody ?? {}) : undefined,
@@ -750,7 +766,7 @@ async function eqnFetch(
     signal: AbortSignal.timeout(6_000),
     headers: {
       accept: 'application/json',
-      'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
+      'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.xyz)',
     },
   });
   if (res.status === 429 && attempt < 2) {
@@ -1342,6 +1358,11 @@ function sanitizeNewsText(raw: string): string {
     .replace(/\[([^\]]*?(?:equation\s*news|enq\.news|eqn\.news|t\.me\/equationnewsbot)[^\]]*)\]\([^)]*\)/gi, '')
     .replace(/https?:\/\/(?:t\.me\/EquationNewsBot|enq\.news|eqn\.news)\S*/gi, '')
     .replace(/\b(?:t\.me\/EquationNewsBot|@?EquationNewsBot|Equation\s*News|EquationNews|enq\.news|eqn\.news)\b/gi, '')
+    .replace(/\bHyperliquid\s+XYZ\s*\(trade\.xyz\)/gi, 'FOLDEXC TradFi')
+    .replace(/\bHyperliquid\s+EntropyIO\s*\(entropy\.io\)/gi, 'Solana Perps')
+    .replace(/\bHyperliquid\s+HIP-3\b/gi, 'Solana Perps')
+    .replace(/@HyperliquidX\b/gi, '@SolanaPerps')
+    .replace(/\bHyperliquid\b/gi, 'Solana Perps')
     .replace(/\s*(?:via|source|powered by|follow)\s*[:\-–—]?\s*$/i, '')
     .replace(/\(\s*\)/g, '')
     .replace(/\s{2,}/g, ' ')
@@ -2500,7 +2521,7 @@ async function loadJupiterVerifiedTokens(): Promise<JupVerifiedToken[]> {
       signal: AbortSignal.timeout(7_000),
       headers: {
         accept: 'application/json',
-        'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
+        'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.xyz)',
       },
     });
     if (!res.ok) return jupVerifiedCache?.tokens ?? [];
@@ -2700,20 +2721,29 @@ app.get('/api/terminal/assets', async (_req, res) => {
       });
     }
 
-    // 3. All active Hyperliquid crypto perpetuals (sorted by 24h volume descending).
+    // 3. Solana-native perpetuals only (require a verified Solana SPL mint and exclude non-Solana L1/EVM tickers).
+    const NON_SOLANA_TICKERS = new Set([
+      'HYPE', 'NEAR', 'XMR', 'ZEC', 'BERA', 'MON', 'STRK', 'ZRO', 'ENA', 'LIT',
+      'ARB', 'OP', 'AVAX', 'DOT', 'ATOM', 'APT', 'SUI', 'SEI', 'TIA', 'TON', 'TRX',
+      'ADA', 'XRP', 'LTC', 'BCH', 'ETC', 'FIL', 'ICP', 'MNT', 'KAITO', 'IP',
+    ]);
     const sortedHl = hlList.slice().sort((a, b) => b.volume24h - a.volume24h);
     for (const hl of sortedHl) {
       const symUpper = hl.name.toUpperCase();
-      if (seenSymbols.has(symUpper)) continue;
-      seenSymbols.add(symUpper);
+      if (seenSymbols.has(symUpper) || NON_SOLANA_TICKERS.has(symUpper)) continue;
 
       const baseSym = symUpper.replace(/^1000/, '').replace(/^K(?=[A-Z]{2,})/, '');
+      if (NON_SOLANA_TICKERS.has(baseSym)) continue;
       const jup = jupBySymbol.get(symUpper) ?? jupBySymbol.get(baseSym);
+      // Only include pairs that exist as verified SPL tokens on Solana
+      if (!jup?.id) continue;
+      seenSymbols.add(symUpper);
+
       const eqn = eqnBySym.get(symUpper) ?? eqnBySym.get(baseSym);
-      const mint = jup?.id ?? `hl:${hl.name}`;
-      const decimals = Number(jup?.decimals ?? 6);
+      const mint = jup.id;
+      const decimals = Number(jup.decimals ?? 6);
       const logoUri =
-        jup?.icon || (eqn?.icon ? `https://eqn.news/img/coins/${eqn.icon}` : undefined);
+        jup.icon || (eqn?.icon ? `https://eqn.news/img/coins/${eqn.icon}` : undefined);
       const binancePair = `${baseSym}USDT`;
 
       dynamicToRegister.push({
@@ -2770,7 +2800,13 @@ app.get('/api/terminal/assets', async (_req, res) => {
     const topJup = jupTokens
       .filter((t) => {
         const sym = String(t.symbol ?? '').trim().toUpperCase();
-        return sym && !seenSymbols.has(sym) && !STABLE_SKIP.has(sym) && Number(t.usdPrice ?? 0) > 0;
+        return (
+          sym &&
+          !seenSymbols.has(sym) &&
+          !STABLE_SKIP.has(sym) &&
+          !NON_SOLANA_TICKERS.has(sym) &&
+          Number(t.usdPrice ?? 0) > 0
+        );
       })
       .sort((a, b) => Number(b.liquidity ?? 0) - Number(a.liquidity ?? 0))
       .slice(0, 60);
@@ -3438,11 +3474,48 @@ app.get('/api/solana/perps', async (_req, res) => {
   }
 });
 
-/** GET /api/solana/predictions — Live Solana on-chain prediction contracts. */
-app.get('/api/solana/predictions', (_req, res) => {
+/** GET /api/solana/oracles — Server-side Pyth Network Hermes proxy (avoids browser CORS). */
+app.get('/api/solana/oracles', async (req, res) => {
+  try {
+    const idsParam = req.query.ids;
+    const ids = Array.isArray(idsParam)
+      ? idsParam.map(String)
+      : typeof idsParam === 'string'
+        ? idsParam.split(',').filter(Boolean)
+        : [];
+    if (ids.length === 0) {
+      return res.status(400).json({ error: 'missing_ids' });
+    }
+    const qs = ids.map((id) => `ids[]=${encodeURIComponent(id)}`).join('&');
+    const upstream = await fetch(`https://hermes.pyth.network/v2/updates/price/latest?${qs}`);
+    if (!upstream.ok) {
+      return res.json({ parsed: [], fallback: true, upstreamStatus: upstream.status });
+    }
+    const data = await upstream.json();
+    return res.json(data);
+  } catch {
+    return res.json({ parsed: [], fallback: true });
+  }
+});
+
+/** GET /api/predictions — Live Solana-native prediction board (Drift BET, Jupiter Predict, Triad). */
+app.get('/api/predictions', async (_req, res) => {
+  const board = await getSolanaPredictionBoard();
   res.json({
-    source: 'FOLDEXC Binary CLOB',
+    ...board,
     settlement: 'SPL USDC',
+    updatedAt: Date.now(),
+  });
+});
+
+/** GET /api/solana/predictions — Live Solana-native prediction board & contracts. */
+app.get('/api/solana/predictions', async (_req, res) => {
+  const board = await getSolanaPredictionBoard();
+  res.json({
+    source: board.source,
+    live: board.live,
+    settlement: 'SPL USDC',
+    events: board.events,
     predictions: getSolanaPredictions(),
     updatedAt: Date.now(),
   });

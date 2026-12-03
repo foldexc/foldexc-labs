@@ -34,7 +34,7 @@ export const CONFIG: FoldexcConfig = {
       : 'https://api.devnet.solana.com'),
   payshBaseUrl: (import.meta.env.VITE_PAYSH_BASE_URL as string) || 'https://api.pay.sh',
   payshReceiver: (import.meta.env.VITE_PAYSH_RECEIVER as string) || '2wHkF9kjHUbXvZQ9SDRrupQQhweGB1zvYy4YzeDFWVfZ',
-  appOrigin: (import.meta.env.VITE_APP_ORIGIN as string) || 'https://foldexc.app',
+  appOrigin: (import.meta.env.VITE_APP_ORIGIN as string) || 'https://foldexc.xyz',
   usdcMint: import.meta.env.VITE_SOLANA_NETWORK === 'mainnet-beta' ? MAINNET_USDC : DEVNET_USDC,
   solNativeMint: 'So11111111111111111111111111111111111111112',
   jupiterBaseUrl: 'https://lite-api.jup.ag',

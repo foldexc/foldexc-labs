@@ -54,6 +54,12 @@ const SYMBOL_LOGO_FALLBACK: Record<string, string> = {
   TRUMP: 'https://assets.coingecko.com/coins/images/53746/small/trump.png',
   MELANIA: 'https://assets.coingecko.com/coins/images/53775/small/melania.jpg',
   FARTCOIN: 'https://assets.coingecko.com/coins/images/50891/small/fart.jpg',
+  SNX: 'https://assets.coingecko.com/coins/images/3406/small/SNX.png',
+  RLUSD: 'https://assets.coingecko.com/coins/images/52157/small/RLUSD.png',
+  ORCA: 'https://assets.coingecko.com/coins/images/17547/small/Orca_Logo.png',
+  DRIFT: 'https://assets.coingecko.com/coins/images/37509/small/drift.png',
+  JTO: 'https://assets.coingecko.com/coins/images/33228/small/jto.png',
+  HNT: 'https://assets.coingecko.com/coins/images/4284/small/Helium_HNT.png',
 };
 
 const MONOGRAM_PALETTE = [
@@ -73,9 +79,15 @@ function monogramBg(symbol?: string): string {
   return MONOGRAM_PALETTE[Math.abs(hash) % MONOGRAM_PALETTE.length];
 }
 
-/** Strip Hyperliquid multiplier prefixes (`kBONK` -> `BONK`, `1000PEPE` -> `PEPE`). */
+/** Strip derivative suffixes & multiplier prefixes (`SNXXUSDT` -> `SNX`, `1000PEPE` -> `PEPE`). */
 function normalizeCryptoSymbol(sym: string): string {
-  const upper = sym.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  let upper = sym
+    .trim()
+    .toUpperCase()
+    .replace(/-?PERP$/i, '')
+    .replace(/(USDT|USDC)$/i, '')
+    .replace(/[^A-Z0-9]/g, '');
+  if (upper === 'SNXX') return 'SNX';
   if (/^1000[A-Z]{2,}$/.test(upper)) return upper.slice(4);
   if (sym.startsWith('k') && sym.length >= 4 && sym[1] === sym[1].toUpperCase()) {
     return upper.slice(1);
@@ -83,14 +95,16 @@ function normalizeCryptoSymbol(sym: string): string {
   return upper;
 }
 
-/** Strip `xyz:` / trailing `x` / `on` for tokenized equities (`ARMx` -> `ARM`). */
+/** Strip `xyz:` / trailing `x` / `on` / `B` for tokenized equities (`NVDAx` -> `NVDA`, `PYPLB` -> `PYPL`). */
 function normalizeEquityTicker(sym: string): string {
-  return sym
+  const cleaned = sym
     .trim()
     .replace(/^xyz:/i, '')
     .replace(/(x|on)$/i, '')
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
+  if (cleaned === 'PYPLB') return 'PYPL';
+  return cleaned;
 }
 
 /**
@@ -113,7 +127,6 @@ const EQUITY_LOGO_OVERRIDES: Record<string, string> = {
   ALIBABA: 'https://assets.parqet.com/logos/symbol/BABA?format=png',
   BABA: 'https://assets.parqet.com/logos/symbol/BABA?format=png',
   MUU: 'https://assets.parqet.com/logos/symbol/MU?format=png',
-  SNXX: 'https://assets.parqet.com/logos/symbol/SNX?format=png',
 };
 
 /**
@@ -444,6 +457,13 @@ export function CoinLogo({
     const cryptoFallback = SYMBOL_LOGO_FALLBACK[cleanCrypto];
     if (cryptoFallback && !candidates.includes(cryptoFallback)) {
       candidates.push(cryptoFallback);
+    }
+    if (cleanCrypto) {
+      const lower = cleanCrypto.toLowerCase();
+      const coincapUrl = `https://assets.coincap.io/assets/icons/${lower}@2x.png`;
+      const spothqUrl = `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${lower}.png`;
+      if (!candidates.includes(coincapUrl)) candidates.push(coincapUrl);
+      if (!candidates.includes(spothqUrl)) candidates.push(spothqUrl);
     }
   }
 

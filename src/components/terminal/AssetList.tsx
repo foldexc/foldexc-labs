@@ -28,16 +28,14 @@ import { CoinLogo, Num, deltaTone } from './TerminalPrimitives';
  * above the chart has no tabs of its own, so the same control is never
  * rendered twice on one screen.
  */
-type ExtraFilter = 'all' | 'crypto' | 'stonk' | 'prediction' | 'solana_dex' | 'gainers';
+type ExtraFilter = 'all' | 'crypto' | 'solana_dex' | 'gainers';
 
 const FILTERS: Array<{
   id: ExtraFilter;
   label: string;
 }> = [
   { id: 'all', label: 'All' },
-  { id: 'crypto', label: 'Crypto' },
-  { id: 'stonk', label: 'Stonks' },
-  { id: 'prediction', label: 'Predictions' },
+  { id: 'crypto', label: 'Solana Perps' },
   { id: 'solana_dex', label: 'Solana DEX' },
   { id: 'gainers', label: 'Top Gainers' },
 ];
@@ -89,7 +87,7 @@ export function AssetList({
     filter === 'watchlist' ? 'lists' : 'signal',
   );
   const [extraFilter, setExtraFilter] = useState<ExtraFilter>(
-    filter === 'crypto' || filter === 'stonk' ? filter : 'all',
+    filter === 'crypto' ? 'crypto' : 'all',
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(true);
@@ -188,16 +186,12 @@ export function AssetList({
 
   const rows = useMemo(() => {
     const clean = query.trim().toLowerCase();
-    let list = assets;
+    let list = assets.filter((a) => a.category === 'crypto');
 
     if (panelMode === 'lists' || filter === 'watchlist') {
       list = list.filter((a) => a.watch || starred.includes(a.symbol));
     } else if (extraFilter === 'crypto' || filter === 'crypto') {
-      list = list.filter((a) => a.category === 'crypto');
-    } else if (extraFilter === 'stonk' || filter === 'stonk') {
-      list = list.filter((a) => a.category === 'stonk');
-    } else if (extraFilter === 'prediction' || filter === 'prediction') {
-      list = list.filter((a) => a.category === 'prediction');
+      list = list.filter((a) => Boolean(a.perpCoin));
     } else if (extraFilter === 'solana_dex') {
       list = list.filter((a) => a.category === 'crypto' && !a.mint.startsWith('hl:'));
     } else if (extraFilter === 'gainers') {
@@ -215,7 +209,7 @@ export function AssetList({
           a.mint.toLowerCase().includes(clean),
       );
 
-      if (extraFilter !== 'stonk' && panelMode !== 'lists' && remoteHits.length > 0) {
+      if (panelMode !== 'lists' && remoteHits.length > 0) {
         const seenMints = new Set(list.map((a) => a.mint));
         const extra = remoteHits.filter((r) => !seenMints.has(r.mint));
         list = [...list, ...extra];
@@ -276,10 +270,10 @@ export function AssetList({
               setPanelMode('signal');
               if (filter === 'watchlist') onFilterChange('all');
             }}
-            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+            className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
               panelMode === 'signal'
-                ? 'shadow-sm [background:var(--term-panel)] [color:var(--term-fg)]'
-                : '[color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
+                ? 'border-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                : 'border-transparent [color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
             }`}
           >
             Signal
@@ -290,10 +284,10 @@ export function AssetList({
               setPanelMode('lists');
               onFilterChange('watchlist');
             }}
-            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+            className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
               panelMode === 'lists'
-                ? 'shadow-sm [background:var(--term-panel)] [color:var(--term-fg)]'
-                : '[color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
+                ? 'border-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                : 'border-transparent [color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
             }`}
           >
             Lists
@@ -386,7 +380,7 @@ export function AssetList({
 
       {/* ── Filter pills ─────────────────────────────────────────── */}
       {filtersOpen && panelMode === 'signal' && (
-        <div className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto px-2 py-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1 px-2 py-1.5">
           {FILTERS.map((pill) => {
             const on = extraFilter === pill.id;
             return (
@@ -395,14 +389,14 @@ export function AssetList({
                 type="button"
                 onClick={() => {
                   setExtraFilter(pill.id);
-                  if (pill.id === 'crypto' || pill.id === 'stonk') onFilterChange(pill.id);
+                  if (pill.id === 'crypto') onFilterChange(pill.id);
                   else onFilterChange('all');
                 }}
                 aria-pressed={on}
                 className={`inline-flex h-[22px] shrink-0 items-center rounded-full border px-2.5 text-[10.5px]
                   font-medium leading-none transition-colors ${
                     on
-                      ? 'border-[#1B4D2E] bg-[#1B4D2E] text-white dark:border-[#2E7D4B] dark:bg-[#2E7D4B]'
+                      ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
                       : '[border-color:var(--term-line)] [color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
                   }`}
               >
@@ -482,7 +476,7 @@ export function AssetList({
                 gap-2 border-b px-2 py-[6px] transition-colors
                 [border-color:var(--term-line)] ${
                   active
-                    ? '[background:var(--term-sunken)]'
+                    ? 'border-l-2 border-l-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-l-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
                     : 'hover:[background:var(--term-elevated)]'
                 }`}
             >

@@ -416,7 +416,7 @@ export function CandleChart({
             className="cursor-pointer"
             onClick={() => onEventClick?.(ev.time)}
             role="button"
-            aria-label={`News published at ${new Date(ev.time).toLocaleString('en-GB')}`}
+            aria-label={`News published at ${new Date(ev.time).toLocaleString('en-US')}`}
           >
             <circle cx={geo.x(ev.index)} cy={geo.y(candles[ev.index].c)} r="7" fill="transparent" />
             <circle

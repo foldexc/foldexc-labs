@@ -50,7 +50,7 @@ export function ChannelRail({
   const all = total ?? Object.values(counts).reduce((sum, n) => sum + n, 0);
 
   return (
-    <nav className="news-rail-col" aria-label="News channels">
+    <nav className="news-rail-col hidden lg:block" aria-label="News channels">
       <div className="news-rail-sticky">
         <header className="flex items-baseline gap-2">
           <h2 className="text-[15px] font-semibold leading-[1.3] tracking-[-0.01em] text-[var(--text-primary)]">

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Loader2, Search, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
+import { ChevronDown, Loader2, Search, Sparkles, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import {
   fetchChannelCounts,
   fetchNews,
@@ -10,7 +10,8 @@ import {
   type NewsStory,
   type RelatedToken,
 } from '../services/eqnNews';
-import { eqnChannel, eqnSourceLogo } from '../data/eqnChannels';
+import { EQN_CHANNEL_RAIL, eqnChannel, eqnSourceLogo } from '../data/eqnChannels';
+import { assetBySymbol } from '../data/terminalAssets';
 import { registerFeedEquities } from '../services/feedEquities';
 import { ChannelLogo } from '../components/ChannelLogo';
 import { ArticleReader } from '../components/ArticleReader';
@@ -82,6 +83,7 @@ export default function NewsWorkspace() {
   const [soundOn, setSoundOn] = useState(false);
   /** Active channel filter — empty means "the default set". */
   const [channel, setChannel] = useState('');
+  const [mobileChannelsOpen, setMobileChannelsOpen] = useState(false);
 
   useEffect(() => {
     if (channel) {
@@ -369,8 +371,8 @@ export default function NewsWorkspace() {
           onTrade={sendToTrade}
         />
       ) : (
-      <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-5 px-6 py-5 lg:grid-cols-[240px_minmax(0,1fr)_280px]">
-        {/* ── Left · the channels rail ──────────────────────── */}
+      <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-4 px-3 py-3 sm:gap-5 sm:px-6 sm:py-5 lg:grid-cols-[240px_minmax(0,1fr)_280px]">
+        {/* ── Left · the channels rail (Desktop >= 1024px) ── */}
         <ChannelRail
           active={channel}
           counts={counts}
@@ -381,7 +383,44 @@ export default function NewsWorkspace() {
 
         {/* ── Centre · the newswire ─────────────────────────── */}
         <section className="news-feed min-w-0" aria-label="24/7 newswire">
-          <div className="news-feed-card px-5 pb-3 pt-3.5">
+          {/* Mobile/Tablet (< 1024px) horizontal quick channel bar */}
+          <div className="mb-3 flex items-center gap-2 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileChannelsOpen(true)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#DDD7C9] bg-[#FAF8F3] px-3 py-1.5 text-[12px] font-semibold text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9]"
+            >
+              <span>Channels</span>
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+              {[
+                { key: '', label: 'All news' },
+                { key: 'main', label: 'FOLDEXC Wire' },
+                { key: 'tradfi', label: 'Solana Ecosystem' },
+                { key: 'hl', label: 'Solana Perps' },
+                { key: 'tfmoves', label: 'Solana Whale & Perps Moves' },
+              ].map((pill) => {
+                const activePill = channel === pill.key;
+                return (
+                  <button
+                    key={pill.key || 'all'}
+                    type="button"
+                    onClick={() => setChannel(pill.key)}
+                    className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${
+                      activePill
+                        ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                        : 'border-[#DDD7C9] bg-[#FAF8F3] text-[#5C5951] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#A39E93]'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="news-feed-card overflow-hidden px-3.5 pb-3 pt-3 sm:px-5 sm:pt-3.5">
             {/* The unified feed header inside the card. */}
             <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--border-subtle)] pb-3">
               <h1 className="font-editorial text-[20px] font-bold leading-none tracking-[-0.015em] text-[var(--text-primary)]">
@@ -504,6 +543,87 @@ export default function NewsWorkspace() {
       </div>
       )}
 
+      {/* ── Mobile Channels Bottom Sheet (< 1024px) ───────────── */}
+      {mobileChannelsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Select news channel"
+        >
+          <button
+            type="button"
+            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+            onClick={() => setMobileChannelsOpen(false)}
+            aria-label="Close channels"
+          />
+          <div className="relative z-10 max-h-[80dvh] w-full overflow-y-auto rounded-t-2xl border-t border-[#DDD7C9] bg-[#F3EFE6] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl dark:border-[#2A2926] dark:bg-[#161513]">
+            <div className="mb-3 flex items-center justify-between border-b border-[#DDD7C9] pb-2.5 dark:border-[#2A2926]">
+              <span className="font-semibold text-[#141413] dark:text-[#F2EFE9]">News Channels</span>
+              <button
+                type="button"
+                onClick={() => setMobileChannelsOpen(false)}
+                className="rounded-lg p-1 text-[#6E6A61] hover:text-[#141413] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setChannel('');
+                setMobileChannelsOpen(false);
+              }}
+              className={`mb-3 flex w-full items-center justify-between rounded-xl border px-3 py-2 text-[13px] font-medium ${
+                channel === ''
+                  ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                  : 'border-[#DDD7C9] bg-[#FAF8F3] text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9]'
+              }`}
+            >
+              <span>All news</span>
+              <span className="font-mono text-[11px] opacity-80">{channelTotal}</span>
+            </button>
+            <div className="space-y-4">
+              {EQN_CHANNEL_RAIL.map((grp) => (
+                <div key={grp.title}>
+                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#6E6A61] dark:text-[#A39E93]">
+                    {grp.title}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {grp.entries.map((entry) => {
+                      const activeItem = channel === entry.key;
+                      return (
+                        <button
+                          key={entry.key}
+                          type="button"
+                          onClick={() => {
+                            setChannel(entry.key);
+                            setMobileChannelsOpen(false);
+                          }}
+                          className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-[12px] font-medium ${
+                            activeItem
+                              ? 'border-[#1B4D2E] bg-[#1B4D2E]/10 text-[#1B4D2E] dark:border-[#4ADE80] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]'
+                              : 'border-[#DDD7C9] bg-[#FAF8F3] text-[#141413] dark:border-[#2A2926] dark:bg-[#1E1D1A] dark:text-[#F2EFE9]'
+                          }`}
+                        >
+                          <span className="truncate">{entry.label}</span>
+                          {counts[entry.key] > 0 && (
+                            <span className="font-mono text-[10.5px] opacity-70">
+                              {counts[entry.key]}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── In-app article reader ─────────────────────────────── */}
       <ArticleReader
         story={reading}
@@ -550,9 +670,19 @@ function NewsRow({
   onOpenArticle: () => void;
   coinBySymbol: Map<string, MarketCoin>;
 }) {
-  // The feed carries a coin list; the first entry is the pair the
-  // "Trade" button opens.
-  const tradeSymbol = item.coins[0] ?? item.relatedTokens?.[0]?.symbol;
+  // Only enable the Trade button for assets supported on FOLDEXC Solana Terminal.
+  const tradeSymbol = useMemo(() => {
+    const candidates = [
+      ...(item.coins ?? []),
+      ...(item.relatedTokens ?? []).map((t) => t.symbol),
+    ];
+    for (const raw of candidates) {
+      const clean = raw.trim().toUpperCase().replace(/-?PERP$/i, '').replace(/(USDT|USDC)$/i, '');
+      const hit = assetBySymbol(clean) ?? assetBySymbol(`${clean}x`);
+      if (hit) return hit.symbol;
+    }
+    return undefined;
+  }, [item.coins, item.relatedTokens]);
 
   /**
    * The asset pills under a story.
@@ -632,7 +762,7 @@ function NewsRow({
 
       {/* ── The body ─────────────────────────────────────────── */}
       <div
-        className="news-row-body"
+        className="news-row-body min-w-0 overflow-hidden"
         onClick={onOpenArticle}
         role="button"
         tabIndex={0}
@@ -693,7 +823,7 @@ function NewsRow({
 
         {/* ── The asset pills ────────────────────────────────── */}
         {pills.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2 flex max-w-full flex-wrap gap-1.5 overflow-hidden">
             {pills.map((token) => (
               <NewsAssetPill
                 key={token.symbol}

@@ -569,7 +569,7 @@ export function Composer({
           rows={1}
           placeholder={placeholder}
           aria-label="Ask a question or type a /api command"
-          className="block min-h-[56px] max-h-[200px] w-full resize-none bg-transparent px-5 pt-4 pb-2 text-[15px] leading-relaxed text-[var(--text-primary)] outline-none placeholder:text-[#8E8A80] dark:placeholder:text-[#73716A]"
+          className="block min-h-[56px] max-h-[200px] w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[16px] leading-relaxed text-[var(--text-primary)] outline-none placeholder:text-[#8E8A80] sm:px-5 sm:pt-4 sm:text-[15px] dark:placeholder:text-[#73716A]"
         />
 
         {/* ── Toolbar ───────────────────────────────────────────── */}

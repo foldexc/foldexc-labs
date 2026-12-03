@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CoinLogo } from './CoinLogo';
+import { AssetLinksBar } from './AssetLinksBar';
 import { PriceChart } from './PriceChart';
 import { TIMEFRAMES, TIMEFRAME_LABEL, type Timeframe } from '../services/tokenDetail';
 import { formatUsdCompact } from '../services/eqnNews';
@@ -207,6 +208,7 @@ export function SolanaTokenModal({
                     <Copy className="h-3 w-3" />
                   )}
                 </button>
+                <AssetLinksBar symbol={pair?.symbol ?? mint} mint={mint} />
               </div>
             </div>
           </div>

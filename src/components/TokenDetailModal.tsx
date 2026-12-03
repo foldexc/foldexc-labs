@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CoinLogo } from './CoinLogo';
+import { AssetLinksBar } from './AssetLinksBar';
 import { ChannelLogo } from './ChannelLogo';
 import { HistoryChart } from './HistoryChart';
 import { PriceChart } from './PriceChart';
@@ -154,7 +155,67 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
     setHighlight(null);
 
     fetchTokenDetail(symbol, timeframe)
-      .then((d) => {
+      .then(async (d) => {
+        if (cancelled) return;
+        if (d.news.length === 0) {
+          try {
+            const nr = await fetch('/api/news?channel=all&limit=60');
+            if (nr.ok) {
+              const nj = (await nr.json()) as {
+                items?: Array<{
+                  id?: string;
+                  no?: string;
+                  time?: number;
+                  published_ts?: number;
+                  title?: string;
+                  en?: string;
+                  source?: string;
+                  channel?: string;
+                  channelLabel?: string;
+                  coins?: unknown[];
+                  url?: string;
+                  summary?: string;
+                }>;
+              };
+              const symUpper = (d.coin?.symbol || symbol).toUpperCase();
+              const nameUpper = (d.coin?.name || '').trim().toUpperCase();
+              const symRegex = new RegExp(`\\b${symUpper.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+              const matched = (nj.items ?? [])
+                .filter((row) => {
+                  const title = String(row.title ?? row.en ?? '');
+                  const sum = String(row.summary ?? '');
+                  const coinsStr = (Array.isArray(row.coins) ? row.coins : [])
+                    .map((c) => (typeof c === 'string' ? c : String((c as { symbol?: string })?.symbol ?? '')))
+                    .join(' ');
+                  const hay = `${title} ${sum} ${coinsStr}`;
+                  if (symRegex.test(hay)) return true;
+                  if (nameUpper.length >= 3 && hay.toUpperCase().includes(nameUpper)) return true;
+                  return false;
+                })
+                .slice(0, 12)
+                .map((row, idx) => ({
+                  id: String(row.id ?? row.no ?? `rel-${idx}`),
+                  time: Number(row.time ?? row.published_ts ?? Date.now()),
+                  title: String(row.title ?? row.en ?? ''),
+                  source: String(row.source ?? 'FOLDEXC Wire'),
+                  channel: String(row.channel ?? ''),
+                  channelLabel: String(row.channelLabel ?? row.source ?? ''),
+                  coins: Array.isArray(row.coins) ? row.coins.map(String) : [],
+                  url: String(row.url ?? ''),
+                  summary: String(row.summary ?? ''),
+                }));
+              if (matched.length > 0 && !cancelled) {
+                d = {
+                  ...d,
+                  news: matched,
+                  eventTimes: matched.map((m) => m.time),
+                };
+              }
+            }
+          } catch {
+            // keep empty fallback
+          }
+        }
         if (!cancelled) setDetail(d);
       })
       .catch((e: Error) => {
@@ -352,7 +413,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto p-4 sm:p-6"
+      className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto p-0 sm:items-start sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label={coin ? `${coin.symbol} token details` : 'Token details'}
@@ -366,7 +427,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
         tabIndex={-1}
       />
 
-      <div className="relative z-10 my-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-[#DDD7C9] bg-[#F3EFE6] text-[#181816] shadow-2xl dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] animate-fade-in">
+      <div className="relative z-10 my-0 max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-t-2xl border border-[#DDD7C9] bg-[#F3EFE6] text-[#181816] shadow-2xl sm:my-auto sm:max-h-none sm:overflow-hidden sm:rounded-2xl dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] animate-fade-in">
         {/* ── Header ────────────────────────────────────────────── */}
         <div className="flex items-center gap-3 border-b-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] px-5 py-3.5">
           {coin && <CoinLogo hash={coin.icon} symbol={coin.symbol} size={36} />}
@@ -403,6 +464,10 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                   {txzMeta.mint ? ` · ${txzMeta.mint.slice(0, 4)}…${txzMeta.mint.slice(-4)}` : ''}
                 </span>
               )}
+              <AssetLinksBar
+                symbol={coin?.symbol ?? symbol ?? ''}
+                mint={txzMeta?.mint ?? undefined}
+              />
             </div>
           </div>
 
@@ -460,7 +525,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
               {/* Horizontal 7-Day Range Slider Bar */}
               {coin && coin.high7d > coin.low7d && (
                 <div className="w-full max-w-[260px]">
-                  <div className="flex items-center justify-between font-mono text-[10.5px] text-[var(--text-tertiary)]">
+                  <div className="flex items-center justify-between text-[10.5px] font-medium text-[var(--text-tertiary)]">
                     <span>7d low</span>
                     <span>7d range</span>
                     <span>7d high</span>
@@ -510,7 +575,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <span className="flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-tertiary)]">
+                <span className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-tertiary)]">
                   <span className="h-2 w-2 rounded-full bg-[#2563eb]" aria-hidden="true" />
                   News published
                   {detail?.chartSource && (
@@ -519,7 +584,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                 </span>
 
                 <div
-                  className="inline-flex items-center gap-0.5 rounded-[4px] border-[1.5px] border-[var(--ink-border)] bg-[var(--surface-sunken)] p-0.5"
+                  className="inline-flex items-center gap-0.5 rounded-[4px] border border-[var(--surface-line)] bg-[var(--surface-sunken)] p-0.5"
                   role="group"
                   aria-label="Chart timeframe"
                 >
@@ -529,9 +594,9 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                       type="button"
                       onClick={() => setTimeframe(tf)}
                       aria-pressed={timeframe === tf}
-                      className={`rounded-[3px] px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
+                      className={`rounded-[3px] px-2 py-0.5 text-[11px] font-medium transition ${
                         timeframe === tf
-                          ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-[1px_1px_0px_#181818]'
+                          ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
                           : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -592,9 +657,9 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                       color="var(--accent-blue)"
                       format={(v) => formatUsdCompact(v)}
                       formatTime={(t) =>
-                        new Date(t).toLocaleDateString('en-GB', {
-                          day: 'numeric',
+                        new Date(t).toLocaleDateString('en-US', {
                           month: 'short',
+                          day: 'numeric',
                         })
                       }
                       height={240}
@@ -614,9 +679,9 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                     yRange={[0, 100]}
                     format={(v) => String(Math.round(v))}
                     formatTime={(t) =>
-                      new Date(t).toLocaleDateString('en-GB', {
-                        day: 'numeric',
+                      new Date(t).toLocaleDateString('en-US', {
                         month: 'short',
+                        day: 'numeric',
                       })
                     }
                     height={240}
@@ -809,11 +874,13 @@ function RelatedRow({
           {item.channelLabel || item.source}
         </span>
         <span className="font-mono text-[10.5px] tabular-nums text-[var(--text-quaternary)]">
-          {new Date(item.time).toLocaleString('en-GB', {
+          {new Date(item.time).toLocaleString('en-US', {
             month: 'short',
             day: 'numeric',
             hour: '2-digit',
             minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
           })}
         </span>
       </div>

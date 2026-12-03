@@ -44,7 +44,7 @@ export interface EqnChannel {
 
 export const EQN_CHANNELS: EqnChannel[] = [
   { key: 'main', label: 'FOLDEXC Wire', description: 'Main headlines from the FOLDEXC news desk', group: 'main', kind: 'news', logo: 'ch/main.webp' },
-  { key: 'tradfi', label: 'FOLDEXC TradFi', description: 'Stocks and macroeconomics', group: 'main', kind: 'macro', logo: 'ch/tradfi.webp' },
+  { key: 'tradfi', label: 'Solana Ecosystem', description: 'Solana protocol & ecosystem updates', group: 'main', kind: 'macro', logo: 'ch/tradfi.webp' },
   { key: 'binance', label: 'Binance', description: 'Binance exchange announcements', group: 'list', kind: 'listing', logo: 'src/binance.webp' },
   { key: 'tier2', label: 'Tier-2', description: 'Tier-2 exchanges — new listings', group: 'list', kind: 'listing', logo: 'src/okx.webp' },
   { key: 'tier3', label: 'Tier-3', description: 'Tier-3 exchanges', group: 'list', kind: 'listing', logo: 'src/gate.webp' },
@@ -52,7 +52,7 @@ export const EQN_CHANNELS: EqnChannel[] = [
   { key: 'alpha', label: 'Alpha', description: 'Binance Alpha', group: 'list', kind: 'listing', logo: 'src/binance.webp' },
   { key: 'hl', label: 'Solana Perps', description: 'Solana Perps (Drift / Jupiter / Hyperliquid)', group: 'list', kind: 'news', logo: 'src/hyperliquid.webp' },
   { key: 'major', label: 'Big Moves', description: 'Large price moves', group: 'mkt', kind: 'major' },
-  { key: 'tfmoves', label: 'US Stocks', description: 'US stocks with large moves', group: 'mkt', kind: 'major' },
+  { key: 'tfmoves', label: 'Solana Whale & Perps Moves', description: 'Large Solana whale & perps moves', group: 'mkt', kind: 'major' },
   { key: 'oi', label: 'OI', description: 'Open interest changes', group: 'mkt', kind: 'oi', noisy: true },
   { key: 'pricechange', label: 'Price', description: 'Price ticks — very noisy', group: 'mkt', kind: 'price', noisy: true },
   { key: 'cz', label: 'CZ & Yi He', description: 'CZ & Yi He', group: 'feed', kind: 'tweet', logo: 'src/cz.webp' },
@@ -118,7 +118,7 @@ export const EQN_CHANNEL_RAIL: EqnChannelRailGroup[] = [
     title: 'Main channel',
     entries: [
       { key: 'main', label: 'FOLDEXC Wire', logo: 'ch/main.webp' },
-      { key: 'tradfi', label: 'FOLDEXC TradFi', logo: 'ch/tradfi.webp' },
+      { key: 'tradfi', label: 'Solana Ecosystem', logo: 'ch/tradfi.webp' },
     ],
   },
   {
@@ -137,7 +137,7 @@ export const EQN_CHANNEL_RAIL: EqnChannelRailGroup[] = [
     entries: [
       { key: 'pricechange', label: 'Price Moves' },
       { key: 'major', label: 'Crypto Big Moves' },
-      { key: 'tfmoves', label: 'US Stock Big Moves' },
+      { key: 'tfmoves', label: 'Solana Whale & Perps Moves' },
       { key: 'oi', label: 'OI & Price Moves' },
     ],
   },
@@ -222,11 +222,11 @@ const SOURCE_LABELS: Record<string, string> = {
   phoenix_important: 'PhoenixNews',
   tree_news: 'Tree News',
   aggrnews: 'AggrNews',
-  tradfin: 'FOLDEXC TradFi',
+  tradfin: 'Solana Ecosystem',
   upbit_listing: 'Upbit listing',
   upbit_monitor: 'Upbit',
   bithumb_listing: 'Bithumb listing',
-  hyperliquid_hip3_listing: 'Hyperliquid HIP-3 listing',
+  hyperliquid_hip3_listing: 'Solana Perps',
   binance_alpha: 'Binance Alpha',
   binance_wallet_pre_tge: 'Binance Wallet Pre-TGE',
   binance_en: 'Binance',
@@ -259,8 +259,14 @@ const SOURCE_LABELS: Record<string, string> = {
  * every source.
  */
 export function eqnSourceLabel(slug: string | undefined, fallback: string): string {
-  if (!slug) return fallback;
-  return SOURCE_LABELS[slug] ?? fallback;
+  const mapped = slug ? (SOURCE_LABELS[slug] ?? fallback) : fallback;
+  if (/hyperliquid\s*(?:xyz|hip-3|tradfi|equit)/i.test(mapped) || /trade\.xyz/i.test(mapped)) {
+    return 'FOLDEXC TradFi';
+  }
+  if (/hyperliquid|entropy\.io|entropyio/i.test(mapped)) {
+    return 'Solana Perps';
+  }
+  return mapped;
 }
 
 /** Every channel key, in catalog order. */

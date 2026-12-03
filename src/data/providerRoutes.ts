@@ -69,14 +69,14 @@ const DEBUGGER_ROUTE: ProviderRoute = {
  */
 export const PROVIDER_ROUTES: Record<string, ProviderRoute> = {
   /* ── FOLDEXC Live Desks (direct server/liveContext.ts grounding, no debugger.pay.sh) ── */
-  'foldexc/hyperliquid-derivatives': {
-    slug: 'foldexc/hyperliquid-derivatives',
+  'foldexc/drift-perps': {
+    slug: 'foldexc/drift-perps',
     origin: '',
     path: '/api/claude/ask',
     method: 'POST',
     reference: false,
     mode: 'live',
-    label: 'Hyperliquid Derivatives Intelligence',
+    label: 'Drift Protocol Derivatives Intelligence',
   },
   'foldexc/jupiter-spot': {
     slug: 'foldexc/jupiter-spot',

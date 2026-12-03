@@ -180,8 +180,15 @@ export function TickerRibbon({
       {/* Subtle vertical divider */}
       <span className="h-4 w-px shrink-0 [background:var(--term-line)]" aria-hidden="true" />
 
-      {/* Horizontal scrollable ticker items */}
-      <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+      {/* Horizontal scrollable ticker items with smooth edge fade */}
+      <div
+        className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-4"
+        style={{
+          maskImage: 'linear-gradient(to right, black 0%, black calc(100% - 28px), transparent 100%)',
+          WebkitMaskImage:
+            'linear-gradient(to right, black 0%, black calc(100% - 28px), transparent 100%)',
+        }}
+      >
         {items.length === 0 ? (
           <span className="px-2 text-[11px] [color:var(--term-fg-3)]">
             No items in {activeLabel.toLowerCase()} yet

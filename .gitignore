@@ -19,3 +19,6 @@ dist
 
 # Vercel's local build output and cache.
 .vercel
+
+# Temporary REA capture artifacts
+_rea_capture/

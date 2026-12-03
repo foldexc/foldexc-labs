@@ -10,7 +10,7 @@
  * bundled snapshot drifts from the live catalog.
  */
 
-// The FOLDEXC-operated desks (the Hyperliquid perps desk, the Jupiter
+// The FOLDEXC-operated desks (the Drift Protocol perps desk, the Jupiter
 // spot desk and the FOLDEXC wire) live in their own module, but they are
 // part of the same pool the router picks from.
 import { FOLDEXC_PROVIDERS } from './foldexcProviders';
@@ -114,8 +114,8 @@ export const PAYSH_PROVIDERS: PayShProvider[] = [
     "fqn": "arkham/api",
     "slug": "arkham/api",
     "title": "Arkham Intelligence API",
-    "description": "Wallet balances, entity attribution, transfer and exchange-flow tracing, token holders, and Polymarket analytics across 10+ chains — returning labeled entities, portfolio breakdowns, transfer records, and live market data. Paid per request in USDC.",
-    "useCase": "Use for identifying who owns a wallet, tracing transfers and exchange flows, checking balances and portfolios, breaking down token holders, and pulling Polymarket market data on demand.",
+    "description": "Wallet balances, entity attribution, transfer and exchange-flow tracing, token holders, and Solana DEX analytics across 10+ chains — returning labeled entities, portfolio breakdowns, transfer records, and live market data. Paid per request in USDC.",
+    "useCase": "Use for identifying who owns a wallet, tracing transfers and exchange flows, checking balances and portfolios, breaking down token holders, and pulling Solana DEX market data on demand.",
     "category": "finance",
     "categoryLabel": "CRYPTO / FINANCE",
     "tone": "brand",
@@ -267,7 +267,7 @@ export const PAYSH_PROVIDERS: PayShProvider[] = [
     "fqn": "dynamic/checkout",
     "slug": "dynamic/checkout",
     "title": "Dynamic",
-    "description": "Cross-chain payment routing for AI agents. Accepts any token on any chain (ETH, SOL, MATIC, USDC, and 50+ more) and settles to a target token/chain via automatic swap and bridge across EVM networks, Solana, Polygon, Arbitrum, and more.",
+    "description": "Cross-chain payment routing for AI agents. Accepts any token on any chain (ETH, SOL, MATIC, USDC, and 50+ more) and settles to a target token/chain via automatic swap and bridge across EVM networks, Solana, Solana, Solana, and more.",
     "useCase": "Use for cross-chain token swaps to resolve x402 or MPP paywalls; to check agent wallet balances across chains; to bridge any token to USDC on Base/Ethereum; to fund agent MPC wallets via Dynamic's swap and settlement engine.",
     "category": "finance",
     "categoryLabel": "CRYPTO / FINANCE",

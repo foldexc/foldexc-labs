@@ -19,7 +19,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
  * `split` lets two workspaces sit side by side — the common case is AI
  * Chat next to Markets while a position is being sized.
  */
-export type WorkspaceId = 'chat' | 'news' | 'markets' | 'explore' | 'trade';
+export type WorkspaceId = 'chat' | 'news' | 'markets' | 'explore' | 'trade' | 'predictions';
 
 export const WORKSPACES: Array<{
   id: WorkspaceId;
@@ -32,12 +32,12 @@ export const WORKSPACES: Array<{
     id: 'chat',
     label: 'AI Chat',
     description: 'Ask anything — metered APIs, paid per call in USDC',
-    path: '/',
+    path: '/app',
   },
   {
     id: 'news',
     label: 'News',
-    description: 'Live crypto & TradFi headlines from eqn.news',
+    description: 'Live Solana & global crypto market newswire',
     path: '/news',
   },
   {
@@ -55,8 +55,14 @@ export const WORKSPACES: Array<{
   {
     id: 'trade',
     label: 'Trade & Wallet',
-    description: 'Safe Swap, perp actions and AI wallet risk screening',
+    description: 'Solana Perps (Drift & Jupiter), Safe Swap & wallet screening',
     path: '/trade',
+  },
+  {
+    id: 'predictions',
+    label: 'Predictions',
+    description: 'Solana-native prediction markets (Drift BET, Jupiter Predict, Triad)',
+    path: '/predictions',
   },
 ];
 
@@ -66,7 +72,8 @@ export function workspaceFromPath(pathname: string): WorkspaceId | null {
   if (pathname === '/markets' || pathname.startsWith('/markets/')) return 'markets';
   if (pathname === '/explore' || pathname.startsWith('/explore/')) return 'explore';
   if (pathname === '/trade' || pathname.startsWith('/trade/')) return 'trade';
-  if (pathname === '/' || pathname.startsWith('/chat')) return 'chat';
+  if (pathname === '/predictions' || pathname.startsWith('/predictions/')) return 'predictions';
+  if (pathname === '/app' || pathname.startsWith('/app/') || pathname.startsWith('/chat')) return 'chat';
   return null;
 }
 
@@ -170,7 +177,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const sendToChat = useCallback(
     (prompt: string) => {
       setHandoffPrompt(prompt);
-      navigate('/');
+      navigate('/app');
     },
     [navigate],
   );

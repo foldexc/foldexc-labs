@@ -69,9 +69,7 @@ export function NewsAssetPill({
     >
       {isStonk ? (
         <>
-          <span className="news-asset-monogram" aria-hidden="true">
-            {token.symbol.slice(0, 2)}
-          </span>
+          <CoinLogo symbol={token.symbol} category="stonk" size={16} />
           <span className="news-asset-badge">Stock</span>
           <span className="news-asset-symbol">{token.symbol}</span>
         </>

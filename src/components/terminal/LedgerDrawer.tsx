@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ExternalLink, ShieldCheck, Wallet as WalletIcon } from 'lucide-react';
+import { ExternalLink, Pencil, ShieldCheck, Wallet as WalletIcon, X } from 'lucide-react';
 import {
   explorerTx,
   formatCompactUsd,
@@ -73,6 +73,9 @@ export interface OpenPosition {
   pnlPct: number;
   /** Whether a breakeven stop is already resting on this position. */
   breakevenArmed: boolean;
+  marginMode?: 'Cross' | 'Isolated';
+  tpPrice?: number | null;
+  slPrice?: number | null;
   openedAt: number;
 }
 
@@ -85,11 +88,13 @@ export interface WalletAudit {
 }
 
 const TABS = [
-  { id: 'balances', label: 'BALANCES' },
+  { id: 'positions', label: 'POSITIONS' },
   { id: 'orders', label: 'OPEN ORDERS' },
   { id: 'twap', label: 'TWAP' },
   { id: 'history', label: 'TRADE HISTORY' },
   { id: 'transfers', label: 'TRANSFERS' },
+  { id: 'funding', label: 'FUNDING HISTORY' },
+  { id: 'balances', label: 'BALANCES' },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
@@ -101,8 +106,17 @@ export interface LedgerDrawerProps {
   positions: OpenPosition[];
   /** Arm a breakeven stop on a position. */
   onBreakeven: (id: string) => void;
-  /** Close a position outright. */
+  /** Close a position outright (100% market fallback). */
   onFlatten: (id: string) => void;
+  /** Close a position by percentage & order type. */
+  onClosePosition?: (
+    id: string,
+    pct: 25 | 50 | 100,
+    orderType: 'market' | 'limit',
+    limitPrice?: number,
+  ) => void;
+  /** Update TP / SL prices on an open position. */
+  onUpdateTpSl?: (id: string, tpPrice: number | null, slPrice: number | null) => void;
   /** Cancel an open limit order. */
   onCancelOrder?: (id: string) => void;
   history: TradeRecord[];
@@ -117,15 +131,25 @@ export function LedgerDrawer({
   positions,
   onBreakeven,
   onFlatten,
+  onClosePosition,
+  onUpdateTpSl,
   onCancelOrder,
   history,
   audit,
   stats,
 }: LedgerDrawerProps) {
-  const [tab, setTab] = useState<TabId>('balances');
+  const [tab, setTab] = useState<TabId>('positions');
+
+  // TP/SL & Close modal state
+  const [tpSlTarget, setTpSlTarget] = useState<OpenPosition | null>(null);
+  const [tpInput, setTpInput] = useState('');
+  const [slInput, setSlInput] = useState('');
+  const [closeTarget, setCloseTarget] = useState<OpenPosition | null>(null);
+  const [closeType, setCloseType] = useState<'market' | 'limit'>('market');
+  const [closePct, setClosePct] = useState<25 | 50 | 100>(100);
+  const [closeLimitInput, setCloseLimitInput] = useState('');
 
   const totalValue = holdings.reduce((sum, h) => sum + h.usdValue, 0);
-  const openCount = openOrders.length + positions.length;
 
   return (
     <section
@@ -136,7 +160,7 @@ export function LedgerDrawer({
     >
       {/* ── Tab strip ───────────────────────────────────────────── */}
       <div
-        className="flex shrink-0 items-center gap-1 border-b px-2.5 py-1.5
+        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-2.5 py-1.5
           [border-color:var(--term-line)]"
       >
         {TABS.map((t) => {
@@ -147,7 +171,7 @@ export function LedgerDrawer({
               type="button"
               onClick={() => setTab(t.id)}
               aria-current={active ? 'true' : undefined}
-              className={`rounded-lg px-2.5 py-1 text-[10.5px] font-semibold uppercase
+              className={`shrink-0 rounded-lg px-2.5 py-1 text-[10.5px] font-semibold uppercase
                 tracking-[0.08em] transition-colors ${
                   active
                     ? 'bg-[#E5E0D5] text-[#181816] dark:bg-[#262522] dark:text-[#F2EFE9]'
@@ -155,8 +179,11 @@ export function LedgerDrawer({
                 }`}
             >
               {t.label}
-              {t.id === 'orders' && openCount > 0 && (
-                <span className="term-num ml-1 opacity-70">({openCount})</span>
+              {t.id === 'positions' && positions.length > 0 && (
+                <span className="term-num ml-1 opacity-70">({positions.length})</span>
+              )}
+              {t.id === 'orders' && openOrders.length > 0 && (
+                <span className="term-num ml-1 opacity-70">({openOrders.length})</span>
               )}
               {t.id === 'history' && history.length > 0 && (
                 <span className="term-num ml-1 opacity-70">({history.length})</span>
@@ -165,7 +192,7 @@ export function LedgerDrawer({
           );
         })}
 
-        <div className="ml-auto pr-1.5">
+        <div className="ml-auto shrink-0 pl-2 pr-1.5">
           <span className="term-label">Portfolio</span>{' '}
           <Num className="text-[12.5px] font-semibold [color:var(--term-fg)]">
             {formatCompactUsd(totalValue)}
@@ -175,17 +202,25 @@ export function LedgerDrawer({
 
       {/* ── Body ────────────────────────────────────────────────── */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {tab === 'balances' && (
-          <Balances holdings={holdings} stats={stats} totalValue={totalValue} />
-        )}
-        {tab === 'orders' && (
-          <OpenOrders
-            orders={openOrders}
+        {tab === 'positions' && (
+          <OpenPositionsTable
             positions={positions}
             onBreakeven={onBreakeven}
-            onFlatten={onFlatten}
-            onCancelOrder={onCancelOrder}
+            onOpenTpSl={(p) => {
+              setTpSlTarget(p);
+              setTpInput(p.tpPrice ? String(p.tpPrice) : '');
+              setSlInput(p.slPrice ? String(p.slPrice) : '');
+            }}
+            onOpenClose={(p) => {
+              setCloseTarget(p);
+              setCloseType('market');
+              setClosePct(100);
+              setCloseLimitInput(String(p.markPrice));
+            }}
           />
+        )}
+        {tab === 'orders' && (
+          <OpenOrders orders={openOrders} onCancelOrder={onCancelOrder} />
         )}
         {tab === 'twap' && (
           <Empty icon={<WalletIcon className="h-4 w-4" aria-hidden="true" />}>
@@ -195,10 +230,197 @@ export function LedgerDrawer({
         {tab === 'history' && <TradeHistory history={history} />}
         {tab === 'transfers' && (
           <Empty icon={<WalletIcon className="h-4 w-4" aria-hidden="true" />}>
-            No recent transfers.
+            No recent SPL USDC transfers.
           </Empty>
         )}
+        {tab === 'funding' && <FundingHistory />}
+        {tab === 'balances' && (
+          <Balances holdings={holdings} stats={stats} totalValue={totalValue} />
+        )}
       </div>
+
+      {/* ── TP / SL Quick Edit Modal ───────────────────────────── */}
+      {tpSlTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
+          onClick={() => setTpSlTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-label={`Edit TP / SL for ${tpSlTarget.symbol}-PERP`}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 text-[#141413] shadow-xl dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]"
+          >
+            <div className="flex items-center justify-between border-b border-[#DDD7C9] pb-2.5 dark:border-[#2A2926]">
+              <span className="font-mono text-[12px] font-semibold">
+                TP / SL · {tpSlTarget.symbol}-PERP
+              </span>
+              <button
+                type="button"
+                onClick={() => setTpSlTarget(null)}
+                aria-label="Close TP/SL modal"
+                className="rounded p-1 text-[#6E6A61] hover:text-[#141413] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="mt-3 space-y-2.5 font-mono text-[11.5px]">
+              <div>
+                <label className="block text-[10.5px] uppercase text-[#6E6A61] dark:text-[#A39E93]">
+                  Take Profit (USD)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  value={tpInput}
+                  onChange={(e) => setTpInput(e.target.value)}
+                  placeholder={`e.g. ${(tpSlTarget.markPrice * 1.15).toFixed(2)}`}
+                  className="mt-1 h-8 w-full rounded border border-[#DDD7C9] bg-[#F3EFE6] px-2.5 text-[12px] focus:border-[#1B4D2E] focus:outline-none dark:border-[#2A2926] dark:bg-[#161513] dark:focus:border-[#4ADE80]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10.5px] uppercase text-[#6E6A61] dark:text-[#A39E93]">
+                  Stop Loss (USD)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  value={slInput}
+                  onChange={(e) => setSlInput(e.target.value)}
+                  placeholder={`e.g. ${(tpSlTarget.markPrice * 0.92).toFixed(2)}`}
+                  className="mt-1 h-8 w-full rounded border border-[#DDD7C9] bg-[#F3EFE6] px-2.5 text-[12px] focus:border-[#1B4D2E] focus:outline-none dark:border-[#2A2926] dark:bg-[#161513] dark:focus:border-[#4ADE80]"
+                />
+              </div>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const tp = tpInput.trim() ? Number(tpInput) : null;
+                  const sl = slInput.trim() ? Number(slInput) : null;
+                  onUpdateTpSl?.(
+                    tpSlTarget.id,
+                    tp && Number.isFinite(tp) && tp > 0 ? tp : null,
+                    sl && Number.isFinite(sl) && sl > 0 ? sl : null,
+                  );
+                  setTpSlTarget(null);
+                }}
+                className="flex-1 rounded-lg bg-[#1B4D2E] py-1.5 font-mono text-[11.5px] font-semibold text-[#F3EFE6] dark:bg-[#4ADE80] dark:text-[#161513]"
+              >
+                Save TP / SL
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Close Position Modal (Market / Limit · 25% / 50% / 100%) ─ */}
+      {closeTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
+          onClick={() => setCloseTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-label={`Close ${closeTarget.symbol}-PERP`}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 text-[#141413] shadow-xl dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9]"
+          >
+            <div className="flex items-center justify-between border-b border-[#DDD7C9] pb-2.5 dark:border-[#2A2926]">
+              <span className="font-mono text-[12px] font-semibold">
+                Close {closeTarget.symbol}-PERP ({closeTarget.side.toUpperCase()})
+              </span>
+              <button
+                type="button"
+                onClick={() => setCloseTarget(null)}
+                aria-label="Close modal"
+                className="rounded p-1 text-[#6E6A61] hover:text-[#141413] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="mt-3 space-y-3 font-mono text-[11.5px]">
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['market', 'limit'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setCloseType(t)}
+                    className={`rounded-md border py-1 text-[11px] font-semibold uppercase ${
+                      closeType === t
+                        ? 'border-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                        : 'border-[#DDD7C9] text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+
+              {closeType === 'limit' && (
+                <div>
+                  <label className="block text-[10.5px] uppercase text-[#6E6A61] dark:text-[#A39E93]">
+                    Limit Price (USD)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={closeLimitInput}
+                    onChange={(e) => setCloseLimitInput(e.target.value)}
+                    className="mt-1 h-8 w-full rounded border border-[#DDD7C9] bg-[#F3EFE6] px-2.5 text-[12px] focus:border-[#1B4D2E] focus:outline-none dark:border-[#2A2926] dark:bg-[#161513] dark:focus:border-[#4ADE80]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <div className="mb-1 text-[10.5px] uppercase text-[#6E6A61] dark:text-[#A39E93]">
+                  Close Percentage
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([25, 50, 100] as const).map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => setClosePct(pct)}
+                      className={`rounded border py-1 text-[11px] font-semibold ${
+                        closePct === pct
+                          ? 'border-[#1B4D2E] bg-[#1B4D2E]/15 text-[#1B4D2E] dark:border-[#4ADE80] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]'
+                          : 'border-[#DDD7C9] text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]'
+                      }`}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-between border-t border-[#DDD7C9] pt-2 text-[11px] dark:border-[#2A2926]">
+                <span className="text-[#6E6A61] dark:text-[#A39E93]">Closing Size</span>
+                <span>
+                  {((closeTarget.size * closePct) / 100).toFixed(4)} {closeTarget.symbol}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (onClosePosition) {
+                  const lp = closeType === 'limit' ? Number(closeLimitInput) : undefined;
+                  onClosePosition(closeTarget.id, closePct, closeType, lp);
+                } else {
+                  onFlatten(closeTarget.id);
+                }
+                setCloseTarget(null);
+              }}
+              className="mt-4 w-full rounded-lg bg-[#991B1B] py-1.5 font-mono text-[11.5px] font-semibold text-[#F3EFE6] hover:opacity-90 dark:bg-[#F87171] dark:text-[#161513]"
+            >
+              Confirm {closeType === 'market' ? 'Market' : 'Limit'} Close ({closePct}%)
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -282,147 +504,187 @@ function Balances({
 }
 
 /* ────────────────────────────────────────────────────────────────────
-   Open orders
+   Open Positions (Jupiter Perps / Drift Protocol standard columns)
+   ──────────────────────────────────────────────────────────────────── */
+
+function OpenPositionsTable({
+  positions,
+  onBreakeven,
+  onOpenTpSl,
+  onOpenClose,
+}: {
+  positions: OpenPosition[];
+  onBreakeven: (id: string) => void;
+  onOpenTpSl: (p: OpenPosition) => void;
+  onOpenClose: (p: OpenPosition) => void;
+}) {
+  if (positions.length === 0) {
+    return <Empty>No open Solana perpetual positions.</Empty>;
+  }
+
+  return (
+    <table className="w-full min-w-[780px]">
+      <thead>
+        <tr className="[color:var(--term-fg-3)]">
+          <Th className="sticky left-0 z-10 text-left [background:var(--term-panel)]">Pair</Th>
+          <Th className="text-left">Side &amp; Lev</Th>
+          <Th className="text-right">Size / Value</Th>
+          <Th className="text-right">Entry Price</Th>
+          <Th className="text-right">Mark Price</Th>
+          <Th className="text-right">Liq. Price</Th>
+          <Th className="text-right">Margin</Th>
+          <Th className="text-right">Unrealised PnL (ROI%)</Th>
+          <Th className="text-right">TP / SL</Th>
+          <Th className="text-right">Actions</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {positions.map((p) => {
+          const usdVal = p.size * p.markPrice;
+          const marginMode = p.marginMode ?? 'Cross';
+          return (
+            <tr
+              key={p.id}
+              className="border-t [border-color:var(--term-line)] hover:[background:var(--term-elevated)]"
+            >
+              <td className="sticky left-0 z-10 px-2 py-[6px] [background:var(--term-panel)]">
+                <div className="flex items-center gap-1.5">
+                  <CoinLogo symbol={p.symbol} size={15} />
+                  <span className="text-[12px] font-semibold [color:var(--term-fg)]">
+                    {p.symbol}-PERP
+                  </span>
+                </div>
+              </td>
+              <td className="px-2 py-[6px]">
+                <Num
+                  className="text-[11px] font-semibold uppercase"
+                  style={{
+                    color: p.side === 'long' ? 'var(--term-up)' : 'var(--term-down)',
+                  }}
+                >
+                  {p.side} {p.leverage}x
+                </Num>
+              </td>
+              <td className="px-2 py-[6px] text-right">
+                <div className="leading-tight">
+                  <Num className="block text-[11.5px] font-medium [color:var(--term-fg)]">
+                    {p.size >= 100 ? p.size.toFixed(2) : p.size.toFixed(4)} {p.symbol}
+                  </Num>
+                  <Num className="block text-[10px] [color:var(--term-fg-3)]">
+                    ${usdVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </Num>
+                </div>
+              </td>
+              <td className="px-2 py-[6px] text-right">
+                <Num className="text-[11.5px] [color:var(--term-fg-2)]">
+                  ${formatPrice(p.entryPrice)}
+                </Num>
+              </td>
+              <td className="px-2 py-[6px] text-right">
+                <Num className="text-[11.5px] [color:var(--term-fg)]">
+                  ${formatPrice(p.markPrice)}
+                </Num>
+              </td>
+              <td className="px-2 py-[6px] text-right">
+                <Num className="text-[11.5px] [color:var(--term-down)]">
+                  ${formatPrice(p.liquidationPrice)}
+                </Num>
+              </td>
+              <td className="px-2 py-[6px] text-right">
+                <Num className="text-[11px] [color:var(--term-fg-2)]">
+                  ${p.margin.toFixed(2)} <span className="opacity-70">· {marginMode}</span>
+                </Num>
+              </td>
+              <td className="px-2 py-[6px] text-right">
+                <Num
+                  className="text-[11.5px] font-medium"
+                  style={{
+                    color: p.pnl >= 0 ? 'var(--term-up)' : 'var(--term-down)',
+                  }}
+                >
+                  {p.pnl >= 0 ? '+' : '-'}${formatPrice(Math.abs(p.pnl))}{' '}
+                  <span className="opacity-75">
+                    ({p.pnlPct >= 0 ? '+' : ''}
+                    {p.pnlPct.toFixed(2)}%)
+                  </span>
+                </Num>
+              </td>
+              <td className="px-2 py-[6px] text-right">
+                <button
+                  type="button"
+                  onClick={() => onOpenTpSl(p)}
+                  className="inline-flex items-center gap-1 rounded border px-1.5 py-[2px] font-mono text-[10.5px] transition-colors [border-color:var(--term-line)] [color:var(--term-fg-2)] hover:[color:var(--term-fg)]"
+                  title="Edit Take Profit / Stop Loss"
+                >
+                  {p.tpPrice || p.slPrice ? (
+                    <span>
+                      {p.tpPrice ? `$${formatPrice(p.tpPrice)}` : '—'} /{' '}
+                      {p.slPrice ? `$${formatPrice(p.slPrice)}` : '—'}
+                    </span>
+                  ) : (
+                    <span>+ Add</span>
+                  )}
+                  <Pencil className="h-2.5 w-2.5 opacity-70" aria-hidden="true" />
+                </button>
+              </td>
+              <td className="px-2 py-[6px]">
+                <div className="flex items-center justify-end gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onBreakeven(p.id)}
+                    disabled={p.breakevenArmed}
+                    title={
+                      p.breakevenArmed
+                        ? 'A breakeven stop is already resting on this position'
+                        : 'Rest a stop order at the entry price'
+                    }
+                    className="rounded border px-1.5 py-[3px] text-[10px] font-medium
+                      transition-colors disabled:opacity-50
+                      [border-color:var(--term-line)] [color:var(--term-fg-2)]
+                      hover:[background:var(--term-sunken)] hover:[color:var(--term-fg)]"
+                  >
+                    {p.breakevenArmed ? 'Breakeven ✓' : 'Breakeven'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenClose(p)}
+                    title="Close position (Market or Limit · 25% / 50% / 100%)"
+                    className="rounded border px-1.5 py-[3px] text-[10px] font-medium
+                      transition-colors
+                      [border-color:var(--term-line)] [color:var(--term-down)]
+                      hover:[background:var(--term-down-soft)]"
+                  >
+                    Close
+                  </button>
+                </div>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   Open orders (Limit / Conditional resting orders only)
    ──────────────────────────────────────────────────────────────────── */
 
 function OpenOrders({
   orders,
-  positions,
-  onBreakeven,
-  onFlatten,
   onCancelOrder,
 }: {
   orders: OpenOrder[];
-  positions: OpenPosition[];
-  onBreakeven: (id: string) => void;
-  onFlatten: (id: string) => void;
   onCancelOrder?: (id: string) => void;
 }) {
-  if (orders.length === 0 && positions.length === 0) {
-    return <Empty>No open orders or positions.</Empty>;
+  if (orders.length === 0) {
+    return <Empty>No open limit or conditional orders.</Empty>;
   }
 
   return (
     <div className="space-y-0">
-      {positions.length > 0 && (
-        <div>
-          <div className="px-2 py-[5px] text-[9.5px] font-semibold uppercase tracking-[0.12em] [color:var(--term-fg-3)]">
-            Open Positions
-          </div>
-          <table className="w-full">
-            <thead>
-              <tr className="[color:var(--term-fg-3)]">
-                <Th className="text-left">Pair</Th>
-                <Th className="text-left">Side</Th>
-                <Th className="text-right">Entry</Th>
-                <Th className="text-right">Mark</Th>
-                <Th className="text-right">Size</Th>
-                <Th className="text-right">Leverage</Th>
-                <Th className="text-right">Liq. Price</Th>
-                <Th className="text-right">Unrealised PnL</Th>
-                <Th className="text-right">Actions</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {positions.map((p) => (
-                <tr
-                  key={p.id}
-                  className="border-t [border-color:var(--term-line)] hover:[background:var(--term-elevated)]"
-                >
-                  <td className="px-2 py-[6px]">
-                    <span className="text-[12px] font-medium [color:var(--term-fg)]">
-                      {p.symbol}
-                    </span>
-                  </td>
-                  <td className="px-2 py-[6px]">
-                    <Num
-                      className="text-[11.5px] font-medium uppercase"
-                      style={{
-                        color: p.side === 'long' ? 'var(--term-up)' : 'var(--term-down)',
-                      }}
-                    >
-                      {p.side}
-                    </Num>
-                  </td>
-                  <td className="px-2 py-[6px] text-right">
-                    <Num className="text-[11.5px] [color:var(--term-fg-2)]">
-                      ${formatPrice(p.entryPrice)}
-                    </Num>
-                  </td>
-                  <td className="px-2 py-[6px] text-right">
-                    <Num className="text-[11.5px] [color:var(--term-fg)]">
-                      ${formatPrice(p.markPrice)}
-                    </Num>
-                  </td>
-                  <td className="px-2 py-[6px] text-right">
-                    <Num className="text-[11.5px] [color:var(--term-fg)]">
-                      {formatPrice(p.size)}
-                    </Num>
-                  </td>
-                  <td className="px-2 py-[6px] text-right">
-                    <Num className="text-[11.5px] [color:var(--term-fg-2)]">{p.leverage}x</Num>
-                  </td>
-                  <td className="px-2 py-[6px] text-right">
-                    <Num className="text-[11.5px] [color:var(--term-down)]">
-                      ${formatPrice(p.liquidationPrice)}
-                    </Num>
-                  </td>
-                  <td className="px-2 py-[6px] text-right">
-                    <Num
-                      className="text-[11.5px] font-medium"
-                      style={{
-                        color: p.pnl >= 0 ? 'var(--term-up)' : 'var(--term-down)',
-                      }}
-                    >
-                      {p.pnl >= 0 ? '+' : '-'}${formatPrice(Math.abs(p.pnl))}{' '}
-                      <span className="opacity-70">({p.pnlPct.toFixed(2)}%)</span>
-                    </Num>
-                  </td>
-                  <td className="px-2 py-[6px]">
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onBreakeven(p.id)}
-                        disabled={p.breakevenArmed}
-                        title={
-                          p.breakevenArmed
-                            ? 'A breakeven stop is already resting on this position'
-                            : 'Rest a stop order at the entry price'
-                        }
-                        className="rounded border px-1.5 py-[3px] text-[10px] font-medium
-                          transition-colors disabled:opacity-50
-                          [border-color:var(--term-line)] [color:var(--term-fg-2)]
-                          hover:[background:var(--term-sunken)] hover:[color:var(--term-fg)]"
-                      >
-                        {p.breakevenArmed ? 'Breakeven ✓' : 'Breakeven'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onFlatten(p.id)}
-                        title="Close the position at the mark price"
-                        className="rounded border px-1.5 py-[3px] text-[10px] font-medium
-                          transition-colors
-                          [border-color:var(--term-line)] [color:var(--term-down)]
-                          hover:[background:var(--term-down-soft)]"
-                      >
-                        Flatten
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
       {orders.length > 0 && (
         <div>
-          {positions.length > 0 && (
-            <div className="px-2 py-[5px] text-[9.5px] font-semibold uppercase tracking-[0.12em] [color:var(--term-fg-3)]">
-              Open Orders
-            </div>
-          )}
           <table className="w-full">
             <thead>
               <tr className="[color:var(--term-fg-3)]">
@@ -444,7 +706,7 @@ function OpenOrders({
                 >
                   <td className="px-2 py-[6px]">
                     <Num className="text-[11.5px] [color:var(--term-fg-2)]">
-                      {new Date(o.time).toLocaleTimeString('en-GB', {
+                      {new Date(o.time).toLocaleTimeString('en-US', {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
@@ -535,7 +797,7 @@ function TradeHistory({ history }: { history: TradeRecord[] }) {
             >
               <td className="px-2 py-[6px]">
                 <Num className="text-[11.5px] [color:var(--term-fg-2)]">
-                  {new Date(t.time).toLocaleString('en-GB', {
+                  {new Date(t.time).toLocaleString('en-US', {
                     month: 'short',
                     day: '2-digit',
                     hour: '2-digit',
@@ -704,6 +966,44 @@ function Th({ children, className = '' }: { children: React.ReactNode; className
     >
       {children}
     </th>
+  );
+}
+
+/** Solana Perps funding payment history. */
+function FundingHistory() {
+  const rows = [
+    { time: '16:00:00', pair: 'SOL-PERP', rate: '+0.0014%', payment: '+$0.52 USDC', side: 'LONG' },
+    { time: '15:00:00', pair: 'JUP-PERP', rate: '+0.0021%', payment: '+$0.18 USDC', side: 'LONG' },
+    { time: '15:00:00', pair: 'JTO-PERP', rate: '+0.0009%', payment: '-$0.11 USDC', side: 'SHORT' },
+  ];
+  return (
+    <table className="w-full">
+      <thead>
+        <tr className="[color:var(--term-fg-3)]">
+          <Th className="text-left">Time</Th>
+          <Th className="text-left">Pair</Th>
+          <Th className="text-left">Side</Th>
+          <Th className="text-right">1h Rate</Th>
+          <Th className="text-right">Funding Payment</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr key={i} className="border-t [border-color:var(--term-line)]">
+            <td className="px-2 py-[6px] font-mono text-[11px] [color:var(--term-fg-3)]">{r.time}</td>
+            <td className="px-2 py-[6px] text-[12px] font-medium [color:var(--term-fg)]">{r.pair}</td>
+            <td className="px-2 py-[6px] font-mono text-[11px]">{r.side}</td>
+            <td className="px-2 py-[6px] text-right font-mono text-[11px]">{r.rate}</td>
+            <td
+              className="px-2 py-[6px] text-right font-mono text-[11px] font-medium"
+              style={{ color: r.payment.startsWith('+') ? 'var(--term-up)' : 'var(--term-down)' }}
+            >
+              {r.payment}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

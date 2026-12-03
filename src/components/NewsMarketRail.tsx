@@ -177,7 +177,7 @@ export function NewsMarketRail({  snapshot,
 
         <footer className="mt-2.5 flex items-center justify-between text-[11.5px] text-[var(--text-secondary)]">
           <span className="font-mono tabular-nums">
-            updated {new Date(now).toLocaleTimeString('en-GB', { hour12: false })}
+            updated {new Date(now).toLocaleTimeString('en-US', { hour12: false })}
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-primary)] shadow-[1px_1px_0px_var(--border-strong)]">
             <span className="live-dot" aria-hidden="true" />

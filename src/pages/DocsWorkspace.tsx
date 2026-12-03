@@ -96,16 +96,20 @@ const DOC_PAGES: DocPage[] = [
       },
       {
         id: 'launch-terminal',
-        heading: '2. Open the Pro Terminal',
+        heading: '2. Open the Solana Pro Terminal & MCP',
         paragraphs: [
-          'Navigate to /trade to access 150+ tokenized equities (Stonks) and spot/perpetual crypto pairs. You can also paste any SPL mint address into the top search bar to load its live candlestick chart, order book depth, and RugCheck safety flags.',
+          'Navigate to /trade for Solana Perps (SOL-PERP, JUP-PERP, JTO-PERP, PYTH-PERP, WIF-PERP, BONK-PERP, RAY-PERP) via Drift Protocol & Jupiter Perps, plus Jupiter Ultra spot swaps. Paste any SPL mint address into the search bar to load its candlestick chart, order book depth, and Tokens.xyz / RugCheck safety flags.',
         ],
         code: {
-          label: 'Ask AI Chat via Gateway API',
+          label: 'Install FOLDEXC x402 MCP & Query Solana Intelligence',
           language: 'bash',
-          snippet: `curl -X POST https://foldexc.vercel.app/api/claude/ask \\
+          snippet: `# Connect Claude Code, Cursor, Codex, or OpenCode via x402 SPL USDC
+npx foldexc-mcp --gateway https://x402.foldexc.xyz/mcp
+
+# Or query the Solana Gateway API directly
+curl -X POST https://x402.foldexc.xyz/api/claude/ask \\
   -H "Content-Type: application/json" \\
-  -d '{"prompt":"Compare SOL vs NVDAx 24h momentum"}'`,
+  -d '{"prompt":"Compare SOL vs JUP 24h momentum and Drift funding"}'`,
         },
       },
     ],
@@ -178,28 +182,31 @@ const DOC_PAGES: DocPage[] = [
   {
     id: 'pro-terminal',
     category: 'CORE WORKSPACES',
-    title: 'Sub-Second Pro Terminal',
-    lead: 'A 4-zone Solana Perps & Prediction Markets layout combining Drift/Jupiter Perps, Binary YES/NO outcome tickets, live WebSocket order books, and Solscan-verified trade history.',
+    title: 'Solana Perps Terminal & Predictions',
+    lead: 'A 4-zone Solana Perps & Spot terminal (/trade) paired with standalone Solana Prediction Markets (/predictions) across Drift BET, Jupiter Predict, Triad, and Pyth Oracles.',
     sections: [
       {
         id: 'four-zone-grid',
-        heading: 'Perps, Stonks & Binary Predictions',
+        heading: 'Solana Perps, Spot Swaps & Prediction Markets',
         paragraphs: [
-          'Zone 1 filters Crypto Perps (SOL-PERP, BTC-PERP, JUP-PERP), 152 Tokenized Stonks, and 14 Solana On-Chain Prediction Markets. Zone 2 renders price or probability (0%-100%) charts above the Ledger Dock with clickable Solscan ↗ transaction badges.',
-          'Selecting a Prediction Market automatically switches Zone 4 to the Binary Outcome Ticket (Buy YES / Buy NO) showing implied probability, shares received, max $1.00/share payout, and potential ROI.',
+          'In /trade, Zone 1 filters Solana Perps (SOL-PERP, JUP-PERP, JTO-PERP, PYTH-PERP, WIF-PERP, BONK-PERP, RAY-PERP) and Solana DEX tokens. Zone 2 renders TradingView Lightweight Charts above the Jupiter/Drift-style POSITIONS & OPEN ORDERS dock with TP/SL controls and partial Close (25%/50%/100%).',
+          'In /predictions, inspect live binary event markets from Drift BET, Jupiter Predict, and Triad · Solana with interactive Yes/No probability charts, dual-sided orderbooks, recent Solana tape, and SPL USDC settlement.',
         ],
       },
       {
         id: 'websocket-streams',
-        heading: 'Browser WebSocket Streaming',
+        heading: 'Solana & Gateway Endpoints',
         paragraphs: [
-          'The terminal maintains direct browser WebSocket connections for sub-second order book updates, live trade tape fills, and real-time mark price ticks with automatic fallback to gateway polling when an asset lacks a direct socket feed.',
+          'The terminal and prediction board connect to Solana-native market feeds and the FOLDEXC x402 gateway with sub-second Pyth oracle ticks and Solscan-verified Devnet/Mainnet receipts.',
         ],
         code: {
-          label: 'WebSocket Stream Endpoints',
+          label: 'Core Solana API & Oracle Feeds',
           language: 'text',
-          snippet: `wss://api.hyperliquid.xyz/ws          # Perpetual & HIP-3 Stonks L2Book + Trades
-wss://stream.binance.com:9443/stream  # Spot Crypto depth20@100ms + aggTrade`,
+          snippet: `GET  /api/solana/perps           # Drift Protocol & Jupiter Perps funding + OI
+GET  /api/solana/predictions     # Drift BET, Jupiter Predict & Triad · Solana
+GET  /api/tokens-xyz/curated     # Tokens.xyz v1 verified Solana token registry
+GET  https://hermes.pyth.network # Pyth Network sub-second Solana price feeds
+GET  https://data.api.drift.trade# Drift Protocol live Solana perp statistics`,
         },
       },
     ],
@@ -219,7 +226,7 @@ wss://stream.binance.com:9443/stream  # Spot Crypto depth20@100ms + aggTrade`,
         code: {
           label: 'GET /api/asset/info/:id',
           language: 'bash',
-          snippet: `curl https://foldexc.vercel.app/api/asset/info/So11111111111111111111111111111111111111112`,
+          snippet: `curl https://foldexc.xyz/api/asset/info/So11111111111111111111111111111111111111112`,
         },
       },
     ],
@@ -302,7 +309,7 @@ wss://stream.binance.com:9443/stream  # Spot Crypto depth20@100ms + aggTrade`,
         code: {
           label: 'GET /api/tokens-xyz/asset/SOL',
           language: 'bash',
-          snippet: `curl https://foldexc.vercel.app/api/tokens-xyz/asset/SOL`,
+          snippet: `curl https://foldexc.xyz/api/tokens-xyz/asset/SOL`,
         },
       },
     ],

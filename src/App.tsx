@@ -11,9 +11,21 @@ import PublicPay from './pages/PublicPay';
 import NotFound from './pages/NotFound';
 import DocsWorkspace from './pages/DocsWorkspace';
 import LegalPage from './pages/LegalPage';
+import LandingPage from './pages/LandingPage';
 import { GlobalFooterBar } from './components/GlobalFooterBar';
+import ComparePage from './pages/ComparePage';
+import LeaderboardPage from './pages/LeaderboardPage';
+import SkillsPage from './pages/SkillsPage';
+import GatewayPage from './pages/GatewayPage';
+import SdkPage from './pages/SdkPage';
+import { PerpsProtocolPage } from './pages/PerpsProtocolPage';
+import { DexRoutingPage } from './pages/DexRoutingPage';
+import { PythOraclesPage } from './pages/PythOraclesPage';
 
 export default function App() {
+  const isDocsHost =
+    typeof window !== 'undefined' && window.location.hostname.startsWith('docs.');
+
   return (
     <ThemeProvider>
       <FoldexcWalletProvider>
@@ -25,39 +37,76 @@ export default function App() {
                   the ticker, watchlist and right rail. */}
               <ChatSessionProvider>
                 <MarketDataProvider>
-                  <div className="flex h-screen flex-col overflow-hidden bg-[#F3EFE6] dark:bg-[#161513]">
-                    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-                      <Routes>
-                        {/* Standalone editorial documentation & legal pages */}
-                        <Route path="/docs" element={<DocsWorkspace />} />
-                        <Route path="/privacy" element={<LegalPage mode="privacy" />} />
-                        <Route path="/terms" element={<LegalPage mode="terms" />} />
+                  <Routes>
+                    {/* Host-based routing for docs.foldexc.xyz */}
+                    {isDocsHost ? (
+                      <Route
+                        path="*"
+                        element={
+                          <div className="flex h-screen flex-col overflow-hidden bg-[#F3EFE6] dark:bg-[#161513]">
+                            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                              <DocsWorkspace />
+                            </div>
+                            <GlobalFooterBar />
+                          </div>
+                        }
+                      />
+                    ) : null}
 
-                        <Route
-                          path="*"
-                          element={
-                            <AppShell>
-                              <Routes>
-                                {/* The four workspace surfaces — single or split pane */}
-                                <Route path="/" element={<WorkspaceStage />} />
-                                <Route path="/chat" element={<WorkspaceStage />} />
-                                <Route path="/news" element={<WorkspaceStage />} />
-                                <Route path="/markets" element={<WorkspaceStage />} />
-                                <Route path="/explore" element={<WorkspaceStage />} />
-                                <Route path="/trade" element={<WorkspaceStage />} />
+                    {/* Standalone 1:1 Landing Page at / with native window scroll */}
+                    <Route path="/" element={<LandingPage />} />
 
-                                {/* Public pay link — the payer never sees the workspace chrome */}
-                                <Route path="/u/:username" element={<PublicPay />} />
+                    {/* Standalone Warm Paper feature & comparison pages */}
+                    <Route path="/compare" element={<ComparePage />} />
+                    <Route path="/compare/:slug" element={<ComparePage />} />
+                    <Route path="/leaderboard" element={<LeaderboardPage />} />
+                    <Route path="/skills" element={<SkillsPage />} />
+                    <Route path="/gateway" element={<GatewayPage />} />
+                    <Route path="/sdk" element={<SdkPage />} />
+                    <Route path="/perps" element={<PerpsProtocolPage />} />
+                    <Route path="/routing" element={<DexRoutingPage />} />
+                    <Route path="/oracles" element={<PythOraclesPage />} />
 
-                                <Route path="*" element={<NotFound />} />
-                              </Routes>
-                            </AppShell>
-                          }
-                        />
-                      </Routes>
-                    </div>
-                    <GlobalFooterBar />
-                  </div>
+                    <Route
+                      path="*"
+                      element={
+                        <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#F3EFE6] dark:bg-[#161513]">
+                          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                            <Routes>
+                              {/* Standalone editorial documentation & legal pages */}
+                              <Route path="/docs" element={<DocsWorkspace />} />
+                              <Route path="/privacy" element={<LegalPage mode="privacy" />} />
+                              <Route path="/terms" element={<LegalPage mode="terms" />} />
+
+                              <Route
+                                path="*"
+                                element={
+                                  <AppShell>
+                                    <Routes>
+                                      {/* The five workspace surfaces — single or split pane */}
+                                      <Route path="/app" element={<WorkspaceStage />} />
+                                      <Route path="/chat" element={<WorkspaceStage />} />
+                                      <Route path="/news" element={<WorkspaceStage />} />
+                                      <Route path="/markets" element={<WorkspaceStage />} />
+                                      <Route path="/explore" element={<WorkspaceStage />} />
+                                      <Route path="/trade" element={<WorkspaceStage />} />
+                                      <Route path="/predictions" element={<WorkspaceStage />} />
+
+                                      {/* Public pay link — the payer never sees the workspace chrome */}
+                                      <Route path="/u/:username" element={<PublicPay />} />
+
+                                      <Route path="*" element={<NotFound />} />
+                                    </Routes>
+                                  </AppShell>
+                                }
+                              />
+                            </Routes>
+                          </div>
+                          <GlobalFooterBar />
+                        </div>
+                      }
+                    />
+                  </Routes>
                 </MarketDataProvider>
               </ChatSessionProvider>
             </WorkspaceProvider>

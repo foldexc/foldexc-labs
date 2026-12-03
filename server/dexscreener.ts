@@ -165,7 +165,7 @@ async function dexFetch(path: string): Promise<unknown> {
         signal: AbortSignal.timeout(6_000),
         headers: {
           accept: 'application/json',
-          'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
+          'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.xyz)',
         },
       });
       if (res.status === 429) throw new RateLimited();
@@ -573,7 +573,7 @@ async function fetchDexJson(url: string): Promise<unknown> {
     signal: AbortSignal.timeout(6_000),
     headers: {
       accept: 'application/json',
-      'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
+      'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.xyz)',
     },
   });
   if (!res.ok) throw new Error(`DexScreener ${res.status}`);

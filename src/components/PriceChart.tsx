@@ -145,6 +145,20 @@ export function PriceChart({
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
         fontSize: 10.5,
       },
+      localization: {
+        locale: 'en-US',
+        dateFormat: 'MMM dd, yyyy',
+        timeFormatter: (time: number) => {
+          const d = new Date(time * 1000);
+          return d.toLocaleString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          });
+        },
+      },
       grid: {
         vertLines: { color: colors.grid, style: LineStyle.Dotted },
         horzLines: { color: colors.grid, style: LineStyle.Dotted },
@@ -162,6 +176,23 @@ export function PriceChart({
         barSpacing: 6,
         minBarSpacing: 3,
         rightOffset: 6,
+        tickMarkFormatter: (time: number, tickMarkType: number) => {
+          const d = new Date(time * 1000);
+          if (tickMarkType === 0) {
+            return d.toLocaleDateString('en-US', { year: 'numeric' });
+          }
+          if (tickMarkType === 1) {
+            return d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+          }
+          if (tickMarkType === 2) {
+            return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          }
+          return d.toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          });
+        },
       },
       crosshair: {
         mode: CrosshairMode.Normal,

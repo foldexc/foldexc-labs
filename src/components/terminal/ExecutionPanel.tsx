@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
+  ChevronDown,
   Loader2,
   ShieldCheck,
   Sparkles,
@@ -25,7 +26,7 @@ import { CoinLogo, Num } from './TerminalPrimitives';
  *  - **Spot** — Jupiter. A buy is a USDC → asset swap, a sell is an
  *    asset → USDC swap. The ticket quotes it live and shows the route,
  *    the price impact and the platform fee.
- *  - **Perps** — Hyperliquid. A buy opens a long, a sell opens a short.
+ *  - **Perps** — Drift Protocol. A buy opens a long, a sell opens a short.
  *    The ticket adds the leverage slider, the margin requirement and
  *    the estimated liquidation price.
  *
@@ -403,7 +404,7 @@ export function ExecutionPanel({
    *
    * A perp fill needs a live market context — without a mark price the
    * position size and the liquidation price would be guesses — so the
-   * ticket stays disabled until Hyperliquid has answered.
+   * ticket stays disabled until Drift Protocol has answered.
    */
   const canExecute =
     amountNum > 0 &&
@@ -531,10 +532,10 @@ export function ExecutionPanel({
                   setGuardOpen(true);
                 }}
                 aria-pressed={orderType === 'smart'}
-                className={`flex-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] leading-none transition-all ${
+                className={`flex-1 whitespace-nowrap rounded-md border px-2 py-1 text-[11px] leading-none transition-all ${
                   orderType === 'smart'
-                    ? 'bg-[#1B4D2E] font-semibold text-white shadow-sm dark:bg-[#2E7D4B] dark:text-white'
-                    : 'font-medium text-[#6E6B63] hover:bg-[#EAE4D7]/70 hover:text-[#181816] dark:text-[#9A968E] dark:hover:bg-[#22211E] dark:hover:text-[#F2EFE9]'
+                    ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                    : 'border-transparent font-medium text-[#6E6B63] hover:bg-[#EAE4D7]/70 hover:text-[#181816] dark:text-[#9A968E] dark:hover:bg-[#22211E] dark:hover:text-[#F2EFE9]'
                 }`}
                 title="Compute optimal size and 0.5% slippage guard"
               >
@@ -548,7 +549,7 @@ export function ExecutionPanel({
               aria-expanded={guardOpen}
               className={`shrink-0 whitespace-nowrap rounded-lg border px-2 py-1.5 text-[10px] font-bold uppercase leading-none transition-all ${
                 guardOpen
-                  ? 'border-[#1B4D2E] bg-[#1B4D2E] text-white dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#141413]'
+                  ? 'border-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
                   : 'border-[#1B4D2E]/30 bg-[#1B4D2E]/10 text-[#1B4D2E] hover:bg-[#1B4D2E]/20 dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80] dark:hover:bg-[#4ADE80]/25'
               }`}
               title="View Guard safety breakdown"
@@ -872,32 +873,50 @@ export function ExecutionPanel({
         )}
 
         {/* ── Pre-trade safety score ─────────────────────────────── */}
-        <div
-          className="mt-2.5 rounded-[var(--term-radius)] border p-2.5
-            [background:var(--term-elevated)] [border-color:var(--term-line)]"
-        >
-          <div className="flex items-center justify-between">
-            <span className="term-label">Pre-Trade Safety Score</span>
-            <span
-              className="term-num text-[13px] font-semibold"
-              style={{
-                color:
-                  safetyLevel === 'safe'
-                    ? 'var(--term-up)'
-                    : safetyLevel === 'caution'
-                      ? 'var(--term-warn)'
-                      : safetyLevel === 'risk'
-                        ? 'var(--term-down)'
-                        : 'var(--term-fg-3)',
-              }}
-            >
-              {safetyScore > 0 ? `${safetyScore}/100` : '—'}
-            </span>
-          </div>
-
-          <div
-            className="mt-1.5 h-[3px] w-full overflow-hidden rounded-full [background:var(--term-sunken)]"
+        {/* ── Compact Pre-Trade Safety Status Bar (expandable) ───── */}
+        <div className="mt-2.5 border-t pt-2 [border-color:var(--term-line)]">
+          <button
+            type="button"
+            onClick={() => setGuardOpen((v) => !v)}
+            aria-expanded={guardOpen}
+            className="flex w-full items-center justify-between gap-2 text-left text-[11px] transition-opacity hover:opacity-80"
           >
+            <span className="truncate font-medium [color:var(--term-fg-2)]">
+              <span
+                className="font-mono font-semibold tabular-nums"
+                style={{
+                  color:
+                    safetyLevel === 'safe'
+                      ? 'var(--term-up)'
+                      : safetyLevel === 'caution'
+                        ? 'var(--term-warn)'
+                        : safetyLevel === 'risk'
+                          ? 'var(--term-down)'
+                          : 'var(--term-fg-3)',
+                }}
+              >
+                Guard {safetyScore > 0 ? `${safetyScore}/100` : '—'}
+              </span>
+              {audit && (
+                <span className="text-[10.5px] [color:var(--term-fg-3)]">
+                  {' · '}
+                  {audit.mintAuthorityDisabled && audit.freezeAuthorityDisabled
+                    ? 'Mint/Freeze Disabled'
+                    : 'Authority Active'}
+                  {' · '}
+                  Top {audit.topHoldersPercentage.toFixed(0)}%
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              className={`h-3 w-3 shrink-0 [color:var(--term-fg-3)] transition-transform ${
+                guardOpen ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          <div className="mt-1.5 h-[2px] w-full overflow-hidden rounded-full [background:var(--term-sunken)]">
             <div
               className="h-full rounded-full transition-[width]"
               style={{
@@ -912,8 +931,8 @@ export function ExecutionPanel({
             />
           </div>
 
-          {audit && (
-            <div className="mt-2 space-y-[5px]">
+          {guardOpen && audit && (
+            <div className="mt-2 space-y-[5px] border-t pt-2 [border-color:var(--term-line)]">
               <AuditRow
                 label="Mint authority"
                 ok={audit.mintAuthorityDisabled}

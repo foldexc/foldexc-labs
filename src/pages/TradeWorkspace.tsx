@@ -37,7 +37,6 @@ import {
 } from '../components/terminal/LedgerDrawer';
 import { OrderBookColumn } from '../components/terminal/OrderBookColumn';
 import { TerminalHeader } from '../components/terminal/TerminalHeader';
-import { TickerRibbon } from '../components/terminal/TickerRibbon';
 import { useTerminalWebSocket } from '../hooks/useTerminalWebSocket';
 
 /**
@@ -92,6 +91,8 @@ export default function TradeWorkspace() {
 
   /* ── Execution venue ────────────────────────────────────────── */
   const [mode, setMode] = useState<ExecutionMode>('spot');
+  const [mobileTab, setMobileTab] = useState<'chart' | 'book' | 'trades' | 'positions' | 'markets'>('chart');
+  const [mobileTicketOpen, setMobileTicketOpen] = useState(false);
 
   /* ── Asset list ─────────────────────────────────────────────── */
   const [stats, setStats] = useState<Record<string, TokenStats>>({});
@@ -157,31 +158,55 @@ export default function TradeWorkspace() {
       id: 'demo-pos-sol',
       symbol: 'SOL',
       side: 'long',
-      entryPrice: 68.4,
-      markPrice: 69.7,
-      size: 12,
-      margin: 164.16,
+      entryPrice: 71.2,
+      markPrice: 72.76,
+      size: 25.7308,
+      margin: 374.45,
       leverage: 5,
-      liquidationPrice: 55.2,
-      pnl: 15.6,
-      pnlPct: 9.5,
+      liquidationPrice: 57.4,
+      pnl: 40.14,
+      pnlPct: 10.72,
       breakevenArmed: false,
+      marginMode: 'Cross',
+      tpPrice: 85.0,
+      slPrice: 68.5,
       openedAt: Date.now() - 1_800_000,
     },
     {
-      id: 'demo-pos-nvdax',
-      symbol: 'NVDAx',
+      id: 'demo-pos-jup',
+      symbol: 'JUP',
       side: 'long',
-      entryPrice: 138.2,
-      markPrice: 139.5,
-      size: 4,
-      margin: 184.27,
-      leverage: 3,
-      liquidationPrice: 93.1,
-      pnl: 5.2,
-      pnlPct: 2.82,
+      entryPrice: 0.228,
+      markPrice: 0.2391,
+      size: 3_600,
+      margin: 205.2,
+      leverage: 4,
+      liquidationPrice: 0.1745,
+      pnl: 39.96,
+      pnlPct: 19.47,
       breakevenArmed: false,
+      marginMode: 'Cross',
+      tpPrice: 0.285,
+      slPrice: 0.205,
       openedAt: Date.now() - 3_600_000,
+    },
+    {
+      id: 'demo-pos-jto',
+      symbol: 'JTO',
+      side: 'short',
+      entryPrice: 1.94,
+      markPrice: 1.89,
+      size: 320,
+      margin: 201.6,
+      leverage: 3,
+      liquidationPrice: 2.58,
+      pnl: 16.0,
+      pnlPct: 7.94,
+      breakevenArmed: false,
+      marginMode: 'Cross',
+      tpPrice: null,
+      slPrice: null,
+      openedAt: Date.now() - 5_400_000,
     },
   ]);
   const [usdcBalance, setUsdcBalance] = useState(DEMO_USDC);
@@ -443,9 +468,9 @@ export default function TradeWorkspace() {
   const [recentlyViewed, setRecentlyViewed] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('foldexc.trade.recentlyViewed.v1');
-      return raw ? (JSON.parse(raw) as string[]) : ['SOL', 'NVDAx', 'BTC'];
+      return raw ? (JSON.parse(raw) as string[]) : ['SOL', 'JUP', 'BTC'];
     } catch {
-      return ['SOL', 'NVDAx', 'BTC'];
+      return ['SOL', 'JUP', 'BTC'];
     }
   });
 
@@ -660,11 +685,51 @@ export default function TradeWorkspace() {
     setPositions((prev) =>
       prev.map((p) => {
         const liveMark = stats[p.symbol]?.price;
-        if (!liveMark || liveMark <= 0 || liveMark === p.markPrice) return p;
-        const delta = p.side === 'long' ? liveMark - p.entryPrice : p.entryPrice - liveMark;
-        const pnl = delta * p.size;
-        const pnlPct = p.margin > 0 ? (pnl / p.margin) * 100 : 0;
-        return { ...p, markPrice: liveMark, pnl, pnlPct };
+        if (!liveMark || liveMark <= 0) return p;
+
+        // Rebase demo positions if live market price diverges significantly from static seed
+        let entryPrice = p.entryPrice;
+        let liquidationPrice = p.liquidationPrice;
+        let tpPrice = p.tpPrice;
+        let slPrice = p.slPrice;
+        let size = p.size;
+
+        if (p.id.startsWith('demo-pos-') && Math.abs(liveMark - entryPrice) / Math.max(1e-9, entryPrice) > 0.35) {
+          const factor = p.side === 'long' ? 0.96 : 1.03;
+          entryPrice = Number((liveMark * factor).toPrecision(5));
+          size = Number(((p.margin * p.leverage) / entryPrice).toFixed(4));
+          liquidationPrice =
+            p.side === 'long'
+              ? Number((entryPrice * (1 - 0.9 / Math.max(1, p.leverage))).toPrecision(5))
+              : Number((entryPrice * (1 + 0.9 / Math.max(1, p.leverage))).toPrecision(5));
+          if (tpPrice) tpPrice = Number((entryPrice * (p.side === 'long' ? 1.18 : 0.85)).toPrecision(5));
+          if (slPrice) slPrice = Number((entryPrice * (p.side === 'long' ? 0.92 : 1.08)).toPrecision(5));
+        }
+
+        const delta = p.side === 'long' ? liveMark - entryPrice : entryPrice - liveMark;
+        const rawPnl = delta * size;
+        // Cap unrealized loss at -99.9% of margin (above liquidation)
+        const pnl = Math.max(-p.margin * 0.999, rawPnl);
+        const pnlPct = p.margin > 0 ? Math.max(-99.9, (pnl / p.margin) * 100) : 0;
+
+        if (
+          liveMark === p.markPrice &&
+          entryPrice === p.entryPrice &&
+          Math.abs(pnl - p.pnl) < 1e-6
+        ) {
+          return p;
+        }
+        return {
+          ...p,
+          entryPrice,
+          markPrice: liveMark,
+          size,
+          liquidationPrice,
+          tpPrice,
+          slPrice,
+          pnl,
+          pnlPct,
+        };
       }),
     );
   }, [stats]);
@@ -691,32 +756,52 @@ export default function TradeWorkspace() {
     }
 
     if (record.mode === 'perps') {
-      /**
-       * A perp fill posts margin and opens a position.
-       *
-       * The margin leaves the wallet and the position is tracked
-       * separately, because a perp is not a holding — it is exposure
-       * with its own liquidation price.
-       */
       setUsdcBalance((prev) => Math.max(0, prev - (record.margin ?? 0)));
-      setPositions((prev) => [
-        {
-          id: record.id,
-          symbol: record.symbol,
-          side: record.side === 'buy' ? 'long' : 'short',
-          entryPrice: record.price,
-          markPrice: record.price,
-          size: record.size,
-          margin: record.margin ?? 0,
-          leverage: record.leverage ?? 1,
-          liquidationPrice: record.liquidationPrice ?? 0,
-          pnl: 0,
-          pnlPct: 0,
-          breakevenArmed: false,
-          openedAt: record.time,
-        },
-        ...prev,
-      ]);
+      const newSide: 'long' | 'short' = record.side === 'buy' ? 'long' : 'short';
+      setPositions((prev) => {
+        const existingIdx = prev.findIndex(
+          (p) => p.symbol === record.symbol && p.side === newSide,
+        );
+        if (existingIdx >= 0) {
+          const cur = prev[existingIdx];
+          const totalSize = cur.size + record.size;
+          const avgEntry =
+            (cur.entryPrice * cur.size + record.price * record.size) / totalSize;
+          const nextMargin = cur.margin + (record.margin ?? 0);
+          const next = [...prev];
+          next[existingIdx] = {
+            ...cur,
+            entryPrice: avgEntry,
+            markPrice: record.price,
+            size: totalSize,
+            margin: nextMargin,
+            leverage: record.leverage ?? cur.leverage,
+            liquidationPrice: record.liquidationPrice ?? cur.liquidationPrice,
+          };
+          return next;
+        }
+        return [
+          {
+            id: record.id,
+            symbol: record.symbol,
+            side: newSide,
+            entryPrice: record.price,
+            markPrice: record.price,
+            size: record.size,
+            margin: record.margin ?? 0,
+            leverage: record.leverage ?? 1,
+            liquidationPrice: record.liquidationPrice ?? 0,
+            pnl: 0,
+            pnlPct: 0,
+            breakevenArmed: false,
+            marginMode: 'Cross',
+            tpPrice: null,
+            slPrice: null,
+            openedAt: record.time,
+          },
+          ...prev,
+        ];
+      });
       return;
     }
 
@@ -748,14 +833,60 @@ export default function TradeWorkspace() {
     setOpenOrders((prev) => prev.filter((o) => o.id !== id));
   }
 
-  function handleFlatten(id: string) {
+  function handleUpdateTpSl(id: string, tpPrice: number | null, slPrice: number | null) {
+    setPositions((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, tpPrice, slPrice } : p)),
+    );
+  }
+
+  function handleClosePosition(
+    id: string,
+    pct: 25 | 50 | 100,
+    orderType: 'market' | 'limit',
+    limitPrice?: number,
+  ) {
     const position = positions.find((p) => p.id === id);
     if (!position) return;
 
-    // Closing a position returns the margin plus the realised P&L.
-    const returned = position.margin + position.pnl;
+    const closeSize = (position.size * pct) / 100;
+    if (orderType === 'limit' && limitPrice && limitPrice > 0) {
+      setOpenOrders((prev) => [
+        {
+          id: `${Date.now()}-limit-close`,
+          symbol: position.symbol,
+          side: position.side === 'long' ? 'sell' : 'buy',
+          type: 'limit',
+          price: limitPrice,
+          size: closeSize,
+          filled: 0,
+          time: Date.now(),
+        },
+        ...prev,
+      ]);
+      return;
+    }
+
+    const ratio = pct / 100;
+    const returned = (position.margin + position.pnl) * ratio;
     setUsdcBalance((prev) => prev + Math.max(0, returned));
-    setPositions((prev) => prev.filter((p) => p.id !== id));
+
+    if (pct === 100) {
+      setPositions((prev) => prev.filter((p) => p.id !== id));
+    } else {
+      setPositions((prev) =>
+        prev.map((p) =>
+          p.id === id
+            ? {
+                ...p,
+                size: p.size * (1 - ratio),
+                margin: p.margin * (1 - ratio),
+                pnl: p.pnl * (1 - ratio),
+              }
+            : p,
+        ),
+      );
+    }
+
     setHistory((prev) => [
       {
         id: `${Date.now()}-close`,
@@ -763,16 +894,20 @@ export default function TradeWorkspace() {
         symbol: position.symbol,
         side: position.side === 'long' ? 'sell' : 'buy',
         orderType: 'market',
-        size: position.size,
+        size: closeSize,
         price: position.markPrice,
         mode: 'perps',
         source: 'live',
         leverage: position.leverage,
-        margin: position.margin,
+        margin: position.margin * ratio,
         liquidationPrice: position.liquidationPrice,
       },
       ...prev,
     ]);
+  }
+
+  function handleFlatten(id: string) {
+    handleClosePosition(id, 100, 'market');
   }
 
   /**
@@ -836,18 +971,6 @@ export default function TradeWorkspace() {
       className="flex min-h-0 flex-1 flex-col overflow-hidden [background:var(--term-canvas)]
         [color:var(--term-fg)]"
     >
-      {/* ── Top ticker ribbon with Trending ⌄ switcher ───────────── */}
-      <TickerRibbon
-        assets={allKnownAssets}
-        stats={stats}
-        activeSymbol={symbol}
-        starred={starred}
-        recentSearches={recentSearches}
-        recentlyViewed={recentlyViewed}
-        portfolioSymbols={holdings.map((h) => h.symbol)}
-        onSelect={handleSelect}
-      />
-
       {/* ── Top header bar ──────────────────────────────────────── */}
       <TerminalHeader
         asset={asset}
@@ -881,8 +1004,8 @@ export default function TradeWorkspace() {
         }
       />
 
-      {/* ── The 4-zone terminal ─────────────────────────────────── */}
-      <div className="flex min-h-0 flex-1">
+      {/* ── Desktop 4-zone terminal (>= 1024px) ─────────────────── */}
+      <div className="hidden min-h-0 flex-1 lg:flex">
         {/* Zone 1 — asset list */}
         <AssetList
           assets={allKnownAssets}
@@ -931,6 +1054,8 @@ export default function TradeWorkspace() {
             positions={positions}
             onBreakeven={handleBreakeven}
             onFlatten={handleFlatten}
+            onClosePosition={handleClosePosition}
+            onUpdateTpSl={handleUpdateTpSl}
             onCancelOrder={handleCancelOrder}
             history={mergedHistory}
             audit={audit}
@@ -957,6 +1082,184 @@ export default function TradeWorkspace() {
           riskBlocked={riskBlocked}
         />
       </div>
+
+      {/* ── Mobile & Tablet Terminal (< 1024px) ──────────────────── */}
+      <div className="flex min-h-0 flex-1 flex-col lg:hidden">
+        {/* Mobile Trading Tabs */}
+        <div
+          className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto border-b px-2.5 py-1.5 [background:var(--term-panel)] [border-color:var(--term-line)]"
+          role="tablist"
+          aria-label="Mobile trading views"
+        >
+          {(
+            [
+              { id: 'chart', label: 'Chart' },
+              { id: 'book', label: 'Order Book' },
+              { id: 'trades', label: 'Trades' },
+              { id: 'positions', label: `Positions (${positions.length})` },
+              { id: 'markets', label: 'Markets' },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === t.id}
+              onClick={() => setMobileTab(t.id)}
+              className={`shrink-0 whitespace-nowrap rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors ${
+                mobileTab === t.id
+                  ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                  : 'border-transparent [color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Active Mobile Tab Content */}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {mobileTab === 'chart' && (
+            <div className="flex h-full min-h-[340px] flex-col">
+              <ChartPanel
+                symbol={asset.symbol}
+                mode={mode}
+                candles={candles}
+                livePrice={livePrice}
+                timeframe={timeframe}
+                onTimeframeChange={setTimeframe}
+                newsEvents={newsEvents}
+                onEventClick={(event) =>
+                  sendToChat(`Analyse this ${asset.symbol} headline: ${event.title}`)
+                }
+              />
+            </div>
+          )}
+
+          {(mobileTab === 'book' || mobileTab === 'trades') && (
+            <div className="flex h-full min-h-[340px] flex-col [&>aside]:!w-full [&>aside]:!border-0">
+              <OrderBookColumn
+                book={book}
+                tape={tape}
+                symbol={asset.symbol}
+                onPickPrice={(px) => {
+                  handlePickPrice(px);
+                  setMobileTicketOpen(true);
+                }}
+              />
+            </div>
+          )}
+
+          {mobileTab === 'positions' && (
+            <div className="flex h-full min-h-[300px] flex-col">
+              <LedgerDrawer
+                holdings={holdings}
+                openOrders={openOrders}
+                positions={positions}
+                onBreakeven={handleBreakeven}
+                onFlatten={handleFlatten}
+                onClosePosition={handleClosePosition}
+                onUpdateTpSl={handleUpdateTpSl}
+                onCancelOrder={handleCancelOrder}
+                history={mergedHistory}
+                audit={audit}
+                stats={stats}
+              />
+            </div>
+          )}
+
+          {mobileTab === 'markets' && (
+            <div className="flex h-full min-h-[340px] flex-col [&>aside]:!w-full [&>aside]:!border-0">
+              <AssetList
+                assets={allKnownAssets}
+                stats={stats}
+                activeSymbol={symbol}
+                query={query}
+                onQueryChange={setQuery}
+                filter={filter}
+                onFilterChange={setFilter}
+                onSelect={(a) => {
+                  handleSelect(a);
+                  setMobileTab('chart');
+                }}
+                starred={starred}
+                onToggleStar={(s) =>
+                  setStarred((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))
+                }
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Pinned Bottom Buy/Long & Sell/Short Action Bar */}
+        <div className="grid shrink-0 grid-cols-2 gap-2 border-t px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] [background:var(--term-panel)] [border-color:var(--term-line)]">
+          <button
+            type="button"
+            onClick={() => setMobileTicketOpen(true)}
+            className="h-10 rounded-lg bg-[#1B4D2E] text-[13px] font-semibold text-[#F3EFE6] active:opacity-90 dark:bg-[#2E7D4B]"
+          >
+            Buy / Long {asset.symbol}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTicketOpen(true)}
+            className="h-10 rounded-lg bg-[#B91C1C] text-[13px] font-semibold text-white active:opacity-90"
+          >
+            Sell / Short {asset.symbol}
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile Order Ticket Bottom Sheet (< 1024px) */}
+      {mobileTicketOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Trade ${asset.symbol}`}
+        >
+          <button
+            type="button"
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            onClick={() => setMobileTicketOpen(false)}
+            aria-label="Close order ticket"
+          />
+          <div className="relative z-10 flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl [background:var(--term-panel)] [border-color:var(--term-line)] [&>aside]:!w-full [&>aside]:!border-0">
+            <div className="flex items-center justify-between border-b px-4 py-2.5 [border-color:var(--term-line)]">
+              <span className="text-[13.5px] font-semibold [color:var(--term-fg)]">
+                {asset.symbol} · {mode === 'perps' ? 'Solana Perps' : 'Jupiter Spot'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileTicketOpen(false)}
+                className="rounded-lg px-2 py-1 text-[12px] font-medium [color:var(--term-fg-3)] hover:[color:var(--term-fg)]"
+              >
+                Done
+              </button>
+            </div>
+            <ExecutionPanel
+              asset={asset}
+              quoteAsset={quoteAsset}
+              livePrice={livePrice}
+              usdcBalance={usdcBalance}
+              tokenBalance={tokenBalances[asset.symbol] ?? 0}
+              mode={mode}
+              onModeChange={setMode}
+              perpContext={perp?.context ?? null}
+              perpAvailable={perpAvailable}
+              limitPrice={limitPrice}
+              onLimitPriceChange={setLimitPrice}
+              onExecuted={(rec) => {
+                handleExecuted(rec);
+                setMobileTicketOpen(false);
+              }}
+              riskScore={riskScore}
+              audit={tokenAudit}
+              riskBlocked={riskBlocked}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

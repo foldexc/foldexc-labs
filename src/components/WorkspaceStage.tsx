@@ -4,9 +4,10 @@ import NewsWorkspace from '../pages/NewsWorkspace';
 import MarketsWorkspace from '../pages/MarketsWorkspace';
 import ExploreWorkspace from '../pages/ExploreWorkspace';
 import TradeWorkspace from '../pages/TradeWorkspace';
+import PredictionsWorkspace from '../pages/PredictionsWorkspace';
 
 /**
- * The five workspace surfaces, keyed by id.
+ * The six Solana-native workspace surfaces, keyed by id.
  *
  * The same component is reused in both the single and split layouts, so
  * switching panes never remounts the chat transcript.
@@ -17,6 +18,7 @@ const SURFACES: Record<WorkspaceId, () => React.JSX.Element | null> = {
   markets: MarketsWorkspace,
   explore: ExploreWorkspace,
   trade: TradeWorkspace,
+  predictions: PredictionsWorkspace,
 };
 
 /**

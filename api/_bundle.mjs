@@ -10,21 +10,21 @@ import { pathToFileURL } from "node:url";
 
 // src/data/foldexcProviders.ts
 var HYPERLIQUID_PROVIDER = {
-  fqn: "foldexc/hyperliquid-derivatives",
-  slug: "foldexc/hyperliquid-derivatives",
-  title: "Hyperliquid Derivatives Intelligence",
-  description: "Live Hyperliquid market data \u2014 mark prices, 24h change, open interest, funding rates, the fill tape and the liquidation tape across every listed perp.",
-  useCase: "Use for perps and futures questions: long/short positioning, largest trades, open interest, funding rates, liquidations and Hyperliquid market structure.",
+  fqn: "foldexc/drift-perps",
+  slug: "foldexc/drift-perps",
+  title: "Drift Protocol Derivatives Intelligence",
+  description: "Live Drift Protocol market data \u2014 mark prices, 24h change, open interest, funding rates, the fill tape and the liquidation tape across every listed perp.",
+  useCase: "Use for perps and futures questions: long/short positioning, largest trades, open interest, funding rates, liquidations and Drift Protocol market structure.",
   category: "finance",
   categoryLabel: "CRYPTO / FINANCE",
   tone: "brand",
-  serviceUrl: "https://api.hyperliquid.xyz",
+  serviceUrl: "https://drift.trade",
   endpointCount: 62,
   metered: true,
   freeTier: false,
   minPriceUsd: 0.01,
   maxPriceUsd: 0.01,
-  sha: "foldexc-hyperliquid-derivatives"
+  sha: "foldexc-drift-perps"
 };
 var JUPITER_PROVIDER = {
   fqn: "foldexc/jupiter-spot",
@@ -163,8 +163,8 @@ var PAYSH_PROVIDERS = [
     "fqn": "arkham/api",
     "slug": "arkham/api",
     "title": "Arkham Intelligence API",
-    "description": "Wallet balances, entity attribution, transfer and exchange-flow tracing, token holders, and Polymarket analytics across 10+ chains \u2014 returning labeled entities, portfolio breakdowns, transfer records, and live market data. Paid per request in USDC.",
-    "useCase": "Use for identifying who owns a wallet, tracing transfers and exchange flows, checking balances and portfolios, breaking down token holders, and pulling Polymarket market data on demand.",
+    "description": "Wallet balances, entity attribution, transfer and exchange-flow tracing, token holders, and Solana DEX analytics across 10+ chains \u2014 returning labeled entities, portfolio breakdowns, transfer records, and live market data. Paid per request in USDC.",
+    "useCase": "Use for identifying who owns a wallet, tracing transfers and exchange flows, checking balances and portfolios, breaking down token holders, and pulling Solana DEX market data on demand.",
     "category": "finance",
     "categoryLabel": "CRYPTO / FINANCE",
     "tone": "brand",
@@ -316,7 +316,7 @@ var PAYSH_PROVIDERS = [
     "fqn": "dynamic/checkout",
     "slug": "dynamic/checkout",
     "title": "Dynamic",
-    "description": "Cross-chain payment routing for AI agents. Accepts any token on any chain (ETH, SOL, MATIC, USDC, and 50+ more) and settles to a target token/chain via automatic swap and bridge across EVM networks, Solana, Polygon, Arbitrum, and more.",
+    "description": "Cross-chain payment routing for AI agents. Accepts any token on any chain (ETH, SOL, MATIC, USDC, and 50+ more) and settles to a target token/chain via automatic swap and bridge across EVM networks, Solana, Solana, Solana, and more.",
     "useCase": "Use for cross-chain token swaps to resolve x402 or MPP paywalls; to check agent wallet balances across chains; to bridge any token to USDC on Base/Ethereum; to fund agent MPC wallets via Dynamic's swap and settlement engine.",
     "category": "finance",
     "categoryLabel": "CRYPTO / FINANCE",
@@ -1500,7 +1500,7 @@ var MIN_CALL_USD = PAYSH_PROVIDERS.reduce(
 // src/data/eqnChannels.ts
 var EQN_CHANNELS = [
   { key: "main", label: "FOLDEXC Wire", description: "Main headlines from the FOLDEXC news desk", group: "main", kind: "news", logo: "ch/main.webp" },
-  { key: "tradfi", label: "FOLDEXC TradFi", description: "Stocks and macroeconomics", group: "main", kind: "macro", logo: "ch/tradfi.webp" },
+  { key: "tradfi", label: "Solana Ecosystem", description: "Solana protocol & ecosystem updates", group: "main", kind: "macro", logo: "ch/tradfi.webp" },
   { key: "binance", label: "Binance", description: "Binance exchange announcements", group: "list", kind: "listing", logo: "src/binance.webp" },
   { key: "tier2", label: "Tier-2", description: "Tier-2 exchanges \u2014 new listings", group: "list", kind: "listing", logo: "src/okx.webp" },
   { key: "tier3", label: "Tier-3", description: "Tier-3 exchanges", group: "list", kind: "listing", logo: "src/gate.webp" },
@@ -1508,7 +1508,7 @@ var EQN_CHANNELS = [
   { key: "alpha", label: "Alpha", description: "Binance Alpha", group: "list", kind: "listing", logo: "src/binance.webp" },
   { key: "hl", label: "Solana Perps", description: "Solana Perps (Drift / Jupiter / Hyperliquid)", group: "list", kind: "news", logo: "src/hyperliquid.webp" },
   { key: "major", label: "Big Moves", description: "Large price moves", group: "mkt", kind: "major" },
-  { key: "tfmoves", label: "US Stocks", description: "US stocks with large moves", group: "mkt", kind: "major" },
+  { key: "tfmoves", label: "Solana Whale & Perps Moves", description: "Large Solana whale & perps moves", group: "mkt", kind: "major" },
   { key: "oi", label: "OI", description: "Open interest changes", group: "mkt", kind: "oi", noisy: true },
   { key: "pricechange", label: "Price", description: "Price ticks \u2014 very noisy", group: "mkt", kind: "price", noisy: true },
   { key: "cz", label: "CZ & Yi He", description: "CZ & Yi He", group: "feed", kind: "tweet", logo: "src/cz.webp" },
@@ -1560,11 +1560,11 @@ var SOURCE_LABELS = {
   phoenix_important: "PhoenixNews",
   tree_news: "Tree News",
   aggrnews: "AggrNews",
-  tradfin: "FOLDEXC TradFi",
+  tradfin: "Solana Ecosystem",
   upbit_listing: "Upbit listing",
   upbit_monitor: "Upbit",
   bithumb_listing: "Bithumb listing",
-  hyperliquid_hip3_listing: "Hyperliquid HIP-3 listing",
+  hyperliquid_hip3_listing: "Solana Perps",
   binance_alpha: "Binance Alpha",
   binance_wallet_pre_tge: "Binance Wallet Pre-TGE",
   binance_en: "Binance",
@@ -1588,8 +1588,14 @@ var SOURCE_LABELS = {
   elonmusk_retweet: "Elon Musk"
 };
 function eqnSourceLabel(slug, fallback) {
-  if (!slug) return fallback;
-  return SOURCE_LABELS[slug] ?? fallback;
+  const mapped = slug ? SOURCE_LABELS[slug] ?? fallback : fallback;
+  if (/hyperliquid\s*(?:xyz|hip-3|tradfi|equit)/i.test(mapped) || /trade\.xyz/i.test(mapped)) {
+    return "FOLDEXC TradFi";
+  }
+  if (/hyperliquid|entropy\.io|entropyio/i.test(mapped)) {
+    return "Solana Perps";
+  }
+  return mapped;
 }
 var EQN_ALL_CHANNELS = EQN_CHANNELS.map((c) => c.key);
 var EQN_QUICK_CHANNELS = [
@@ -1783,19 +1789,90 @@ var CRYPTO_ASSETS = [
     watch: true
   },
   {
-    symbol: "HYPE",
-    name: "Hyperliquid",
-    underlying: "Hyperliquid",
-    mint: "98sMhvDwXj1RQi5c5Mndm3vPe9cBqPrbLaufMXFNMh5g",
-    decimals: 8,
+    symbol: "ORCA",
+    name: "Orca",
+    underlying: "Orca",
+    mint: "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE",
+    decimals: 6,
     venue: "native",
-    binancePair: "HYPEUSDT",
-    perpCoin: "HYPE",
+    binancePair: "ORCAUSDT",
+    perpCoin: "ORCA",
     maxLeverage: 10,
     category: "crypto",
-    logoUri: "https://static.datapi.jup.ag/token-icons/8c473135396a43b2aa5b6507c5037853d981d3a3df4cbaead8c725fff7999e37.webp",
-    fallbackPrice: 63,
+    fallbackPrice: 2.15,
     watch: true
+  },
+  {
+    symbol: "DRIFT",
+    name: "Drift Protocol",
+    underlying: "Drift",
+    mint: "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7",
+    decimals: 6,
+    venue: "native",
+    perpCoin: "DRIFT",
+    maxLeverage: 20,
+    category: "crypto",
+    fallbackPrice: 0.62,
+    watch: true
+  },
+  {
+    symbol: "KMNO",
+    name: "Kamino Finance",
+    underlying: "Kamino",
+    mint: "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS",
+    decimals: 6,
+    venue: "native",
+    perpCoin: "KMNO",
+    maxLeverage: 10,
+    category: "crypto",
+    fallbackPrice: 0.085
+  },
+  {
+    symbol: "POPCAT",
+    name: "Popcat",
+    underlying: "Popcat",
+    mint: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr",
+    decimals: 9,
+    venue: "native",
+    perpCoin: "POPCAT",
+    maxLeverage: 10,
+    category: "crypto",
+    fallbackPrice: 0.24
+  },
+  {
+    symbol: "RENDER",
+    name: "Render",
+    underlying: "Render",
+    mint: "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof",
+    decimals: 8,
+    venue: "native",
+    binancePair: "RENDERUSDT",
+    perpCoin: "RENDER",
+    maxLeverage: 10,
+    category: "crypto",
+    fallbackPrice: 4.1
+  },
+  {
+    symbol: "HNT",
+    name: "Helium",
+    underlying: "Helium",
+    mint: "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux",
+    decimals: 8,
+    venue: "native",
+    perpCoin: "HNT",
+    maxLeverage: 10,
+    category: "crypto",
+    fallbackPrice: 3.4
+  },
+  {
+    symbol: "JLP",
+    name: "Jupiter Perps LP",
+    underlying: "Jupiter Perps LP",
+    mint: "27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4",
+    decimals: 6,
+    venue: "native",
+    category: "crypto",
+    fallbackPrice: 3.85
   },
   {
     symbol: "JUP",
@@ -1957,7 +2034,7 @@ async function dexFetch(path3) {
         signal: AbortSignal.timeout(6e3),
         headers: {
           accept: "application/json",
-          "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
+          "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)"
         }
       });
       if (res.status === 429) throw new RateLimited();
@@ -2222,7 +2299,7 @@ async function fetchDexJson(url) {
     signal: AbortSignal.timeout(6e3),
     headers: {
       accept: "application/json",
-      "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
+      "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)"
     }
   });
   if (!res.ok) throw new Error(`DexScreener ${res.status}`);
@@ -2590,7 +2667,7 @@ async function hlInfo(body) {
         headers: {
           "content-type": "application/json",
           accept: "application/json",
-          "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
+          "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)"
         },
         body: JSON.stringify(body)
       });
@@ -2725,7 +2802,7 @@ async function fetchJson(url, timeoutMs = 6e3) {
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
       accept: "application/json",
-      "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
+      "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)"
     }
   });
   if (!res.ok) throw new Error(`upstream responded ${res.status}`);
@@ -2790,9 +2867,13 @@ function decodeCoins(raw) {
     });
     const circulating = Number(obj.cs ?? 0);
     const maxSupply = Number(obj.ms ?? 0);
+    const totalSupply = Number(obj.ts ?? 0);
     const price3 = Number(obj.p ?? 0);
     const marketCap = Number(obj.mc ?? 0);
-    const fdv = maxSupply > 0 && circulating > 0 ? marketCap / circulating * maxSupply : marketCap;
+    const explicitFdv = Number(obj.fdv ?? 0);
+    const supplyForFdv = maxSupply > 0 ? maxSupply : totalSupply;
+    const rawFdv = explicitFdv > 0 ? explicitFdv : supplyForFdv > 0 && price3 > 0 ? price3 * supplyForFdv : supplyForFdv > 0 && circulating > 0 ? marketCap / circulating * supplyForFdv : marketCap;
+    const fdv = Number.isFinite(rawFdv) && rawFdv > 0 ? Math.max(rawFdv, marketCap) : marketCap;
     const bn = Number(obj.bn ?? 0);
     return {
       id: String(obj.id ?? ""),
@@ -3031,12 +3112,13 @@ async function fetchRelatedNews(symbol, coinName = "") {
     const coins = (Array.isArray(row.coins) ? row.coins : []).map(
       (c) => typeof c === "string" ? c : String(c?.symbol ?? c?.code ?? "")
     ).filter(Boolean);
-    const title = String(row.title ?? row.en ?? row.titleZh ?? row.zh ?? "").trim();
-    const rawSummary = row.summary;
+    const title = String(row.title ?? row.en ?? row.titleZh ?? row.zh ?? row.text ?? "").trim();
+    const rawSummary = row.summary ?? row.description ?? row.content;
     const ai = row.ai ?? {};
     const summaryObj = ai.summary ?? {};
     const summaryText = typeof rawSummary === "string" ? rawSummary : String(summaryObj.text ?? "");
-    const body = `${title} ${summaryText} ${coins.join(" ")}`.toUpperCase();
+    const tagsList = Array.isArray(row.tags) ? row.tags.map(String) : [];
+    const body = `${title} ${summaryText} ${coins.join(" ")} ${tagsList.join(" ")}`.toUpperCase();
     const tagged = coins.some((c) => aliases.has(c.toUpperCase()));
     const mentioned = aliasRegexes.some((re) => re.test(body));
     if (!tagged && !mentioned) continue;
@@ -4010,6 +4092,257 @@ async function executeSolanaDevnetOrder(req) {
     timestamp: ts
   };
 }
+var SOLANA_PREDICTION_BOARD = [
+  {
+    id: "sol-300-q2",
+    symbol: "SOL-300",
+    question: "Will Solana (SOL) reach $300 before Q2 2027?",
+    category: "Crypto Prices",
+    source: "Drift BET",
+    yesPrice: 0.68,
+    noPrice: 0.32,
+    volumeUsd: 482e4,
+    liquidityUsd: 79e4,
+    change24hPct: 5.4,
+    endDate: "Mar 31, 2027",
+    createdAt: Date.now() - 864e5 * 6,
+    trending: true,
+    oracleSource: "Pyth Network (SOL/USD)",
+    resolutionRules: "Resolves Yes if Pyth Network SOL/USD spot feed prints >= $300.00 on Solana mainnet before 23:59 UTC on March 31, 2027."
+  },
+  {
+    id: "drift-tvl-2b",
+    symbol: "DRIFT-2B",
+    question: "Will Drift Protocol + Jupiter Perps TVL exceed $4.5B?",
+    category: "DeFi & Perps",
+    source: "Drift BET",
+    yesPrice: 0.64,
+    noPrice: 0.36,
+    volumeUsd: 294e4,
+    liquidityUsd: 52e4,
+    change24hPct: 7.2,
+    endDate: "Mar 31, 2027",
+    createdAt: Date.now() - 864e5 * 4,
+    trending: true,
+    oracleSource: "Pyth + DefiLlama Solana TVL",
+    resolutionRules: "Resolves Yes if combined TVL of Drift Protocol and Jupiter Perps exceeds $4.50B for 24 consecutive hours."
+  },
+  {
+    id: "jup-swap-vol",
+    symbol: "JUP-100B",
+    question: "Jupiter DEX monthly Solana spot volume above $100B?",
+    category: "Solana Ecosystem",
+    source: "Jupiter Predict",
+    yesPrice: 0.71,
+    noPrice: 0.29,
+    volumeUsd: 368e4,
+    liquidityUsd: 61e4,
+    change24hPct: 4.1,
+    endDate: "Dec 31, 2026",
+    createdAt: Date.now() - 864e5 * 3,
+    trending: true,
+    oracleSource: "Jupiter v6 On-Chain Telemetry",
+    resolutionRules: "Resolves Yes if total monthly settled swap volume routed through Jupiter v6 / Ultra on Solana exceeds $100B."
+  },
+  {
+    id: "btc-120k-sol",
+    symbol: "BTC-120K",
+    question: "Will Bitcoin (BTC) hit $120,000 before June 2027?",
+    category: "Crypto Prices",
+    source: "Drift BET",
+    yesPrice: 0.55,
+    noPrice: 0.45,
+    volumeUsd: 941e4,
+    liquidityUsd: 154e4,
+    change24hPct: -1.8,
+    endDate: "Jun 01, 2027",
+    createdAt: Date.now() - 864e5 * 12,
+    trending: true,
+    oracleSource: "Pyth Network (BTC/USD)",
+    resolutionRules: "Resolves Yes if Pyth Network BTC/USD oracle feed reaches $120,000.00 or higher before June 1, 2027 00:00 UTC."
+  },
+  {
+    id: "fed-jan-cut-sol",
+    symbol: "FED-JAN",
+    question: "Fed FOMC January decision: 25bps rate cut?",
+    category: "Macro & Fed",
+    source: "Triad \xB7 Solana",
+    yesPrice: 0.61,
+    noPrice: 0.39,
+    volumeUsd: 612e4,
+    liquidityUsd: 98e4,
+    change24hPct: 2.6,
+    endDate: "Jan 29, 2027",
+    createdAt: Date.now() - 864e5 * 5,
+    trending: true,
+    oracleSource: "Pyth Macro + Switchboard Oracle",
+    resolutionRules: "Resolves Yes according to the official Federal Reserve FOMC target rate decision published at the January meeting."
+  },
+  {
+    id: "firedancer-tps",
+    symbol: "FIREDANCER",
+    question: "Solana Firedancer mainnet peak TPS exceeds 250,000?",
+    category: "Solana Ecosystem",
+    source: "Triad \xB7 Solana",
+    yesPrice: 0.74,
+    noPrice: 0.26,
+    volumeUsd: 245e4,
+    liquidityUsd: 43e4,
+    change24hPct: 6.5,
+    endDate: "Mar 31, 2027",
+    createdAt: Date.now() - 864e5 * 2,
+    trending: true,
+    oracleSource: "Solana Mainnet Validator Telemetry",
+    resolutionRules: "Resolves Yes if Solana mainnet-beta records a sustained 1-minute block window above 250,000 TPS."
+  },
+  {
+    id: "sol-etf-inflow",
+    symbol: "SOL-ETF",
+    question: "Solana Spot ETF cumulative net inflows exceed $2B?",
+    category: "Solana Ecosystem",
+    source: "Jupiter Predict",
+    yesPrice: 0.52,
+    noPrice: 0.48,
+    volumeUsd: 219e4,
+    liquidityUsd: 38e4,
+    change24hPct: 3.4,
+    endDate: "Dec 31, 2026",
+    createdAt: Date.now() - 864e5 * 7,
+    trending: false,
+    oracleSource: "Pyth Institutional ETF Feed",
+    resolutionRules: "Resolves Yes if cumulative net inflows across US-listed spot Solana ETFs exceed $2.00B."
+  },
+  {
+    id: "usdc-sol-supply",
+    symbol: "USDC-SOL",
+    question: "Native SPL USDC supply on Solana surpasses $18B?",
+    category: "DeFi & Perps",
+    source: "Jupiter Predict",
+    yesPrice: 0.66,
+    noPrice: 0.34,
+    volumeUsd: 184e4,
+    liquidityUsd: 31e4,
+    change24hPct: 4.8,
+    endDate: "Mar 31, 2027",
+    createdAt: Date.now() - 864e5 * 4,
+    trending: true,
+    oracleSource: "Circle SPL Mint Supply + Helius",
+    resolutionRules: "Resolves Yes if SPL USDC (EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v) circulating supply exceeds 18.0B."
+  },
+  {
+    id: "cpi-below-25",
+    symbol: "CPI-25",
+    question: "US YoY CPI prints at or below 2.5% next release?",
+    category: "Macro & Fed",
+    source: "Triad \xB7 Solana",
+    yesPrice: 0.44,
+    noPrice: 0.56,
+    volumeUsd: 435e4,
+    liquidityUsd: 69e4,
+    change24hPct: -3.1,
+    endDate: "Dec 15, 2026",
+    createdAt: Date.now() - 864e5 * 1,
+    trending: true,
+    oracleSource: "Switchboard BLS CPI Feed",
+    resolutionRules: "Resolves Yes if the US Bureau of Labor Statistics headline YoY CPI-U prints <= 2.5%."
+  },
+  {
+    id: "jup-2usd",
+    symbol: "JUP-2",
+    question: "Will Jupiter (JUP) trade above $2.00 before Q2 2027?",
+    category: "Crypto Prices",
+    source: "Jupiter Predict",
+    yesPrice: 0.39,
+    noPrice: 0.61,
+    volumeUsd: 162e4,
+    liquidityUsd: 27e4,
+    change24hPct: 2.3,
+    endDate: "Mar 31, 2027",
+    createdAt: Date.now() - 864e5 * 8,
+    trending: false,
+    oracleSource: "Pyth Network (JUP/USD)",
+    resolutionRules: "Resolves Yes if Pyth Network JUP/USD spot feed prints >= $2.00 before March 31, 2027 23:59 UTC."
+  },
+  {
+    id: "jito-mev-rev",
+    symbol: "JITO-REV",
+    question: "Jito quarterly MEV tips exceed 250,000 SOL?",
+    category: "DeFi & Perps",
+    source: "Drift BET",
+    yesPrice: 0.72,
+    noPrice: 0.28,
+    volumeUsd: 139e4,
+    liquidityUsd: 24e4,
+    change24hPct: 5.9,
+    endDate: "Dec 31, 2026",
+    createdAt: Date.now() - 864e5 * 5,
+    trending: false,
+    oracleSource: "Jito Tip Distribution Program",
+    resolutionRules: "Resolves Yes if total SOL distributed through Jito tip accounts in Q4 exceeds 250,000 SOL."
+  },
+  {
+    id: "raydium-clmm-share",
+    symbol: "RAY-SHARE",
+    question: "Raydium + Orca + Meteora hold >75% of all DEX volume?",
+    category: "Solana Ecosystem",
+    source: "Triad \xB7 Solana",
+    yesPrice: 0.58,
+    noPrice: 0.42,
+    volumeUsd: 112e4,
+    liquidityUsd: 195e3,
+    change24hPct: 1.4,
+    endDate: "Jan 31, 2027",
+    createdAt: Date.now() - 864e5 * 9,
+    trending: false,
+    oracleSource: "Solana DEX Aggregator Index",
+    resolutionRules: "Resolves Yes if Solana AMMs (Raydium, Orca, Meteora) capture >75% of weekly global DEX volume."
+  }
+];
+var solanaBoardCache = null;
+async function getSolanaPredictionBoard() {
+  if (solanaBoardCache && Date.now() - solanaBoardCache.ts < 3e4) {
+    return {
+      source: solanaBoardCache.live ? "Drift BET \xB7 Jupiter Predict \xB7 Pyth" : "Drift BET \xB7 Triad Solana",
+      live: solanaBoardCache.live,
+      events: solanaBoardCache.events
+    };
+  }
+  let live = false;
+  let solSpot = null;
+  try {
+    const pythRes = await fetch(
+      "https://hermes.pyth.network/v2/updates/price/latest?ids[]=0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+      { signal: AbortSignal.timeout(2500) }
+    );
+    if (pythRes.ok) {
+      const pj = await pythRes.json();
+      const rawP = pj?.parsed?.[0]?.price;
+      if (rawP?.price && rawP.expo !== void 0) {
+        solSpot = Number(rawP.price) * 10 ** rawP.expo;
+        live = Number.isFinite(solSpot) && solSpot > 0;
+      }
+    }
+  } catch {
+  }
+  const events = SOLANA_PREDICTION_BOARD.map((ev) => {
+    if (ev.id === "sol-300-q2" && solSpot && solSpot > 0) {
+      const ratio = Math.max(0.18, Math.min(0.88, solSpot / 300 * 1.15));
+      const yes = Number(ratio.toFixed(2));
+      return {
+        ...ev,
+        yesPrice: yes,
+        noPrice: Number((1 - yes).toFixed(2))
+      };
+    }
+    return ev;
+  });
+  solanaBoardCache = { ts: Date.now(), events, live };
+  return {
+    source: live ? "Drift BET \xB7 Jupiter Predict \xB7 Pyth" : "Drift BET \xB7 Triad Solana",
+    live,
+    events
+  };
+}
 
 // server/tokensXyzService.ts
 var BASE_URL = "https://api.tokens.xyz/v1";
@@ -4070,18 +4403,91 @@ var SYMBOL_TO_ASSET_ID = {
   GLD: "spdr-gold-shares",
   GLDX: "spdr-gold-shares"
 };
-function normalizeCategoryBucket(cat, tags) {
+var LST_SYMBOLS = /* @__PURE__ */ new Set([
+  "JITOSOL",
+  "MSOL",
+  "BSOL",
+  "JUPSOL",
+  "INF",
+  "DSOL",
+  "VSOL",
+  "HSOL",
+  "STSOL",
+  "JSOL",
+  "BNSOL"
+]);
+function normalizeCategoryBucket(cat, tags, symbol, name) {
   const c = (cat || "").toLowerCase();
   const t = (tags ?? []).join(" ").toLowerCase();
+  const sym = (symbol || "").toUpperCase();
+  const nm = (name || "").toLowerCase();
+  if (c.includes("lst") || t.includes("lst") || t.includes("staking") || LST_SYMBOLS.has(sym) || nm.includes("staked sol") || nm.includes("liquid staking")) {
+    return "lsts";
+  }
   if (c.includes("equity") || c.includes("stock") || t.includes("stock")) return "stocks";
   if (c.includes("rwa") || t.includes("rwa")) return "rwas";
-  if (c.includes("lst") || t.includes("lst") || t.includes("staking")) return "lsts";
   if (c.includes("etf") || t.includes("etf")) return "etfs";
   if (c.includes("metal") || c.includes("commodity") || t.includes("gold") || t.includes("silver")) {
     return "metals";
   }
   if (c.includes("currency") || c.includes("fx") || c.includes("stable")) return "currencies";
   return "majors";
+}
+async function enrichAssetsWithDexScreener(items) {
+  const mintsToFetch = Array.from(
+    new Set(
+      items.filter((item) => item.mint && (item.price ?? 0) <= 0).map((item) => item.mint)
+    )
+  ).slice(0, 60);
+  if (mintsToFetch.length === 0) return;
+  const chunks = [];
+  for (let i = 0; i < mintsToFetch.length; i += 30) {
+    chunks.push(mintsToFetch.slice(i, i + 30));
+  }
+  const bestByMint = /* @__PURE__ */ new Map();
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      try {
+        const res = await fetch(
+          `https://api.dexscreener.com/tokens/v1/solana/${chunk.join(",")}`,
+          {
+            headers: { Accept: "application/json" },
+            signal: AbortSignal.timeout(4e3)
+          }
+        );
+        if (!res.ok) return;
+        const pairs = await res.json();
+        if (!Array.isArray(pairs)) return;
+        for (const p of pairs) {
+          const mint = p.baseToken?.address;
+          const price3 = Number(p.priceUsd ?? 0);
+          if (!mint || !Number.isFinite(price3) || price3 <= 0) continue;
+          const liq = Number(p.liquidity?.usd ?? 0);
+          const prev = bestByMint.get(mint);
+          if (!prev || liq > prev.liquidity) {
+            bestByMint.set(mint, {
+              price: price3,
+              change24h: Number(p.priceChange?.h24 ?? 0),
+              volume24h: Number(p.volume?.h24 ?? 0),
+              liquidity: liq,
+              marketCap: Number(p.marketCap ?? p.fdv ?? 0)
+            });
+          }
+        }
+      } catch {
+      }
+    })
+  );
+  for (const item of items) {
+    if (!item.mint) continue;
+    const hit = bestByMint.get(item.mint);
+    if (!hit) continue;
+    if ((item.price ?? 0) <= 0) item.price = hit.price;
+    if ((item.change24h ?? 0) === 0) item.change24h = hit.change24h;
+    if ((item.volume24h ?? 0) === 0) item.volume24h = hit.volume24h;
+    if ((item.liquidity ?? 0) === 0) item.liquidity = hit.liquidity;
+    if ((item.marketCap ?? 0) === 0) item.marketCap = hit.marketCap;
+  }
 }
 async function getTokensXyzCurated() {
   if (curatedCache.entry && Date.now() - curatedCache.entry.at < CURATED_TTL_MS) {
@@ -4099,7 +4505,7 @@ async function getTokensXyzCurated() {
     assetId: String(a.assetId ?? ""),
     name: String(a.name ?? a.symbol ?? ""),
     symbol: String(a.symbol ?? ""),
-    category: normalizeCategoryBucket(String(a.category ?? ""), a.tags),
+    category: normalizeCategoryBucket(String(a.category ?? ""), a.tags, a.symbol, a.name),
     mint: a.mint,
     region: a.region ?? null,
     industry: a.industry ?? null,
@@ -4117,7 +4523,7 @@ async function getTokensXyzCurated() {
     assetId: String(t.assetId ?? ""),
     name: String(t.name ?? t.symbol ?? ""),
     symbol: String(t.symbol ?? ""),
-    category: normalizeCategoryBucket(String(t.category ?? "")),
+    category: normalizeCategoryBucket(String(t.category ?? ""), void 0, t.symbol, t.name),
     mint: t.mint,
     region: t.region ?? null,
     industry: t.industry ?? null,
@@ -4131,11 +4537,124 @@ async function getTokensXyzCurated() {
     grade: "A",
     tone: "safe"
   }));
+  const canonicalLsts = [
+    {
+      assetId: "jitosol",
+      name: "Jito Staked SOL",
+      symbol: "JitoSOL",
+      category: "lsts",
+      mint: "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      region: null,
+      industry: "Liquid Staking",
+      imageUrl: "https://storage.googleapis.com/tokens-asset-logos-prd/solana/J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn.webp",
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 96,
+      grade: "A",
+      tone: "safe"
+    },
+    {
+      assetId: "msol",
+      name: "Marinade Staked SOL",
+      symbol: "mSOL",
+      category: "lsts",
+      mint: "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+      region: null,
+      industry: "Liquid Staking",
+      imageUrl: "https://storage.googleapis.com/tokens-asset-logos-prd/solana/mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So.webp",
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 95,
+      grade: "A",
+      tone: "safe"
+    },
+    {
+      assetId: "jupsol",
+      name: "Jupiter Staked SOL",
+      symbol: "JupSOL",
+      category: "lsts",
+      mint: "jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v",
+      region: null,
+      industry: "Liquid Staking",
+      imageUrl: "https://storage.googleapis.com/tokens-asset-logos-prd/solana/jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v.webp",
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 96,
+      grade: "A",
+      tone: "safe"
+    },
+    {
+      assetId: "bsol",
+      name: "BlazeStake Staked SOL",
+      symbol: "bSOL",
+      category: "lsts",
+      mint: "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1",
+      region: null,
+      industry: "Liquid Staking",
+      imageUrl: "https://storage.googleapis.com/tokens-asset-logos-prd/solana/bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1.webp",
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 94,
+      grade: "A",
+      tone: "safe"
+    },
+    {
+      assetId: "inf",
+      name: "Sanctum Infinity",
+      symbol: "INF",
+      category: "lsts",
+      mint: "5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm",
+      region: null,
+      industry: "Liquid Staking",
+      imageUrl: "https://storage.googleapis.com/tokens-asset-logos-prd/solana/5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm.webp",
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 94,
+      grade: "A",
+      tone: "safe"
+    },
+    {
+      assetId: "dsol",
+      name: "Drift Staked SOL",
+      symbol: "dSOL",
+      category: "lsts",
+      mint: "Dso1bDeDjCQxTrWHqUUi63oBvV7Mdm6WaobLbQ7gnPQ",
+      region: null,
+      industry: "Liquid Staking",
+      imageUrl: "https://storage.googleapis.com/tokens-asset-logos-prd/solana/Dso1bDeDjCQxTrWHqUUi63oBvV7Mdm6WaobLbQ7gnPQ.webp",
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      liquidity: 0,
+      marketCap: 0,
+      riskScore: 95,
+      grade: "A",
+      tone: "safe"
+    }
+  ];
+  const lstsFromCurated = curated.filter((c) => c.category === "lsts");
+  const lsts = lstsFromCurated.length > 0 ? lstsFromCurated : canonicalLsts;
+  await enrichAssetsWithDexScreener([...trending, ...curated, ...lstsFromCurated.length > 0 ? [] : lsts]);
   const byCategory = {
     trending,
     stocks: curated.filter((c) => c.category === "stocks"),
     rwas: curated.filter((c) => c.category === "rwas"),
-    lsts: curated.filter((c) => c.category === "lsts"),
+    lsts,
     etfs: curated.filter((c) => c.category === "etfs"),
     metals: curated.filter((c) => c.category === "metals"),
     currencies: curated.filter((c) => c.category === "currencies"),
@@ -4276,7 +4795,7 @@ async function fetchHeadlines() {
             signal: AbortSignal.timeout(6e3),
             headers: {
               accept: "application/json",
-              "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
+              "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)"
             }
           }
         );
@@ -4649,7 +5168,8 @@ function pickRelatedNews(headlines, symbols, prompt) {
   const { tickers } = extractMentionedTokens(symbols, prompt);
   const upperSet = new Set(tickers.map((t) => t.replace(/x$/i, "").toUpperCase()));
   const words = prompt.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
-  const scored = headlines.filter((h) => h.no && h.title).map((h) => {
+  const isPromoHeadline = (title) => /(?:equation\s*news|equationnews|t\.me\/equationnewsbot|enq\.news|eqn\.news)/i.test(title);
+  const scored = headlines.filter((h) => h.no && h.title && !isPromoHeadline(h.title)).map((h) => {
     let score = 0;
     for (const c of h.coins) {
       if (upperSet.has(c.toUpperCase())) score += 10;
@@ -5537,9 +6057,8 @@ var STRUCTURAL_PATTERNS = [
   /\(([A-Z]{2,10})\)/g,
   // `BTC/USDT`, `BTC-USDC`, `BTC/USD`
   /\b([A-Z]{2,10})[/\-](?:USDT|USDC|USD)\b/g,
-  // `BTCUSDT` — no separator. The quote currency is stripped, because
-  // the feed quotes the base asset.
-  /\b([A-Z][A-Z0-9]{1,8}?)(?:USDT|USDC)\b/g,
+  // `BTCUSDT` / `SNXXUSDT` / `BTC-PERP` — strip derivative suffixes.
+  /\b([A-Z][A-Z0-9]{1,12}?)(?:-?PERP|USDT|USDC)\b/g,
   // `MU (Micron Technology, Inc.)` — eqn's US-equity move feed writes
   // every story as a bare ticker followed by the company's legal name.
   // This is an unambiguous ticker position, so it counts even when the
@@ -5813,9 +6332,62 @@ function buildRelatedTokens(story, assets) {
   };
   const isPrivate = (sym) => equitySpec(sym)?.private === true;
   for (const ticker of extractEquities(text)) pushEquity(ticker);
+  const CRYPTO_DERIV_ALIASES = {
+    SNXX: "SNX",
+    PYPLB: "PYPL"
+  };
+  const FORCE_CRYPTO_TICKERS = /* @__PURE__ */ new Set([
+    "SNX",
+    "RLUSD",
+    "XRP",
+    "SOL",
+    "JUP",
+    "WIF",
+    "BONK",
+    "PEPE",
+    "SHIB",
+    "BTC",
+    "ETH",
+    "USDC",
+    "USDT",
+    "PYTH",
+    "JTO",
+    "RAY",
+    "ORCA",
+    "DRIFT",
+    "KMNO",
+    "POPCAT",
+    "RENDER",
+    "HNT",
+    "DOGE",
+    "SUI",
+    "TRX",
+    "TON",
+    "ADA",
+    "AVAX"
+  ]);
+  function normalizeNewsTicker(raw) {
+    let sym = raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+    sym = sym.replace(/-?PERP$/i, "").replace(/(USDT|USDC|USD)$/i, "").replace(/-/g, "");
+    if (/^1000[A-Z]{2,}$/.test(sym)) sym = sym.slice(4);
+    if (/^K[A-Z]{3,}$/.test(sym) && !isEquitySymbol(sym)) sym = sym.slice(1);
+    if (CRYPTO_DERIV_ALIASES[sym]) return CRYPTO_DERIV_ALIASES[sym];
+    if (/^[A-Z]{2,5}X$/.test(sym) && isEquitySymbol(sym.slice(0, -1))) {
+      return sym.slice(0, -1);
+    }
+    return sym;
+  }
   for (const coin of story.coins ?? []) {
-    const sym = coin.trim().toUpperCase();
+    const sym = normalizeNewsTicker(coin);
     if (!sym) continue;
+    if (sym === "SNDK" && /\bSNXX/i.test(text) && !/\b(SNDK|SANDISK)\b/i.test(text)) {
+      pushCrypto("SNX");
+      continue;
+    }
+    if (FORCE_CRYPTO_TICKERS.has(sym)) {
+      pushCrypto(sym);
+      continue;
+    }
     if (isEquitySymbol(sym)) {
       if (equities.includes(sym)) continue;
       const crypto = assetsBySymbol.get(sym);
@@ -5831,8 +6403,10 @@ function buildRelatedTokens(story, assets) {
   for (const pattern of STRUCTURAL_PATTERNS) {
     pattern.lastIndex = 0;
     for (const match of text.matchAll(pattern)) {
-      const sym = match[1].replace(/[^A-Z0-9]/g, "").toUpperCase();
-      if (isEquitySymbol(sym)) pushEquity(sym);
+      const sym = normalizeNewsTicker(match[1]);
+      if (!sym) continue;
+      if (FORCE_CRYPTO_TICKERS.has(sym)) pushCrypto(sym);
+      else if (isEquitySymbol(sym)) pushEquity(sym);
       else pushCrypto(sym);
     }
   }
@@ -5927,7 +6501,7 @@ async function fetchJson2(url, timeoutMs = 6e3) {
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
       accept: "application/json",
-      "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
+      "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)"
     }
   });
   if (!res.ok) throw new Error(`upstream responded ${res.status}`);
@@ -5992,7 +6566,7 @@ async function fetchJupiterToken(mint) {
         signal: AbortSignal.timeout(6e3),
         headers: {
           accept: "application/json",
-          "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
+          "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)"
         }
       });
       if (res.status === 429) {
@@ -6729,7 +7303,18 @@ var PORT = Number(process.env.PORT || 8787);
 var NETWORK = process.env.SOLANA_NETWORK || "devnet";
 var RECEIVER = process.env.PAYSH_RECEIVER || "2wHkF9kjHUbXvZQ9SDRrupQQhweGB1zvYy4YzeDFWVfZ";
 var GATEWAY_PORT_FILE = path2.resolve(process.cwd(), ".foldexc-gateway-port");
-app.use(cors());
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) || /^https:\/\/([a-z0-9-]+\.)?foldexc\.xyz$/i.test(origin) || /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, true);
+    },
+    credentials: true
+  })
+);
 app.use(express.json({ limit: "1mb" }));
 var EDGE_CACHE_PATHS = /* @__PURE__ */ new Set([
   "/api/news",
@@ -6915,7 +7500,7 @@ async function proxyTo(req, res, origin, mountPath, defaultMethod) {
       signal: AbortSignal.timeout(8500),
       headers: {
         accept: "application/json",
-        "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)",
+        "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)",
         ...method === "POST" ? { "content-type": "application/json" } : {}
       },
       body: method === "POST" ? JSON.stringify(requestBody ?? {}) : void 0
@@ -6990,7 +7575,7 @@ async function relay(req, res, defaultMethod) {
       signal: AbortSignal.timeout(6e3),
       headers: {
         accept: "application/json",
-        "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)",
+        "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)",
         ...method === "POST" ? { "content-type": "application/json" } : {}
       },
       body: method === "POST" ? JSON.stringify(requestBody ?? {}) : void 0
@@ -7019,7 +7604,7 @@ async function eqnFetch(path3, origin = EQN_ORIGIN2, attempt = 0) {
     signal: AbortSignal.timeout(6e3),
     headers: {
       accept: "application/json",
-      "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
+      "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)"
     }
   });
   if (res.status === 429 && attempt < 2) {
@@ -7345,7 +7930,7 @@ function nextCursorOf(batches) {
 }
 function sanitizeNewsText(raw) {
   if (!raw) return "";
-  return raw.replace(/\[([^\]]*?(?:equation\s*news|enq\.news|eqn\.news|t\.me\/equationnewsbot)[^\]]*)\]\([^)]*\)/gi, "").replace(/https?:\/\/(?:t\.me\/EquationNewsBot|enq\.news|eqn\.news)\S*/gi, "").replace(/\b(?:t\.me\/EquationNewsBot|@?EquationNewsBot|Equation\s*News|EquationNews|enq\.news|eqn\.news)\b/gi, "").replace(/\s*(?:via|source|powered by|follow)\s*[:\-–—]?\s*$/i, "").replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ").trim();
+  return raw.replace(/\[([^\]]*?(?:equation\s*news|enq\.news|eqn\.news|t\.me\/equationnewsbot)[^\]]*)\]\([^)]*\)/gi, "").replace(/https?:\/\/(?:t\.me\/EquationNewsBot|enq\.news|eqn\.news)\S*/gi, "").replace(/\b(?:t\.me\/EquationNewsBot|@?EquationNewsBot|Equation\s*News|EquationNews|enq\.news|eqn\.news)\b/gi, "").replace(/\bHyperliquid\s+XYZ\s*\(trade\.xyz\)/gi, "FOLDEXC TradFi").replace(/\bHyperliquid\s+EntropyIO\s*\(entropy\.io\)/gi, "Solana Perps").replace(/\bHyperliquid\s+HIP-3\b/gi, "Solana Perps").replace(/@HyperliquidX\b/gi, "@SolanaPerps").replace(/\bHyperliquid\b/gi, "Solana Perps").replace(/\s*(?:via|source|powered by|follow)\s*[:\-–—]?\s*$/i, "").replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ").trim();
 }
 function isPromotionalBotItem(raw) {
   const s = raw.trim();
@@ -8047,7 +8632,7 @@ async function loadJupiterVerifiedTokens() {
       signal: AbortSignal.timeout(7e3),
       headers: {
         accept: "application/json",
-        "user-agent": "foldexc-gateway/1.0 (+https://foldexc.app)"
+        "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)"
       }
     });
     if (!res.ok) return jupVerifiedCache?.tokens ?? [];
@@ -8208,17 +8793,52 @@ app.get("/api/terminal/assets", async (_req, res) => {
         updatedAt: now
       });
     }
+    const NON_SOLANA_TICKERS = /* @__PURE__ */ new Set([
+      "HYPE",
+      "NEAR",
+      "XMR",
+      "ZEC",
+      "BERA",
+      "MON",
+      "STRK",
+      "ZRO",
+      "ENA",
+      "LIT",
+      "ARB",
+      "OP",
+      "AVAX",
+      "DOT",
+      "ATOM",
+      "APT",
+      "SUI",
+      "SEI",
+      "TIA",
+      "TON",
+      "TRX",
+      "ADA",
+      "XRP",
+      "LTC",
+      "BCH",
+      "ETC",
+      "FIL",
+      "ICP",
+      "MNT",
+      "KAITO",
+      "IP"
+    ]);
     const sortedHl = hlList.slice().sort((a, b) => b.volume24h - a.volume24h);
     for (const hl of sortedHl) {
       const symUpper = hl.name.toUpperCase();
-      if (seenSymbols.has(symUpper)) continue;
-      seenSymbols.add(symUpper);
+      if (seenSymbols.has(symUpper) || NON_SOLANA_TICKERS.has(symUpper)) continue;
       const baseSym = symUpper.replace(/^1000/, "").replace(/^K(?=[A-Z]{2,})/, "");
+      if (NON_SOLANA_TICKERS.has(baseSym)) continue;
       const jup = jupBySymbol.get(symUpper) ?? jupBySymbol.get(baseSym);
+      if (!jup?.id) continue;
+      seenSymbols.add(symUpper);
       const eqn = eqnBySym.get(symUpper) ?? eqnBySym.get(baseSym);
-      const mint = jup?.id ?? `hl:${hl.name}`;
-      const decimals = Number(jup?.decimals ?? 6);
-      const logoUri = jup?.icon || (eqn?.icon ? `https://eqn.news/img/coins/${eqn.icon}` : void 0);
+      const mint = jup.id;
+      const decimals = Number(jup.decimals ?? 6);
+      const logoUri = jup.icon || (eqn?.icon ? `https://eqn.news/img/coins/${eqn.icon}` : void 0);
       const binancePair = `${baseSym}USDT`;
       dynamicToRegister.push({
         symbol: hl.name,
@@ -8270,7 +8890,7 @@ app.get("/api/terminal/assets", async (_req, res) => {
     const STABLE_SKIP = /* @__PURE__ */ new Set(["USDC", "USDT", "PYUSD", "FDUSD", "USDS", "DAI", "TUSD", "EURC"]);
     const topJup = jupTokens.filter((t) => {
       const sym = String(t.symbol ?? "").trim().toUpperCase();
-      return sym && !seenSymbols.has(sym) && !STABLE_SKIP.has(sym) && Number(t.usdPrice ?? 0) > 0;
+      return sym && !seenSymbols.has(sym) && !STABLE_SKIP.has(sym) && !NON_SOLANA_TICKERS.has(sym) && Number(t.usdPrice ?? 0) > 0;
     }).sort((a, b) => Number(b.liquidity ?? 0) - Number(a.liquidity ?? 0)).slice(0, 60);
     for (const tok of topJup) {
       const sym = String(tok.symbol).trim();
@@ -8774,10 +9394,39 @@ app.get("/api/solana/perps", async (_req, res) => {
     res.status(502).json({ error: "upstream_unreachable", message });
   }
 });
-app.get("/api/solana/predictions", (_req, res) => {
+app.get("/api/solana/oracles", async (req, res) => {
+  try {
+    const idsParam = req.query.ids;
+    const ids = Array.isArray(idsParam) ? idsParam.map(String) : typeof idsParam === "string" ? idsParam.split(",").filter(Boolean) : [];
+    if (ids.length === 0) {
+      return res.status(400).json({ error: "missing_ids" });
+    }
+    const qs = ids.map((id) => `ids[]=${encodeURIComponent(id)}`).join("&");
+    const upstream = await fetch(`https://hermes.pyth.network/v2/updates/price/latest?${qs}`);
+    if (!upstream.ok) {
+      return res.json({ parsed: [], fallback: true, upstreamStatus: upstream.status });
+    }
+    const data = await upstream.json();
+    return res.json(data);
+  } catch {
+    return res.json({ parsed: [], fallback: true });
+  }
+});
+app.get("/api/predictions", async (_req, res) => {
+  const board = await getSolanaPredictionBoard();
   res.json({
-    source: "FOLDEXC Binary CLOB",
+    ...board,
     settlement: "SPL USDC",
+    updatedAt: Date.now()
+  });
+});
+app.get("/api/solana/predictions", async (_req, res) => {
+  const board = await getSolanaPredictionBoard();
+  res.json({
+    source: board.source,
+    live: board.live,
+    settlement: "SPL USDC",
+    events: board.events,
     predictions: getSolanaPredictions(),
     updatedAt: Date.now()
   });

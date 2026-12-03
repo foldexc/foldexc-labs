@@ -132,7 +132,7 @@ async function fetchJson(url: string, timeoutMs = 6_000): Promise<unknown> {
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
       accept: 'application/json',
-      'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.app)',
+      'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.xyz)',
     },
   });
   if (!res.ok) throw new Error(`upstream responded ${res.status}`);
@@ -224,15 +224,22 @@ export function decodeCoins(raw: Record<string, unknown>): CoinDetail[] {
 
     const circulating = Number(obj.cs ?? 0);
     const maxSupply = Number(obj.ms ?? 0);
+    const totalSupply = Number(obj.ts ?? 0);
     const price = Number(obj.p ?? 0);
     const marketCap = Number(obj.mc ?? 0);
+    const explicitFdv = Number(obj.fdv ?? 0);
 
-    // FDV is the price times the maximum supply. eqn does not publish
-    // it directly, but the two inputs it does publish are exact.
-    const fdv =
-      maxSupply > 0 && circulating > 0
-        ? (marketCap / circulating) * maxSupply
-        : marketCap;
+    // FDV is price * maxSupply (or totalSupply), falling back to marketCap ratio.
+    const supplyForFdv = maxSupply > 0 ? maxSupply : totalSupply;
+    const rawFdv =
+      explicitFdv > 0
+        ? explicitFdv
+        : supplyForFdv > 0 && price > 0
+          ? price * supplyForFdv
+          : supplyForFdv > 0 && circulating > 0
+            ? (marketCap / circulating) * supplyForFdv
+            : marketCap;
+    const fdv = Number.isFinite(rawFdv) && rawFdv > 0 ? Math.max(rawFdv, marketCap) : marketCap;
 
     const bn = Number(obj.bn ?? 0);
 
@@ -545,13 +552,14 @@ export async function fetchRelatedNews(symbol: string, coinName = ''): Promise<R
       )
       .filter(Boolean);
 
-    const title = String(row.title ?? row.en ?? row.titleZh ?? row.zh ?? '').trim();
-    const rawSummary = row.summary;
+    const title = String(row.title ?? row.en ?? row.titleZh ?? row.zh ?? row.text ?? '').trim();
+    const rawSummary = row.summary ?? row.description ?? row.content;
     const ai = (row.ai ?? {}) as Record<string, unknown>;
     const summaryObj = (ai.summary ?? {}) as Record<string, unknown>;
     const summaryText =
       typeof rawSummary === 'string' ? rawSummary : String(summaryObj.text ?? '');
-    const body = `${title} ${summaryText} ${coins.join(' ')}`.toUpperCase();
+    const tagsList = Array.isArray(row.tags) ? (row.tags as unknown[]).map(String) : [];
+    const body = `${title} ${summaryText} ${coins.join(' ')} ${tagsList.join(' ')}`.toUpperCase();
 
     const tagged = coins.some((c) => aliases.has(c.toUpperCase()));
     const mentioned = aliasRegexes.some((re) => re.test(body));

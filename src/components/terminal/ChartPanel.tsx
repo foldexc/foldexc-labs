@@ -95,14 +95,14 @@ export function ChartPanel({
   const [drawingLines, setDrawingLines] = useState<number[]>([]);
   const [chartRev, setChartRev] = useState(0);
   const [clock, setClock] = useState(() =>
-    new Date().toLocaleTimeString('en-GB', { hour12: false }),
+    new Date().toLocaleTimeString('en-US', { hour12: false }),
   );
 
   const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      setClock(new Date().toLocaleTimeString('en-GB', { hour12: false }));
+      setClock(new Date().toLocaleTimeString('en-US', { hour12: false }));
     }, 1_000);
     return () => window.clearInterval(id);
   }, []);
@@ -154,10 +154,10 @@ export function ChartPanel({
                 type="button"
                 onClick={() => onTimeframeChange(tf)}
                 data-active={active}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
                   active
-                    ? 'bg-[#1B4D2E] text-white dark:bg-[#2E7D4B]'
-                    : '[color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
+                    ? 'border-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                    : 'border-transparent [color:var(--term-fg-3)] hover:[color:var(--term-fg)]'
                 }`}
               >
                 {TIMEFRAME_LABEL[tf]}
@@ -330,10 +330,10 @@ export function ChartPanel({
                 title={tool.label}
                 aria-label={tool.label}
                 aria-pressed={active}
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                   active
-                    ? 'bg-[#1B4D2E] text-white dark:bg-[#2E7D4B]'
-                    : '[color:var(--term-fg-3)] hover:[background:var(--term-sunken)] hover:[color:var(--term-fg)]'
+                    ? 'border-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                    : 'border-transparent [color:var(--term-fg-3)] hover:[background:var(--term-sunken)] hover:[color:var(--term-fg)]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -479,10 +479,10 @@ export function ChartPanel({
                   type="button"
                   onClick={() => setScaleMode(m)}
                   aria-pressed={active}
-                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                  className={`rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
                     active
-                      ? 'bg-[#1B4D2E] text-white dark:bg-[#2E7D4B]'
-                      : 'hover:[color:var(--term-fg)]'
+                      ? 'border-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
+                      : 'border-transparent hover:[color:var(--term-fg)]'
                   }`}
                 >
                   {m === 'pct' ? '%' : m}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BarChart3,
   CandlestickChart,
   Columns2,
   Compass,
@@ -42,11 +43,12 @@ const NAV: Array<{
   path: string;
   icon: LucideIcon;
 }> = [
-  { id: 'chat', label: 'AI Chat', path: '/', icon: MessageSquare },
+  { id: 'chat', label: 'AI Chat', path: '/app', icon: MessageSquare },
   { id: 'news', label: 'News', path: '/news', icon: Newspaper },
   { id: 'markets', label: 'Markets', path: '/markets', icon: TrendingUp },
   { id: 'explore', label: 'Explore', path: '/explore', icon: Compass },
   { id: 'trade', label: 'Trade', path: '/trade', icon: CandlestickChart },
+  { id: 'predictions', label: 'Predictions', path: '/predictions', icon: BarChart3 },
 ];
 
 /** The height of the header, in pixels (`h-12`). */
@@ -89,18 +91,18 @@ export function TopNav() {
 
   return (
     <header
-      className="z-40 flex shrink-0 items-center gap-3 border-b border-[#DDD7C9]
-        bg-[#F3EFE6] px-4 dark:border-[#2A2926] dark:bg-[#161513]"
+      className="z-40 flex shrink-0 items-center justify-between gap-1.5 border-b border-[#DDD7C9]
+        bg-[#F3EFE6] px-2.5 sm:gap-3 sm:px-4 dark:border-[#2A2926] dark:bg-[#161513]"
       style={{ height: HEADER_H }}
     >
       {/* ── Left: brand + underline workspace links ─────────────── */}
       <a
         href="/"
-        className="flex shrink-0 items-center gap-2 rounded-md pr-1"
+        className="flex shrink-0 items-center gap-2 rounded-md pr-0.5 sm:pr-1"
         aria-label="FOLDEXC home"
       >
         <FoldexcMascot size={22} />
-        <span className="font-display text-[15px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+        <span className="hidden font-display text-[15px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] sm:inline">
           FOLDEXC
         </span>
       </a>
@@ -111,8 +113,8 @@ export function TopNav() {
         aria-hidden="true"
       />
 
-      <nav className="min-w-0 shrink-0" aria-label="Workspaces">
-        <ul className="flex items-center gap-1">
+      <nav className="no-scrollbar min-w-0 flex-1 overflow-x-auto md:flex-initial md:shrink-0" aria-label="Workspaces">
+        <ul className="flex items-center gap-0.5 sm:gap-1">
           {NAV.map((item, idx) => {
             const on = active === item.id;
             return (
@@ -149,7 +151,7 @@ export function TopNav() {
       </nav>
 
       {/* ── Centre: the global command bar ────────────────────── */}
-      <div className="mx-auto min-w-0 flex-1 max-w-[520px]">
+      <div className="mx-auto hidden min-w-0 flex-1 max-w-[520px] md:block">
         <button
           ref={searchRef}
           type="button"
@@ -179,18 +181,27 @@ export function TopNav() {
       </div>
 
       {/* ── Right: actions ────────────────────────────────────── */}
-      <div className="flex shrink-0 items-center gap-1.5">
-        {/* New chat — a solid accent button, so its label is always
-            light-on-dark in light mode and dark-on-light in dark mode.
-            Never dark text on a dark fill. */}
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        {/* Mobile search trigger */}
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          className="btn-icon md:hidden"
+          aria-label="Search assets, news, or paste a mint address"
+          title="Search"
+        >
+          <Search className="h-4 w-4" aria-hidden="true" />
+        </button>
+
+        {/* New chat — crisp Warm Paper pill */}
         <button
           type="button"
           onClick={() => {
             resetChat();
             setWorkspace('chat');
-            if (location.pathname !== '/') navigate('/');
+            if (location.pathname !== '/app') navigate('/app');
           }}
-          className="btn-primary !h-[32px] !px-2.5 !text-[12.5px]"
+          className="inline-flex h-[30px] items-center gap-1.5 rounded-full border border-[#C8C0B0] bg-[#EAE4D7] px-2.5 text-[12.5px] font-semibold text-[#161513] transition-colors hover:bg-[#E1D9C8] sm:h-[32px] sm:px-3 dark:border-[#F3EFE6] dark:bg-[#F3EFE6] dark:text-[#161513] dark:hover:bg-[#E5DFD2]"
           title="Start a new AI chat"
         >
           <Plus className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />
@@ -202,7 +213,7 @@ export function TopNav() {
           type="button"
           onClick={toggleSplit}
           aria-pressed={split}
-          className={`btn-icon ${split ? '!bg-[var(--eq-accent)] !text-[var(--surface-card)]' : ''}`}
+          className={`btn-icon hidden md:inline-flex ${split ? '!bg-[var(--eq-accent)] !text-[var(--surface-card)]' : ''}`}
           aria-label={split ? 'Turn off split view' : 'Split the screen'}
           title={split ? 'Turn off split view' : 'Split view'}
         >
@@ -248,5 +259,7 @@ function useMemoActive(pathname: string): WorkspaceId {
   if (pathname.startsWith('/markets')) return 'markets';
   if (pathname.startsWith('/explore')) return 'explore';
   if (pathname.startsWith('/trade')) return 'trade';
+  if (pathname.startsWith('/predictions')) return 'predictions';
+  if (pathname.startsWith('/app') || pathname.startsWith('/chat')) return 'chat';
   return 'chat';
 }

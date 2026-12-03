@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { Globe, Info, Search } from 'lucide-react';
-import { AssetInfoModal } from '../AssetInfoModal';
+import { AssetLinksBar } from '../AssetLinksBar';
+import { resolveAssetLinks } from '../../utils/resolveAssetLinks';
 import {
   ALL_ASSETS,
   type TerminalAsset,
@@ -26,7 +25,7 @@ import { CoinLogo, MintPill, Num, deltaTone } from './TerminalPrimitives';
  * the same control is never rendered twice on the same screen.
  *
  * In perps mode the strip switches to the perpetual's own numbers: the
- * Hyperliquid coin name, the mark price, the 24h change, the funding
+ * Drift Protocol coin name, the mark price, the 24h change, the funding
  * rate and the open interest.
  */
 
@@ -35,7 +34,7 @@ export interface TerminalHeaderProps {
   stats: TokenStats | null;
   /** The execution venue. */
   mode: ExecutionMode;
-  /** The Hyperliquid coin name, when the pair has a perp listing. */
+  /** The Drift Protocol coin name, when the pair has a perp listing. */
   perpCoin: string | null;
   /** The perpetual's mark price, when in perps mode. */
   markPrice: number;
@@ -57,7 +56,6 @@ export function TerminalHeader({
   starred,
   onToggleStar,
 }: TerminalHeaderProps) {
-  const [infoOpen, setInfoOpen] = useState(false);
   const isPerps = mode === 'perps';
 
   /**
@@ -127,61 +125,41 @@ export function TerminalHeader({
             )}
           </div>
           <div className="mt-1 flex items-center gap-1.5">
-            {isPerps && perpCoin ? (
-              <span
-                className="inline-flex shrink-0 items-center rounded-full border px-2 py-[2px]
-                  text-[10px] leading-none [border-color:var(--term-line)]
-                  [color:var(--term-fg-2)]"
-                title="Hyperliquid coin ID"
-              >
-                <span className="term-num">{perpCoin}</span>
-              </span>
-            ) : (
-              <MintPill mint={asset.mint} className="!rounded-full" />
-            )}
-            <a
-              href={
-                asset.mint && !asset.mint.startsWith('hl:')
-                  ? `https://solscan.io/token/${asset.mint}`
-                  : `https://app.hyperliquid.xyz/trade/${encodeURIComponent(perpCoin ?? asset.symbol)}`
+            {(() => {
+              const resolved = resolveAssetLinks({
+                symbol: asset.symbol,
+                mint: asset.mint,
+                category: asset.category,
+                perpCoin,
+              });
+              if (resolved.isStonk && resolved.exchangeBadge) {
+                return (
+                  <span
+                    className="inline-flex shrink-0 items-center rounded-full border px-2 py-[2px] font-mono text-[10px] leading-none [border-color:var(--term-line)] [color:var(--term-fg-2)]"
+                    title="Listed exchange ticker"
+                  >
+                    {resolved.exchangeBadge}
+                  </span>
+                );
               }
-              target="_blank"
-              rel="noopener noreferrer"
-              title="View on Explorer"
-              aria-label="View on Explorer"
-              className="rounded-full p-0.5 [color:var(--term-fg-3)] hover:[color:var(--term-fg)]"
-            >
-              <Search className="h-3 w-3" aria-hidden="true" />
-            </a>
-            <button
-              type="button"
-              onClick={() => setInfoOpen(true)}
-              title={`Asset details & on-chain breakdown for ${asset.symbol}`}
-              aria-label={`Open ${asset.symbol} asset info`}
-              className="rounded-full p-0.5 transition-colors [color:var(--term-fg-3)] hover:[background:var(--term-sunken)] hover:[color:var(--term-fg)]"
-            >
-              <Info className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            <a
-              href={`https://x.com/search?q=${encodeURIComponent(`$${asset.symbol}`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`Search $${asset.symbol} on X`}
-              aria-label={`Search ${asset.symbol} on X`}
-              className="rounded-full px-0.5 font-mono text-[10px] font-bold [color:var(--term-fg-3)] hover:[color:var(--term-fg)]"
-            >
-              𝕏
-            </a>
-            <a
-              href={`https://dexscreener.com/solana/${encodeURIComponent(asset.mint)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Open market page"
-              aria-label="Open market page"
-              className="rounded-full p-0.5 [color:var(--term-fg-3)] hover:[color:var(--term-fg)]"
-            >
-              <Globe className="h-3 w-3" aria-hidden="true" />
-            </a>
+              if (isPerps && perpCoin) {
+                return (
+                  <span
+                    className="inline-flex shrink-0 items-center rounded-full border px-2 py-[2px] text-[10px] leading-none [border-color:var(--term-line)] [color:var(--term-fg-2)]"
+                    title="Drift Protocol coin ID"
+                  >
+                    <span className="term-num">{perpCoin}</span>
+                  </span>
+                );
+              }
+              return <MintPill mint={asset.mint} className="!rounded-full" />;
+            })()}
+            <AssetLinksBar
+              symbol={asset.symbol}
+              mint={asset.mint}
+              category={asset.category}
+              perpCoin={perpCoin}
+            />
           </div>
         </div>
       </div>
@@ -268,18 +246,6 @@ export function TerminalHeader({
         >
           Perp · FOLDEXC
         </span>
-      )}
-
-      {infoOpen && (
-        <AssetInfoModal
-          assetId={asset.symbol}
-          symbol={asset.symbol}
-          name={asset.underlying ?? asset.name}
-          mint={asset.mint}
-          logoUri={stats?.logoUri ?? asset.logoUri}
-          category={asset.category}
-          onClose={() => setInfoOpen(false)}
-        />
       )}
     </div>
   );

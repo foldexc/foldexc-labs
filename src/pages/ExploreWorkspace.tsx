@@ -253,7 +253,7 @@ export function ExploreWorkspace() {
             {data?.updatedAt && (
               <span className="font-mono text-[11px] tabular-nums text-[var(--text-tertiary)]">
                 Updated{' '}
-                {new Date(data.updatedAt).toLocaleTimeString('en-GB', {
+                {new Date(data.updatedAt).toLocaleTimeString('en-US', {
                   hour12: false,
                 })}
               </span>
@@ -326,7 +326,7 @@ export function ExploreWorkspace() {
                   aria-pressed={active}
                   className={`rounded-full border px-3.5 py-1 text-[12px] font-semibold transition-colors duration-150 ${
                     active
-                      ? 'border-[#1B4D2E] bg-[#1B4D2E] text-white dark:border-[#2E7D4B] dark:bg-[#2E7D4B]'
+                      ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -490,10 +490,10 @@ export function ExploreWorkspace() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
+              <table className="w-full min-w-[680px] border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
-                    <th className="os-th px-4 py-2.5">Token</th>
+                    <th className="os-th sticky left-0 z-10 bg-[var(--bg-subtle)] px-4 py-2.5">Token</th>
                     <th className="os-th px-3 py-2.5 text-right">Price</th>
                     <th className="os-th px-3 py-2.5 text-right">
                       <button
