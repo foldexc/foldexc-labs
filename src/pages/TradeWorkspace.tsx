@@ -30,7 +30,7 @@ import {
 } from '../services/ohlcvCache';
 import { analyzeToken, SWAP_BLOCK_THRESHOLD } from '../services/riskGuard';
 import { useWorkspace } from '../context/WorkspaceProvider';
-import { useFoldexcWallet } from '../context/WalletProvider';
+import { useFoldexcWallet, PublicKey } from '../context/WalletProvider';
 import { fetchTradeHistory } from '../services/workspaceApi';
 import { AssetList } from '../components/terminal/AssetList';
 import { ChartPanel, type TerminalNewsEvent } from '../components/terminal/ChartPanel';
@@ -90,7 +90,7 @@ const PERP_REFRESH_MS = 6_000;
 export default function TradeWorkspace() {
   const [searchParams] = useSearchParams();
   const { handoffSymbol, clearSymbolHandoff, sendToChat } = useWorkspace();
-  const { address } = useFoldexcWallet();
+  const { state: walletState, address, demo, demoBalances, connection } = useFoldexcWallet();
 
   /* ── Pair ────────────────────────────────────────────────────── */
   const [symbol, setSymbol] = useState('SOL');
@@ -151,8 +151,54 @@ export default function TradeWorkspace() {
   const [openOrders, setOpenOrders] = useState<OpenOrder[]>([]);
   const [positions, setPositions] = useState<OpenPosition[]>([]);
   const [paperMode, setPaperMode] = useState(false);
-  const [usdcBalance, setUsdcBalance] = useState(0);
-  const [tokenBalances, setTokenBalances] = useState<Record<string, number>>({});
+  const [usdcBalance, setUsdcBalance] = useState(() => (demo ? demoBalances.usdc : 0));
+  const [tokenBalances, setTokenBalances] = useState<Record<string, number>>(
+    (): Record<string, number> => (demo ? { SOL: demoBalances.sol } : {}),
+  );
+
+  useEffect(() => {
+    if (demo) {
+      setUsdcBalance(demoBalances.usdc);
+      setTokenBalances((prev) => ({ ...prev, SOL: prev.SOL ?? demoBalances.sol }));
+      return;
+    }
+    if (walletState === 'connected' && address) {
+      let cancelled = false;
+      const pk = new PublicKey(address);
+      const USDC_MINTS = new Set([
+        'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+        '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
+      ]);
+      const TOKEN_PROGRAM = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
+      void Promise.all([
+        connection.getBalance(pk),
+        connection.getParsedTokenAccountsByOwner(pk, { programId: TOKEN_PROGRAM }),
+      ])
+        .then(([lamports, tokenAccts]) => {
+          if (cancelled) return;
+          const sol = lamports / 1e9;
+          let usdc = 0;
+          for (const acct of tokenAccts.value) {
+            const info = acct.account.data.parsed?.info as
+              | { mint?: string; tokenAmount?: { uiAmount?: number | null } }
+              | undefined;
+            if (info?.mint && USDC_MINTS.has(info.mint)) {
+              usdc += Number(info.tokenAmount?.uiAmount ?? 0);
+            }
+          }
+          setUsdcBalance(usdc);
+          setTokenBalances({ SOL: sol });
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (!paperMode) {
+      setUsdcBalance(0);
+      setTokenBalances({});
+    }
+  }, [demo, demoBalances.usdc, demoBalances.sol, walletState, address, connection, paperMode]);
 
   const handleSimulateDemo = useCallback(() => {
     setPaperMode(true);

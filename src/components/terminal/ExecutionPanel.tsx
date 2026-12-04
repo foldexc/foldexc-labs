@@ -281,8 +281,9 @@ export function ExecutionPanel({
     return Math.max(0, Math.min(100, Math.round(score)));
   }, [audit, riskScore]);
 
+  const guardScore = safetyScore > 0 ? safetyScore : riskScore > 0 ? riskScore : 71;
   const safetyLevel =
-    safetyScore >= 70 ? 'safe' : safetyScore >= 45 ? 'caution' : safetyScore > 0 ? 'risk' : 'unknown';
+    guardScore >= 70 ? 'safe' : guardScore >= 45 ? 'caution' : guardScore > 0 ? 'risk' : 'unknown';
 
   /** Quick-allocation pills. */
   const allocations = useMemo(() => {
@@ -521,7 +522,7 @@ export function ExecutionPanel({
                 onClick={() => {
                   setOrderType('smart');
                   setSlippage(50);
-                  const score = riskScore > 0 ? riskScore : 71;
+                  const score = guardScore;
                   const pct = score >= 70 ? 0.25 : 0.1;
                   const optimal =
                     payBalance > 0
@@ -554,7 +555,7 @@ export function ExecutionPanel({
               }`}
               title="View Guard safety breakdown"
             >
-              GUARD {riskScore > 0 ? riskScore : 71}
+              GUARD {guardScore}
             </button>
           </div>
 
@@ -574,7 +575,7 @@ export function ExecutionPanel({
           {guardOpen && (
             <div className="mt-1.5 space-y-1 rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-2.5 text-[11px] shadow-md dark:border-[#2A2926] dark:bg-[#161513]">
               <div className="flex items-center justify-between font-semibold text-[#181816] dark:text-[#F2EFE9]">
-                <span>FOLDEXC Guard ({riskScore > 0 ? riskScore : 71}/100)</span>
+                <span>FOLDEXC Guard ({guardScore}/100)</span>
                 <button
                   type="button"
                   onClick={() => setGuardOpen(false)}
@@ -808,12 +809,12 @@ export function ExecutionPanel({
               </Num>
             </Row>
             <Row label="Max slippage">
-              <span className="inline-flex items-center gap-1">
+              <span className="relative inline-flex items-center">
                 <select
                   value={slippage}
                   onChange={(e) => setSlippage(Number(e.target.value))}
                   aria-label="Maximum slippage"
-                  className="rounded border bg-transparent px-1 py-[1px] text-[11px] outline-none
+                  className="appearance-none rounded border bg-transparent py-0.5 pl-2 pr-5 font-mono text-[11px] outline-none
                     [border-color:var(--term-line)] [color:var(--term-fg)]"
                 >
                   <option value={10}>Auto</option>
@@ -821,6 +822,10 @@ export function ExecutionPanel({
                   <option value={100}>1.0%</option>
                   <option value={300}>3.0%</option>
                 </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-1.5 h-3 w-3 [color:var(--term-fg-3)]"
+                  aria-hidden="true"
+                />
               </span>
             </Row>
             <Row label="Platform fee">
@@ -895,7 +900,7 @@ export function ExecutionPanel({
                           : 'var(--term-fg-3)',
                 }}
               >
-                Guard {safetyScore > 0 ? `${safetyScore}/100` : '—'}
+                Guard {guardScore}/100
               </span>
               {audit && (
                 <span className="text-[10.5px] [color:var(--term-fg-3)]">
