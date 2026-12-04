@@ -1,5 +1,44 @@
+import { useState } from 'react';
 import { ChannelLogo } from './ChannelLogo';
 import { EQN_CHANNEL_ALL, EQN_CHANNEL_RAIL } from '../data/eqnChannels';
+
+const TOKENS_XYZ_CANDIDATES = [
+  'https://tokens.xyz/apple-touch-icon.png',
+  'https://tokens.xyz/favicon.ico',
+  'https://www.google.com/s2/favicons?domain=tokens.xyz&sz=64',
+];
+
+function TokensXyzLogo({ size = 16 }: { size?: number }) {
+  const [idx, setIdx] = useState(0);
+  const src = TOKENS_XYZ_CANDIDATES[idx];
+  if (!src) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className="shrink-0 rounded-[4px]"
+      >
+        <rect x="1" y="1" width="22" height="22" rx="5" fill="#161513" />
+        <path d="M6.5 8h11M12 8v9" stroke="#4ADE80" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="17" cy="16" r="2" fill="#F3EFE6" />
+      </svg>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt="Tokens.xyz"
+      width={size}
+      height={size}
+      style={{ width: size, height: size }}
+      className="shrink-0 rounded-[4px] object-contain"
+      onError={() => setIdx((i) => i + 1)}
+    />
+  );
+}
 
 /**
  * The channels rail.
@@ -115,9 +154,7 @@ export function ChannelRail({
           data-accent="true"
           title="@tokens Registry (Tokens.xyz)"
         >
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] bg-[#1B4D2E] font-mono text-[9px] font-bold text-white dark:bg-[#4ADE80] dark:text-[#161513]">
-            T
-          </span>
+          <TokensXyzLogo size={16} />
           <span className="min-w-0 flex-1 truncate text-left">@tokens Registry</span>
         </button>
 

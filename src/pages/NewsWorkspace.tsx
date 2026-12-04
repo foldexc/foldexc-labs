@@ -53,6 +53,44 @@ import { useMarketData } from '../context/MarketDataProvider';
  * action buttons hand the story to the AI chat or the trade ticket.
  */
 
+/** Reject non-English headlines (Turkish, CJK, Cyrillic, Arabic, etc.) so 24/7 Newswire stays 100% English. */
+function isEnglishHeadline(text: string): boolean {
+  if (!text) return false;
+  if (/[\u0400-\u04FF\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(text)) return false;
+  if (/[ğĞşŞıİçÇöÖüÜ]/.test(text)) return false;
+  if (/\b(zorlarken|yükseliş|düşüş|piyasa|kripto|para|dünyası|için|olarak|göre|hakkında|yatırımcı|ile|veya|ancak|çünkü|haberleri|fiyatı|rekor)\b/i.test(text)) {
+    return false;
+  }
+  return true;
+}
+
+const HEADLINE_ENTITY_MAP: Array<[RegExp, { symbol: string; name: string; assetType: 'crypto' | 'stonk' }]> = [
+  [/\bbitcoin\b|\$btc\b|\bbtc\b/i, { symbol: 'BTC', name: 'Bitcoin', assetType: 'crypto' }],
+  [/\bethereum\b|\$eth\b|\beth\b/i, { symbol: 'ETH', name: 'Ethereum', assetType: 'crypto' }],
+  [/\bsolana\b|\$sol\b|\bsol\b/i, { symbol: 'SOL', name: 'Solana', assetType: 'crypto' }],
+  [/\bhyperliquid\b|\$hype\b|\bhype\b/i, { symbol: 'HYPE', name: 'Hyperliquid', assetType: 'crypto' }],
+  [/\bjupiter\b|\$jup\b|\bjup\b/i, { symbol: 'JUP', name: 'Jupiter', assetType: 'crypto' }],
+  [/\bmaverick\b|\$mav\b/i, { symbol: 'MAV', name: 'Maverick Protocol', assetType: 'crypto' }],
+  [/\bpyth\b|\$pyth\b/i, { symbol: 'PYTH', name: 'Pyth Network', assetType: 'crypto' }],
+  [/\bbonk\b|\$bonk\b/i, { symbol: 'BONK', name: 'Bonk', assetType: 'crypto' }],
+  [/\bdrift\b|\$drift\b/i, { symbol: 'DRIFT', name: 'Drift', assetType: 'crypto' }],
+  [/\bdogecoin\b|\$doge\b/i, { symbol: 'DOGE', name: 'Dogecoin', assetType: 'crypto' }],
+  [/\bripple\b|\bxrp\b|\$xrp\b/i, { symbol: 'XRP', name: 'XRP', assetType: 'crypto' }],
+  [/\bcardano\b|\$ada\b/i, { symbol: 'ADA', name: 'Cardano', assetType: 'crypto' }],
+  [/\bavalanche\b|\$avax\b/i, { symbol: 'AVAX', name: 'Avalanche', assetType: 'crypto' }],
+  [/\bsui\b|\$sui\b/i, { symbol: 'SUI', name: 'Sui', assetType: 'crypto' }],
+  [/\bchainlink\b|\$link\b/i, { symbol: 'LINK', name: 'Chainlink', assetType: 'crypto' }],
+  [/\bamazon\b|\$amzn\b|\bamzn\b/i, { symbol: 'AMZN', name: 'Amazon', assetType: 'stonk' }],
+  [/\bmeta\b|\$meta\b/i, { symbol: 'META', name: 'Meta Platforms', assetType: 'stonk' }],
+  [/\btesla\b|\$tsla\b|\btsla\b/i, { symbol: 'TSLA', name: 'Tesla', assetType: 'stonk' }],
+  [/\bnvidia\b|\$nvda\b|\bnvda\b/i, { symbol: 'NVDA', name: 'NVIDIA', assetType: 'stonk' }],
+  [/\bapple\b|\$aapl\b|\baapl\b/i, { symbol: 'AAPL', name: 'Apple', assetType: 'stonk' }],
+  [/\bmicrosoft\b|\$msft\b|\bmsft\b/i, { symbol: 'MSFT', name: 'Microsoft', assetType: 'stonk' }],
+  [/\bgoogle\b|\balphabet\b|\$googl\b/i, { symbol: 'GOOGL', name: 'Alphabet', assetType: 'stonk' }],
+  [/\bcoinbase\b|\$coin\b/i, { symbol: 'COIN', name: 'Coinbase', assetType: 'stonk' }],
+  [/\bmicrostrategy\b|\bstrategy\b|\$mstr\b/i, { symbol: 'MSTR', name: 'Strategy', assetType: 'stonk' }],
+];
+
 /** The live-feed poll interval (4s live cadence). */
 const POLL_MS = 4_000;
 
@@ -302,6 +340,7 @@ export default function NewsWorkspace() {
     const sym = symbol.trim().toUpperCase();
 
     return items.filter((item) => {
+      if (!isEnglishHeadline(item.title)) return false;
       if (sym) {
         const hit =
           item.coins.some((c) => c.toUpperCase().includes(sym)) ||
@@ -698,37 +737,84 @@ function NewsRow({
    * snapshot fills in the price.
    */
   const pills = useMemo<RelatedToken[]>(() => {
-    const resolved = item.relatedTokens ?? [];
-    if (resolved.length > 0) {
-      return resolved.map((t) => {
-        const live = coinBySymbol.get(t.symbol.toUpperCase());
-        if (!live || t.priceFromHeadline) return t;
-        return {
-          ...t,
-          price: live.price > 0 ? live.price : t.price,
-          change24h: live.change24h,
-          icon: t.icon || live.icon || '',
-        };
-      });
+    const bySym = new Map<string, RelatedToken>();
+
+    const upsert = (token: RelatedToken) => {
+      const sym = token.symbol.toUpperCase();
+      const live = coinBySymbol.get(sym);
+      const merged: RelatedToken =
+        live && !token.priceFromHeadline
+          ? {
+              ...token,
+              symbol: sym,
+              price: live.price > 0 ? live.price : token.price,
+              change24h: Number.isFinite(live.change24h) ? live.change24h : token.change24h,
+              icon: token.icon || live.icon || '',
+            }
+          : { ...token, symbol: sym };
+      if (!bySym.has(sym)) bySym.set(sym, merged);
+    };
+
+    for (const t of item.relatedTokens ?? []) {
+      upsert(t);
     }
 
-    return item.coins
-      .map((symbol) => {
-        const sym = symbol.toUpperCase();
-        const coin = coinBySymbol.get(sym);
-        return {
+    for (const symbol of item.coins ?? []) {
+      const sym = symbol.toUpperCase();
+      const coin = coinBySymbol.get(sym);
+      if (coin) {
+        upsert({
           symbol: sym,
-          name: coin?.name ?? sym,
-          assetType: 'crypto' as const,
+          name: coin.name ?? sym,
+          assetType: coin.assetType ?? 'crypto',
+          price: coin.price ?? 0,
+          change24h: coin.change24h ?? 0,
+          icon: coin.icon ?? '',
+          rank: coin.rank ?? 0,
+          priceFromHeadline: false,
+        });
+      }
+    }
+
+    const haystack = `${item.title} ${item.summary ?? ''}`;
+    // 1. Named entities / major tickers
+    for (const [pattern, spec] of HEADLINE_ENTITY_MAP) {
+      if (pattern.test(haystack) && !bySym.has(spec.symbol)) {
+        const coin = coinBySymbol.get(spec.symbol) ?? coinBySymbol.get(`${spec.symbol}x`);
+        upsert({
+          symbol: spec.symbol,
+          name: coin?.name ?? spec.name,
+          assetType: spec.assetType,
           price: coin?.price ?? 0,
           change24h: coin?.change24h ?? 0,
           icon: coin?.icon ?? '',
           rank: coin?.rank ?? 0,
           priceFromHeadline: false,
-        } satisfies RelatedToken;
-      })
-      .filter((t) => coinBySymbol.has(t.symbol));
-  }, [item.relatedTokens, item.coins, coinBySymbol]);
+        });
+      }
+    }
+
+    // 2. Explicit $TICKER tags in headline
+    const dollarMatches = haystack.match(/\$([A-Z]{2,10})\b/g) ?? [];
+    for (const raw of dollarMatches) {
+      const sym = raw.slice(1).toUpperCase();
+      if (!bySym.has(sym)) {
+        const coin = coinBySymbol.get(sym);
+        upsert({
+          symbol: sym,
+          name: coin?.name ?? sym,
+          assetType: coin?.assetType ?? 'crypto',
+          price: coin?.price ?? 0,
+          change24h: coin?.change24h ?? 0,
+          icon: coin?.icon ?? '',
+          rank: coin?.rank ?? 0,
+          priceFromHeadline: false,
+        });
+      }
+    }
+
+    return [...bySym.values()].slice(0, 6);
+  }, [item.relatedTokens, item.coins, item.title, item.summary, coinBySymbol]);
 
   const logo =
     item.sourceIcon ?? eqnSourceLogo(item.source) ?? eqnChannel(item.channel)?.logo;

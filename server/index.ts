@@ -1057,12 +1057,26 @@ app.get('/api/news', async (req, res) => {
      */
     const contexts = await fetchContextTweets(channels, limit);
 
+function isNonEnglishNewsText(text: string): boolean {
+  if (!text) return false;
+  // Non-Latin scripts (Cyrillic, Arabic, CJK, Hangul, etc.)
+  if (/[\u0400-\u04FF\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(text)) {
+    return true;
+  }
+  // Turkish diacritics (ğ, ş, ı, İ, ç, ö, ü) or common Turkish newsroom words
+  if (/[ğĞşŞıİçÇöÖüÜ]/.test(text)) return true;
+  if (/\b(zorlarken|yükseliş|düşüş|piyasa|kripto|para|dünyası|için|olarak|göre|hakkında|yatırımcı|ile|veya|ancak|çünkü|haberleri|fiyatı|rekor)\b/i.test(text)) {
+    return true;
+  }
+  return false;
+}
+
     const items = [...seen.values()]
       .filter((row) => !isPromotionalBotItem(String(row.title ?? row.en ?? '')))
       .map((row) =>
         normalizeNewsItem(row, assets, contexts.get(String(row.no ?? row.id ?? ''))),
       )
-      .filter((item) => item.title && !isPromotionalBotItem(item.title))
+      .filter((item) => item.title && !isPromotionalBotItem(item.title) && !isNonEnglishNewsText(item.title))
       .sort((a, b) => b.time - a.time)
       .slice(0, limit);
 

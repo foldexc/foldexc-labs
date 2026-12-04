@@ -7,6 +7,7 @@ const LOCAL_ASSET_MAP: Array<[string, string]> = [
   ['opencode', '/media/landing/assets/opencode.svg'],
   ['openclaw', '/media/landing/assets/openclaw-color.svg'],
   ['hermes agent', '/media/landing/assets/hermesagent.svg'],
+  ['tokens.xyz', 'https://tokens.xyz/apple-touch-icon.png'],
   ['solana', 'https://assets.coingecko.com/coins/images/4128/small/solana.png'],
   ['usdc', 'https://assets.coingecko.com/coins/images/6319/small/usdc.png'],
 ];

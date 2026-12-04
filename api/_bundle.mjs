@@ -7711,6 +7711,18 @@ app.get("/api/news", async (req, res) => {
     return;
   }
   try {
+    let isNonEnglishNewsText2 = function(text) {
+      if (!text) return false;
+      if (/[\u0400-\u04FF\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(text)) {
+        return true;
+      }
+      if (/[ğĞşŞıİçÇöÖüÜ]/.test(text)) return true;
+      if (/\b(zorlarken|yükseliş|düşüş|piyasa|kripto|para|dünyası|için|olarak|göre|hakkında|yatırımcı|ile|veya|ancak|çünkü|haberleri|fiyatı|rekor)\b/i.test(text)) {
+        return true;
+      }
+      return false;
+    };
+    var isNonEnglishNewsText = isNonEnglishNewsText2;
     const batches = await mapWithLimit(
       channels.map((channel) => async () => {
         try {
@@ -7779,7 +7791,7 @@ app.get("/api/news", async (req, res) => {
     const contexts = await fetchContextTweets(channels, limit);
     const items = [...seen.values()].filter((row) => !isPromotionalBotItem(String(row.title ?? row.en ?? ""))).map(
       (row) => normalizeNewsItem(row, assets, contexts.get(String(row.no ?? row.id ?? "")))
-    ).filter((item) => item.title && !isPromotionalBotItem(item.title)).sort((a, b) => b.time - a.time).slice(0, limit);
+    ).filter((item) => item.title && !isPromotionalBotItem(item.title) && !isNonEnglishNewsText2(item.title)).sort((a, b) => b.time - a.time).slice(0, limit);
     const payload = {
       source: "eqn.news",
       channels,
