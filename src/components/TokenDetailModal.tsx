@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Briefcase,
@@ -20,6 +20,7 @@ import { SolanaTokenModal } from './SolanaTokenModal';
 import { eqnChannel, eqnSourceLogo } from '../data/eqnChannels';
 import {
   fetchTokenDetail,
+  getCachedTokenDetail,
   TIMEFRAMES,
   TIMEFRAME_LABEL,
   type RelatedNews,
@@ -89,6 +90,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
   const [chartTab, setChartTab] = useState<ChartTab>('price');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
   /** The headline the user opened from a chart event dot. */
   const [highlight, setHighlight] = useState<string | null>(null);
 
@@ -108,9 +110,10 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
   const isStonk = symbol ? isEquitySymbol(symbol) : false;
   const isSolanaMint = symbol ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(symbol.trim()) : false;
 
-  /** Always default to the Price tab when opening a new token. */
+  /** Always default to the Price tab and reset stale detail when opening a new token. */
   useEffect(() => {
     setChartTab('price');
+    setDetail(null);
   }, [symbol]);
 
   /* ── Load the equity payload for a stonk ─────────────────────────── */
@@ -149,14 +152,28 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
       return;
     }
 
+    const reqId = ++requestIdRef.current;
     let cancelled = false;
-    setLoading(true);
     setError(null);
     setHighlight(null);
 
+    const cached = getCachedTokenDetail(symbol, timeframe);
+    if (cached) {
+      setDetail(cached.data);
+      setLoading(false);
+      if (!cached.stale) {
+        void fetchTokenDetail(symbol, timeframe);
+        return () => {
+          cancelled = true;
+        };
+      }
+    } else {
+      setLoading(true);
+    }
+
     fetchTokenDetail(symbol, timeframe)
       .then(async (d) => {
-        if (cancelled) return;
+        if (cancelled || reqId !== requestIdRef.current) return;
         if (d.news.length === 0) {
           try {
             const nr = await fetch('/api/news?channel=all&limit=60');
@@ -216,13 +233,13 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
             // keep empty fallback
           }
         }
-        if (!cancelled) setDetail(d);
+        if (!cancelled && reqId === requestIdRef.current) setDetail(d);
       })
       .catch((e: Error) => {
-        if (!cancelled) setError(e.message);
+        if (!cancelled && reqId === requestIdRef.current) setError(e.message);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && reqId === requestIdRef.current) setLoading(false);
       });
 
     return () => {
@@ -603,7 +620,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                       type="button"
                       onClick={() => setTimeframe(tf)}
                       aria-pressed={timeframe === tf}
-                      className={`rounded-[3px] px-2 py-0.5 text-[11px] font-medium transition ${
+                      className={`rounded-[3px] px-2 py-0.5 text-[11px] font-medium transition-all duration-150 ${
                         timeframe === tf
                           ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
                           : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
@@ -638,6 +655,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                       height={260}
                       showVolume={true}
                       showPrice={chartTab === 'price'}
+                      loading={loading}
                       onEventClick={(time) => {
                         const match = detail.news.find(
                           (n) => Math.abs(n.time - time) < 30 * 60 * 1000,

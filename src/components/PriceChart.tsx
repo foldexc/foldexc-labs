@@ -38,6 +38,8 @@ export interface PriceChartProps {
   showVolume?: boolean;
   /** Draw the candlesticks. (`false` gives the volume-only view.) */
   showPrice?: boolean;
+  /** Keep existing candles visible at reduced opacity while fetching a new timeframe. */
+  loading?: boolean;
 }
 
 interface CrosshairReadout {
@@ -105,10 +107,22 @@ export function PriceChart({
   height = 260,
   showVolume = true,
   showPrice = true,
+  loading = false,
 }: PriceChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const markersApiRef = useRef<ReturnType<typeof createSeriesMarkers<Time>> | null>(null);
+  const bySecLookupRef = useRef<Map<number, Kline>>(new Map());
+  const eventTimesRef = useRef<number[]>(eventTimes);
+  const eventTitlesRef = useRef<Map<number, string> | undefined>(eventTitles);
+  const onEventClickRef = useRef<((time: number) => void) | undefined>(onEventClick);
   const [readout, setReadout] = useState<CrosshairReadout | null>(null);
+
+  eventTimesRef.current = eventTimes;
+  eventTitlesRef.current = eventTitles;
+  onEventClickRef.current = onEventClick;
 
   const normalized = useMemo(() => {
     const bySec = new Map<number, Kline>();
@@ -122,18 +136,12 @@ export function PriceChart({
       .map(([sec, k]) => ({ sec, k }));
   }, [series]);
 
-  const isLineSeries = useMemo(
-    () =>
-      normalized.length >= 2 &&
-      normalized.every(
-        ({ k }) => Math.abs(k.h - k.l) <= 1e-12 && Math.abs(k.c - k.o) <= 1e-12,
-      ),
-    [normalized],
-  );
+  const hasData = normalized.length >= 2;
 
+  // 1. Create the Lightweight Charts instance once per layout configuration.
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || normalized.length < 2) return;
+    if (!el || !hasData) return;
 
     const colors = getThemeColors();
     const chart = createChart(el, {
@@ -204,13 +212,6 @@ export function PriceChart({
     });
     chartRef.current = chart;
 
-    const lastClose = normalized[normalized.length - 1].k.c;
-    const precision = lastClose >= 1000 ? 1 : lastClose >= 1 ? 2 : lastClose >= 0.01 ? 4 : 6;
-    const minMove = Math.pow(10, -precision);
-    const accent = up ? '#16A34A' : '#DC2626';
-
-    let mainSeries: ISeriesApi<'Candlestick'> | null = null;
-
     if (showPrice) {
       const candles = chart.addSeries(CandlestickSeries, {
         upColor: '#16A34A',
@@ -220,55 +221,15 @@ export function PriceChart({
         wickUpColor: '#16A34A',
         wickDownColor: '#DC2626',
         priceLineVisible: true,
-        priceLineColor: accent,
+        priceLineColor: '#16A34A',
         priceLineStyle: LineStyle.Dashed,
         lastValueVisible: true,
-        priceFormat: { type: 'price', precision, minMove },
       });
-      candles.setData(
-        normalized.map(({ sec, k }) => ({
-          time: sec as UTCTimestamp,
-          open: k.o,
-          high: k.h,
-          low: k.l,
-          close: k.c,
-        })),
-      );
-      mainSeries = candles;
-
-      if (eventTimes.length > 0 && mainSeries) {
-        const markerBySec = new Map<number, { time: UTCTimestamp; eventMs: number }>();
-        for (const evMs of eventTimes) {
-          let bestIdx = 0;
-          let bestDiff = Infinity;
-          for (let i = 0; i < normalized.length; i++) {
-            const diff = Math.abs(normalized[i].k.t - evMs);
-            if (diff < bestDiff) {
-              bestDiff = diff;
-              bestIdx = i;
-            }
-          }
-          const matchedSec = normalized[bestIdx].sec;
-          if (!markerBySec.has(matchedSec)) {
-            markerBySec.set(matchedSec, {
-              time: matchedSec as UTCTimestamp,
-              eventMs: evMs,
-            });
-          }
-        }
-        const markers: SeriesMarker<Time>[] = [...markerBySec.values()]
-          .sort((a, b) => Number(a.time) - Number(b.time))
-          .map((m) => ({
-            time: m.time,
-            position: 'aboveBar',
-            color: '#2563EB',
-            shape: 'circle',
-            size: 1,
-          }));
-        if (markers.length > 0) {
-          createSeriesMarkers(mainSeries, markers);
-        }
-      }
+      candleSeriesRef.current = candles;
+      markersApiRef.current = createSeriesMarkers(candles, []);
+    } else {
+      candleSeriesRef.current = null;
+      markersApiRef.current = null;
     }
 
     if (showVolume) {
@@ -282,55 +243,40 @@ export function PriceChart({
           scaleMargins: { top: 0.78, bottom: 0 },
         });
       }
-      volSeries.setData(
-        normalized.map(({ sec, k }) => {
-          const barUp = k.c >= k.o;
-          return {
-            time: sec as UTCTimestamp,
-            value: k.v,
-            color: barUp ? 'rgba(22, 163, 74, 0.38)' : 'rgba(220, 38, 38, 0.38)',
-          };
-        }),
-      );
-    }
-
-    if (normalized.length < 60) {
-      chart.timeScale().setVisibleLogicalRange({
-        from: normalized.length - 90,
-        to: normalized.length + 5,
-      });
+      volumeSeriesRef.current = volSeries;
     } else {
-      chart.timeScale().fitContent();
+      volumeSeriesRef.current = null;
     }
 
-    const bySecLookup = new Map(normalized.map(({ sec, k }) => [sec, k]));
     chart.subscribeCrosshairMove((param) => {
       if (!param.time || typeof param.time !== 'number') {
         setReadout(null);
         return;
       }
-      const k = bySecLookup.get(param.time);
+      const k = bySecLookupRef.current.get(param.time);
       if (!k) {
         setReadout(null);
         return;
       }
       let headline: string | undefined;
-      if (eventTitles && eventTimes.length > 0) {
-        const near = eventTimes.find((et) => Math.abs(et - k.t) < 2 * 3600 * 1000);
-        if (near !== undefined) headline = eventTitles.get(near);
+      const evTimes = eventTimesRef.current;
+      const evTitles = eventTitlesRef.current;
+      if (evTitles && evTimes.length > 0) {
+        const near = evTimes.find((et) => Math.abs(et - k.t) < 2 * 3600 * 1000);
+        if (near !== undefined) headline = evTitles.get(near);
       }
       setReadout({ time: k.t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v, headline });
     });
 
-    if (onEventClick && eventTimes.length > 0) {
-      chart.subscribeClick((param) => {
-        if (!param.time || typeof param.time !== 'number') return;
-        const k = bySecLookup.get(param.time);
-        if (!k) return;
-        const near = eventTimes.find((et) => Math.abs(et - k.t) < 4 * 3600 * 1000);
-        if (near !== undefined) onEventClick(near);
-      });
-    }
+    chart.subscribeClick((param) => {
+      const clickCb = onEventClickRef.current;
+      const evTimes = eventTimesRef.current;
+      if (!clickCb || evTimes.length === 0 || !param.time || typeof param.time !== 'number') return;
+      const k = bySecLookupRef.current.get(param.time);
+      if (!k) return;
+      const near = evTimes.find((et) => Math.abs(et - k.t) < 4 * 3600 * 1000);
+      if (near !== undefined) clickCb(near);
+    });
 
     const ro = new ResizeObserver(() => {
       if (!el) return;
@@ -364,8 +310,99 @@ export function PriceChart({
       ro.disconnect();
       chart.remove();
       chartRef.current = null;
+      candleSeriesRef.current = null;
+      volumeSeriesRef.current = null;
+      markersApiRef.current = null;
     };
-  }, [normalized, isLineSeries, eventTimes, eventTitles, up, onEventClick, height, showVolume, showPrice]);
+  }, [hasData, height, showVolume, showPrice]);
+
+  // 2. Update series data & markers in-place whenever timeframe/candles change.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !hasData) return;
+
+    bySecLookupRef.current = new Map(normalized.map(({ sec, k }) => [sec, k]));
+    setReadout(null);
+
+    const lastClose = normalized[normalized.length - 1].k.c;
+    const precision = lastClose >= 1000 ? 1 : lastClose >= 1 ? 2 : lastClose >= 0.01 ? 4 : 6;
+    const minMove = Math.pow(10, -precision);
+    const accent = up ? '#16A34A' : '#DC2626';
+
+    if (showPrice && candleSeriesRef.current) {
+      candleSeriesRef.current.applyOptions({
+        priceLineColor: accent,
+        priceFormat: { type: 'price', precision, minMove },
+      });
+      candleSeriesRef.current.setData(
+        normalized.map(({ sec, k }) => ({
+          time: sec as UTCTimestamp,
+          open: k.o,
+          high: k.h,
+          low: k.l,
+          close: k.c,
+        })),
+      );
+
+      if (markersApiRef.current) {
+        if (eventTimes.length > 0) {
+          const markerBySec = new Map<number, { time: UTCTimestamp; eventMs: number }>();
+          for (const evMs of eventTimes) {
+            let bestIdx = 0;
+            let bestDiff = Infinity;
+            for (let i = 0; i < normalized.length; i++) {
+              const diff = Math.abs(normalized[i].k.t - evMs);
+              if (diff < bestDiff) {
+                bestDiff = diff;
+                bestIdx = i;
+              }
+            }
+            const matchedSec = normalized[bestIdx].sec;
+            if (!markerBySec.has(matchedSec)) {
+              markerBySec.set(matchedSec, {
+                time: matchedSec as UTCTimestamp,
+                eventMs: evMs,
+              });
+            }
+          }
+          const markers: SeriesMarker<Time>[] = [...markerBySec.values()]
+            .sort((a, b) => Number(a.time) - Number(b.time))
+            .map((m) => ({
+              time: m.time,
+              position: 'aboveBar',
+              color: '#2563EB',
+              shape: 'circle',
+              size: 1,
+            }));
+          markersApiRef.current.setMarkers(markers);
+        } else {
+          markersApiRef.current.setMarkers([]);
+        }
+      }
+    }
+
+    if (showVolume && volumeSeriesRef.current) {
+      volumeSeriesRef.current.setData(
+        normalized.map(({ sec, k }) => {
+          const barUp = k.c >= k.o;
+          return {
+            time: sec as UTCTimestamp,
+            value: k.v,
+            color: barUp ? 'rgba(22, 163, 74, 0.38)' : 'rgba(220, 38, 38, 0.38)',
+          };
+        }),
+      );
+    }
+
+    if (normalized.length < 60) {
+      chart.timeScale().setVisibleLogicalRange({
+        from: normalized.length - 90,
+        to: normalized.length + 5,
+      });
+    } else {
+      chart.timeScale().fitContent();
+    }
+  }, [hasData, normalized, eventTimes, up, showPrice, showVolume]);
 
   if (normalized.length < 2) {
     return (
@@ -389,7 +426,11 @@ export function PriceChart({
   };
 
   return (
-    <div className="relative w-full select-none overflow-hidden rounded-[4px] border border-[var(--border-subtle)]">
+    <div
+      className={`relative w-full select-none overflow-hidden rounded-[4px] border border-[var(--border-subtle)] transition-opacity duration-150 ${
+        loading ? 'opacity-75' : 'opacity-100'
+      }`}
+    >
       {/* Live / Crosshair OHLCV Readout Bar */}
       <div className="pointer-events-none absolute left-2.5 top-2 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-2 py-0.5 font-mono text-[10.5px] tabular-nums text-[var(--text-secondary)] backdrop-blur-xs">
         <span className="text-[var(--text-tertiary)]">{formatTimestamp(active.time)}</span>

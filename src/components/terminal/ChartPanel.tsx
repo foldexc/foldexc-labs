@@ -154,7 +154,7 @@ export function ChartPanel({
                 type="button"
                 onClick={() => onTimeframeChange(tf)}
                 data-active={active}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-all duration-150 ${
                   active
                     ? 'border-[#1B4D2E] bg-[#E2E6DC] text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
                     : 'border-transparent [color:var(--term-fg-3)] hover:[color:var(--term-fg)]'

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -16,6 +16,12 @@ import { CoinLogo } from './CoinLogo';
 import { AssetLinksBar } from './AssetLinksBar';
 import { PriceChart } from './PriceChart';
 import { TIMEFRAMES, TIMEFRAME_LABEL, type Timeframe } from '../services/tokenDetail';
+import {
+  fetchAndCacheOhlcv,
+  getCachedOhlcv,
+  makeOhlcvKey,
+  prefetchOtherTimeframes,
+} from '../services/ohlcvCache';
 import { formatUsdCompact } from '../services/eqnNews';
 
 interface SolanaTokenHolder {
@@ -111,30 +117,62 @@ export function SolanaTokenModal({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedAddr, setCopiedAddr] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     setTab('chart');
+    setData(null);
   }, [mint]);
 
   useEffect(() => {
+    const reqId = ++requestIdRef.current;
     let cancelled = false;
-    setLoading(true);
     setError(null);
-    fetch(`/api/token/solana/${encodeURIComponent(mint)}?timeframe=${timeframe}`, {
-      cache: 'no-store',
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return (await res.json()) as SolanaTokenDetailPayload;
-      })
+
+    const fetchSolanaTf = async (tf: Timeframe) => {
+      const res = await fetch(`/api/token/solana/${encodeURIComponent(mint)}?timeframe=${tf}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()) as SolanaTokenDetailPayload;
+    };
+
+    const key = makeOhlcvKey('solana', mint, timeframe);
+    const cached = getCachedOhlcv<SolanaTokenDetailPayload>(key);
+    if (cached) {
+      setData(cached.data);
+      setLoading(false);
+      prefetchOtherTimeframes(
+        TIMEFRAMES,
+        timeframe,
+        (tf) => makeOhlcvKey('solana', mint, tf),
+        fetchSolanaTf,
+      );
+      if (!cached.stale) {
+        return () => {
+          cancelled = true;
+        };
+      }
+    } else {
+      setLoading(true);
+    }
+
+    fetchAndCacheOhlcv(key, () => fetchSolanaTf(timeframe))
       .then((json) => {
-        if (!cancelled) setData(json);
+        if (cancelled || reqId !== requestIdRef.current) return;
+        setData(json);
+        prefetchOtherTimeframes(
+          TIMEFRAMES,
+          timeframe,
+          (tf) => makeOhlcvKey('solana', mint, tf),
+          fetchSolanaTf,
+        );
       })
       .catch((err: Error) => {
-        if (!cancelled) setError(err.message);
+        if (!cancelled && reqId === requestIdRef.current) setError(err.message);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && reqId === requestIdRef.current) setLoading(false);
       });
     return () => {
       cancelled = true;
@@ -394,7 +432,7 @@ export function SolanaTokenModal({
                         type="button"
                         onClick={() => setTimeframe(tf)}
                         aria-pressed={timeframe === tf}
-                        className={`rounded-[3px] px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                        className={`rounded-[3px] px-2 py-0.5 font-mono text-[11px] font-semibold transition-all duration-150 ${
                           timeframe === tf
                             ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[1px_1px_0px_#181818]'
                             : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
@@ -424,6 +462,7 @@ export function SolanaTokenModal({
                     height={260}
                     showVolume={true}
                     showPrice={true}
+                    loading={loading}
                   />
                 </div>
               ) : (

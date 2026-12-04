@@ -15,12 +15,19 @@ import {
   fetchTerminalMarket,
   formatCompactUsd,
   formatPrice,
+  TERMINAL_TIMEFRAMES,
   type ExecutionMode,
   type PerpMarket,
   type TerminalMarket,
   type TerminalTimeframe,
   type TokenStats,
 } from '../services/tradingTerminal';
+import {
+  fetchAndCacheOhlcv,
+  getCachedOhlcv,
+  makeOhlcvKey,
+  prefetchOtherTimeframes,
+} from '../services/ohlcvCache';
 import { analyzeToken, SWAP_BLOCK_THRESHOLD } from '../services/riskGuard';
 import { useWorkspace } from '../context/WorkspaceProvider';
 import { useFoldexcWallet } from '../context/WalletProvider';
@@ -273,17 +280,23 @@ export default function TradeWorkspace() {
   }, []);
 
   const marketSeqRef = useRef(0);
+  const prevSymbolModeRef = useRef(`${symbol}|${mode}`);
 
   /* ── Load the active pair ───────────────────────────────────── */
   const loadMarket = useCallback(
     async (pair: string, tf: TerminalTimeframe, signal?: AbortSignal, seq?: number) => {
-      const data = await fetchTerminalMarket(pair, tf, signal);
+      const key = makeOhlcvKey('terminal', pair, tf);
+      const data = await fetchAndCacheOhlcv(key, () => fetchTerminalMarket(pair, tf, signal));
       if (signal?.aborted || (seq !== undefined && seq !== marketSeqRef.current)) return;
       if (data) {
         setMarket(data);
-        // The pair's own stats are the freshest price the terminal has,
-        // so they are merged into the asset list straight away.
         setStats((prev) => ({ ...prev, [data.stats.symbol]: data.stats }));
+        prefetchOtherTimeframes(
+          TERMINAL_TIMEFRAMES,
+          tf,
+          (otherTf) => makeOhlcvKey('terminal', pair, otherTf),
+          (otherTf) => fetchTerminalMarket(pair, otherTf),
+        );
       }
       setLoading(false);
     },
@@ -304,13 +317,22 @@ export default function TradeWorkspace() {
       signal?: AbortSignal,
       seq?: number,
     ) => {
-      const data = await fetchPerpMarket(pair, tf, perpCoin, signal);
+      const key = makeOhlcvKey('perp', `${pair}:${perpCoin ?? ''}`, tf);
+      const data = await fetchAndCacheOhlcv(key, () =>
+        fetchPerpMarket(pair, tf, perpCoin, signal),
+      );
       if (signal?.aborted || (seq !== undefined && seq !== marketSeqRef.current)) return;
       if (data) {
         setPerp(data);
         if (data.stats) {
           setStats((prev) => ({ ...prev, [data.stats!.symbol]: data.stats! }));
         }
+        prefetchOtherTimeframes(
+          TERMINAL_TIMEFRAMES,
+          tf,
+          (otherTf) => makeOhlcvKey('perp', `${pair}:${perpCoin ?? ''}`, otherTf),
+          (otherTf) => fetchPerpMarket(pair, otherTf, perpCoin),
+        );
       }
       setLoading(false);
     },
@@ -322,18 +344,57 @@ export default function TradeWorkspace() {
   }, [loadAssets]);
 
   /**
-   * Reset stale market/orderbook/candle state immediately when switching symbols,
-   * and ignore late responses from aborted or superseded requests.
+   * Reset stale market/orderbook/candle state only when switching symbols/mode,
+   * serve cached timeframe data in 0ms when warm, and ignore superseded requests.
    */
   useEffect(() => {
     const seq = ++marketSeqRef.current;
     const ac = new AbortController();
-    setMarket(null);
-    setPerp(null);
-    setLoading(true);
-    void loadMarket(symbol, timeframe, ac.signal, seq);
+    const smKey = `${symbol}|${mode}`;
+    if (prevSymbolModeRef.current !== smKey) {
+      prevSymbolModeRef.current = smKey;
+      setMarket(null);
+      setPerp(null);
+    }
+
+    const cachedMarket = getCachedOhlcv<TerminalMarket | null>(
+      makeOhlcvKey('terminal', symbol, timeframe),
+    );
+    if (cachedMarket?.data) {
+      setMarket(cachedMarket.data);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
+    if (!cachedMarket || cachedMarket.stale) {
+      void loadMarket(symbol, timeframe, ac.signal, seq);
+    } else {
+      prefetchOtherTimeframes(
+        TERMINAL_TIMEFRAMES,
+        timeframe,
+        (otherTf) => makeOhlcvKey('terminal', symbol, otherTf),
+        (otherTf) => fetchTerminalMarket(symbol, otherTf),
+      );
+    }
+
     if (mode === 'perps' && perpAvailable) {
-      void loadPerp(symbol, timeframe, asset.perpCoin, ac.signal, seq);
+      const cachedPerp = getCachedOhlcv<PerpMarket | null>(
+        makeOhlcvKey('perp', `${symbol}:${asset.perpCoin ?? ''}`, timeframe),
+      );
+      if (cachedPerp?.data) {
+        setPerp(cachedPerp.data);
+      }
+      if (!cachedPerp || cachedPerp.stale) {
+        void loadPerp(symbol, timeframe, asset.perpCoin, ac.signal, seq);
+      } else {
+        prefetchOtherTimeframes(
+          TERMINAL_TIMEFRAMES,
+          timeframe,
+          (otherTf) => makeOhlcvKey('perp', `${symbol}:${asset.perpCoin ?? ''}`, otherTf),
+          (otherTf) => fetchPerpMarket(symbol, otherTf, asset.perpCoin),
+        );
+      }
     }
     return () => ac.abort();
   }, [symbol, timeframe, mode, perpAvailable, asset.perpCoin, loadMarket, loadPerp]);

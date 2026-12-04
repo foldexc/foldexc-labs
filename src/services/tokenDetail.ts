@@ -6,6 +6,13 @@
  * belong on the chart and the related headlines.
  */
 
+import {
+  fetchAndCacheOhlcv,
+  getCachedOhlcv,
+  makeOhlcvKey,
+  prefetchOtherTimeframes,
+} from './ohlcvCache';
+
 /** Base URL for the FOLDEXC gateway. */
 const GATEWAY = import.meta.env.DEV ? '/api' : (import.meta.env.VITE_GATEWAY_URL ?? '/api');
 
@@ -79,10 +86,9 @@ export interface TokenDetail {
   updatedAt: number;
 }
 
-/** Load the token detail payload for a symbol. */
-export async function fetchTokenDetail(
+async function fetchTokenDetailRaw(
   symbol: string,
-  timeframe: Timeframe = '1h',
+  timeframe: Timeframe,
 ): Promise<TokenDetail> {
   const res = await fetch(
     `${GATEWAY}/token/${encodeURIComponent(symbol)}?timeframe=${timeframe}`,
@@ -93,4 +99,42 @@ export async function fetchTokenDetail(
     throw new Error('Could not load token details');
   }
   return (await res.json()) as TokenDetail;
+}
+
+/** Synchronous cache lookup for instant 0ms timeframe switching. */
+export function getCachedTokenDetail(
+  symbol: string,
+  timeframe: Timeframe,
+): { data: TokenDetail; stale: boolean } | null {
+  return getCachedOhlcv<TokenDetail>(makeOhlcvKey('token', symbol, timeframe));
+}
+
+/** Prefetch all remaining timeframes for a symbol in parallel in the background. */
+export function prefetchTokenTimeframes(symbol: string, activeTimeframe: Timeframe): void {
+  prefetchOtherTimeframes(
+    TIMEFRAMES,
+    activeTimeframe,
+    (tf) => makeOhlcvKey('token', symbol, tf),
+    (tf) => fetchTokenDetailRaw(symbol, tf),
+  );
+}
+
+/** Load the token detail payload for a symbol with 45s SWR cache + background prefetch. */
+export async function fetchTokenDetail(
+  symbol: string,
+  timeframe: Timeframe = '1h',
+): Promise<TokenDetail> {
+  const key = makeOhlcvKey('token', symbol, timeframe);
+  const cached = getCachedOhlcv<TokenDetail>(key);
+  if (cached) {
+    if (cached.stale) {
+      void fetchAndCacheOhlcv(key, () => fetchTokenDetailRaw(symbol, timeframe));
+    }
+    prefetchTokenTimeframes(symbol, timeframe);
+    return cached.data;
+  }
+
+  const fresh = await fetchAndCacheOhlcv(key, () => fetchTokenDetailRaw(symbol, timeframe));
+  prefetchTokenTimeframes(symbol, timeframe);
+  return fresh;
 }
