@@ -10,6 +10,16 @@ const LOCAL_ASSET_MAP: Array<[string, string]> = [
   ['tokens.xyz', 'https://tokens.xyz/apple-touch-icon.png'],
   ['solana', 'https://assets.coingecko.com/coins/images/4128/small/solana.png'],
   ['usdc', 'https://assets.coingecko.com/coins/images/6319/small/usdc.png'],
+  ['drift bet', 'https://assets.coingecko.com/coins/images/37509/small/drift.png'],
+  ['drift protocol', 'https://assets.coingecko.com/coins/images/37509/small/drift.png'],
+  ['drift', 'https://assets.coingecko.com/coins/images/37509/small/drift.png'],
+  ['jupiter predict', 'https://static.jup.ag/jup/icon.png'],
+  ['jupiter perps', 'https://static.jup.ag/jup/icon.png'],
+  ['jupiter ultra', 'https://static.jup.ag/jup/icon.png'],
+  ['jupiter terminal', 'https://static.jup.ag/jup/icon.png'],
+  ['jupiter', 'https://static.jup.ag/jup/icon.png'],
+  ['triad · solana', 'https://assets.coingecko.com/coins/images/4128/small/solana.png'],
+  ['triad', 'https://assets.coingecko.com/coins/images/4128/small/solana.png'],
 ];
 
 const DOMAIN_MAP: Array<[string, string]> = [

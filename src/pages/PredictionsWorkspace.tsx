@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import {
+  BarChart3,
   Bookmark,
   Check,
   Clock,
   ExternalLink,
   Flame,
+  Landmark,
   Search,
   Sparkles,
   TrendingUp,
@@ -102,6 +104,45 @@ function formatCompactUsd(n: number): string {
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
   return `$${n.toFixed(0)}`;
+}
+
+function resolvePredictionCoinSymbol(symbol: string): string | null {
+  const s = symbol.trim().toUpperCase();
+  if (s.startsWith('BTC')) return 'BTC';
+  if (s.startsWith('ETH')) return 'ETH';
+  if (s.startsWith('SOL') || s === 'FIREDANCER') return 'SOL';
+  if (s.startsWith('JUP')) return 'JUP';
+  if (s.startsWith('DRIFT')) return 'DRIFT';
+  if (s.startsWith('USDC')) return 'USDC';
+  if (s.startsWith('JITO') || s.startsWith('JTO')) return 'JTO';
+  if (s.startsWith('RAY')) return 'RAY';
+  if (s.startsWith('PYTH')) return 'PYTH';
+  if (s.startsWith('BONK')) return 'BONK';
+  if (s.startsWith('WIF')) return 'WIF';
+  if (s.startsWith('ORCA')) return 'ORCA';
+  if (s.startsWith('KMNO')) return 'KMNO';
+  return null;
+}
+
+function PredictionMarketIcon({
+  event,
+  size = 22,
+}: {
+  event: Pick<PredictionEvent, 'symbol' | 'category'>;
+  size?: number;
+}) {
+  const s = event.symbol.trim().toUpperCase();
+  if (s.startsWith('FED')) {
+    return <Landmark style={{ width: size, height: size }} className="text-[#1B4D2E] dark:text-[#4ADE80]" />;
+  }
+  if (s.startsWith('CPI') || event.category === 'Macro & Fed') {
+    return <BarChart3 style={{ width: size, height: size }} className="text-[#1B4D2E] dark:text-[#4ADE80]" />;
+  }
+  const coin = resolvePredictionCoinSymbol(s);
+  if (coin) {
+    return <CoinLogo symbol={coin} size={size} />;
+  }
+  return <CoinLogo symbol="SOL" size={size} />;
 }
 
 function buildProbSeries(
@@ -694,7 +735,7 @@ export default function PredictionsWorkspace() {
                       <div className="flex items-start justify-between gap-2.5">
                         <div className="flex min-w-0 items-start gap-2.5">
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] dark:border-[#2A2926] dark:bg-[#161513]">
-                            <CoinLogo symbol={ev.symbol} size={22} />
+                            <PredictionMarketIcon event={ev} size={22} />
                           </div>
                           <h2 className="line-clamp-2 text-[14px] font-semibold leading-snug text-[#141413] group-hover:text-[#1B4D2E] dark:text-[#F2EFE9] dark:group-hover:text-[#4ADE80]">
                             {ev.question}
@@ -820,8 +861,9 @@ export default function PredictionsWorkspace() {
             <div className="flex items-start justify-between gap-4 border-b border-[#DDD7C9] px-5 py-4 dark:border-[#2A2926]">
               <div>
                 <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#6E6A61] dark:text-[#A39E93]">
-                  <span className="rounded border border-[#DDD7C9] px-1.5 py-0.5 text-[#1B4D2E] dark:border-[#2A2926] dark:text-[#4ADE80]">
-                    {selectedEvent.source}
+                  <span className="inline-flex items-center gap-1 rounded border border-[#DDD7C9] px-1.5 py-0.5 text-[#1B4D2E] dark:border-[#2A2926] dark:text-[#4ADE80]">
+                    <ProviderLogo provider={selectedEvent.source} size={13} />
+                    <span>{selectedEvent.source}</span>
                   </span>
                   <span>{selectedEvent.category}</span>
                   <span>·</span>
@@ -829,9 +871,14 @@ export default function PredictionsWorkspace() {
                   <span>·</span>
                   <span>Ends {selectedEvent.endDate}</span>
                 </div>
-                <h2 className="mt-1.5 font-serif-display text-xl font-normal leading-snug text-[#141413] sm:text-2xl dark:text-[#F2EFE9]">
-                  {selectedEvent.question}
-                </h2>
+                <div className="mt-2 flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#DCD6C8] bg-[#EBE6DA] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+                    <PredictionMarketIcon event={selectedEvent} size={22} />
+                  </div>
+                  <h2 className="font-serif-display text-xl font-normal leading-snug text-[#141413] sm:text-2xl dark:text-[#F2EFE9]">
+                    {selectedEvent.question}
+                  </h2>
+                </div>
               </div>
               <button
                 type="button"
