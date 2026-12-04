@@ -888,8 +888,10 @@ function StackedMarketCapChart({
     <div className="relative select-none">
       <svg
         ref={svgRef}
+        width="100%"
+        height={TOTAL_H}
         viewBox={`0 0 ${TOTAL_W} ${TOTAL_H}`}
-        className="w-full"
+        className="block w-full"
         style={{ height: TOTAL_H }}
         onMouseMove={(e) => {
           const rect = svgRef.current?.getBoundingClientRect();
@@ -1060,8 +1062,10 @@ function FearGreedDualChart({
     <div className="relative select-none">
       <svg
         ref={svgRef}
+        width="100%"
+        height={H}
         viewBox={`0 0 ${TOTAL_W} ${H}`}
-        className="w-full"
+        className="block w-full"
         style={{ height: H }}
         onMouseMove={(e) => {
           const rect = svgRef.current?.getBoundingClientRect();
@@ -1223,8 +1227,10 @@ function LiquidationsDualChart({
     <div className="relative select-none">
       <svg
         ref={svgRef}
+        width="100%"
+        height={H}
         viewBox={`0 0 ${TOTAL_W} ${H}`}
-        className="w-full"
+        className="block w-full"
         style={{ height: H }}
         onMouseMove={(e) => {
           const rect = svgRef.current?.getBoundingClientRect();

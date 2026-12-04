@@ -1272,6 +1272,8 @@ function MarketCapCard({
 }) {
   const g = snapshot.global;
   const history = g.marketCapHistory ?? [];
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
 
   const change = g.marketCapChange24h;
   const up = change >= 0;
@@ -1347,6 +1349,8 @@ function MarketCapCard({
       bands,
       w,
       h,
+      step,
+      rawPoints,
       first: rawPoints[0],
       last: rawPoints[rawPoints.length - 1],
     };
@@ -1428,18 +1432,63 @@ function MarketCapCard({
       <div className="relative mt-3 h-[104px] w-full">
         {chart && (
           <svg
+            ref={svgRef}
+            width="100%"
+            height="100%"
             viewBox={`0 0 ${chart.w} ${chart.h}`}
-            className="h-full w-full"
+            preserveAspectRatio="none"
+            className="block h-full w-full"
             role="img"
             aria-label="Market cap over the last seven days"
+            onMouseMove={(e) => {
+              const rect = svgRef.current?.getBoundingClientRect();
+              if (!rect || rect.width <= 0) return;
+              const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              const idx = Math.round(ratio * (chart.rawPoints.length - 1));
+              setHoverIdx(idx);
+            }}
+            onMouseLeave={() => setHoverIdx(null)}
           >
             {chart.bands.map((b) => (
               <path key={b.key} d={b.d} fill={b.color} stroke="var(--mkt-card-bg)" strokeWidth="0.6" />
             ))}
+            {hoverIdx !== null && (
+              <line
+                x1={hoverIdx * chart.step}
+                x2={hoverIdx * chart.step}
+                y1={0}
+                y2={chart.h}
+                stroke="var(--text-primary)"
+                strokeWidth="1"
+                strokeDasharray="2 2"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
           </svg>
         )}
+        {chart && hoverIdx !== null && chart.rawPoints[hoverIdx] !== undefined && (
+          <div
+            className="pointer-events-none absolute left-1.5 top-1.5 rounded-[3px] border px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums shadow-sm"
+            style={{
+              background: 'var(--surface-card)',
+              borderColor: 'var(--surface-line)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {(() => {
+              const hoursAgo = chart.rawPoints.length - 1 - hoverIdx;
+              const label =
+                hoursAgo === 0
+                  ? 'Now'
+                  : hoursAgo >= 24
+                    ? `-${Math.round(hoursAgo / 24)}d`
+                    : `-${hoursAgo}h`;
+              return `${label} · ${usd(chart.rawPoints[hoverIdx])}`;
+            })()}
+          </div>
+        )}
         <span
-          className="absolute right-0 top-0 rounded-[3px] px-1 py-px text-[12px] tabular-nums"
+          className="pointer-events-none absolute right-0 top-0 rounded-[3px] px-1 py-px text-[12px] tabular-nums"
           style={{ background: 'var(--surface-sunken)', color: 'var(--text-primary)' }}
         >
           {mode === 'share'
