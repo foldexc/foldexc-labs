@@ -8,6 +8,7 @@ import {
   Plus,
   Wallet as WalletIcon,
   X,
+  Zap,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useWalletModal } from '@solana/wallet-adapter-react-ui';
@@ -27,7 +28,17 @@ import { shortAddr, CONFIG } from '../services/config';
 export function WalletPopover() {
   const navigate = useNavigate();
   const { setVisible: openWalletModal } = useWalletModal();
-  const { address, demo, demoBalances, connectDemo } = useFoldexcWallet();
+  const {
+    address,
+    demo,
+    demoBalances,
+    connectDemo,
+    oneClickEnabled,
+    oneClickAuthorizing,
+    sessionPublicKey,
+    enableOneClick,
+    disableOneClick,
+  } = useFoldexcWallet();
   const { balance, loading, topUp } = useBalance();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -167,6 +178,45 @@ export function WalletPopover() {
                     {balance.spentUsdc.toFixed(4)} USDC paid for {receipts.length} API calls
                   </p>
                 )}
+
+                {/* 1-Click Trading (Session Key) */}
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--text-primary)]">
+                      <Zap className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" aria-hidden="true" />
+                      <span>1-Click Trading</span>
+                    </div>
+                    <p className="truncate font-mono text-[10px] text-[var(--text-tertiary)]">
+                      {demo
+                        ? 'Active · Devnet Session Key'
+                        : oneClickEnabled && sessionPublicKey
+                          ? `Active · ${shortAddr(sessionPublicKey, 4)}`
+                          : 'Sign once for zero-popup trades'}
+                    </p>
+                  </div>
+                  {demo ? (
+                    <span className="shrink-0 rounded-full border border-[#1B4D2E]/30 bg-[#1B4D2E]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]">
+                      Active
+                    </span>
+                  ) : oneClickEnabled ? (
+                    <button
+                      type="button"
+                      onClick={disableOneClick}
+                      className="shrink-0 rounded-md border border-[var(--border-subtle)] px-2 py-1 font-mono text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      Disable
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void enableOneClick()}
+                      disabled={oneClickAuthorizing}
+                      className="shrink-0 rounded-md border border-[#1B4D2E] bg-[#1B4D2E] px-2.5 py-1 font-mono text-[10px] font-semibold text-white hover:opacity-90 disabled:opacity-60 dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161513]"
+                    >
+                      {oneClickAuthorizing ? 'Signing…' : 'Enable 1-Click Trading'}
+                    </button>
+                  )}
+                </div>
               </>
             ) : (
               <>

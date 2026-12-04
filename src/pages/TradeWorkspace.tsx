@@ -90,7 +90,15 @@ const PERP_REFRESH_MS = 6_000;
 export default function TradeWorkspace() {
   const [searchParams] = useSearchParams();
   const { handoffSymbol, clearSymbolHandoff, sendToChat } = useWorkspace();
-  const { state: walletState, address, demo, demoBalances, connection } = useFoldexcWallet();
+  const {
+    state: walletState,
+    address,
+    demo,
+    demoBalances,
+    connection,
+    oneClickEnabled,
+    signWithSession,
+  } = useFoldexcWallet();
 
   /* ── Pair ────────────────────────────────────────────────────── */
   const [symbol, setSymbol] = useState('SOL');
@@ -938,6 +946,7 @@ export default function TradeWorkspace() {
 
   /* ── Position quick actions ─────────────────────────────────── */
   function handleBreakeven(id: string) {
+    if (oneClickEnabled) signWithSession(`breakeven:${id}`);
     setPositions((prev) =>
       prev.map((p) => (p.id === id ? { ...p, breakevenArmed: true } : p)),
     );
@@ -961,6 +970,7 @@ export default function TradeWorkspace() {
   ) {
     const position = positions.find((p) => p.id === id);
     if (!position) return;
+    if (oneClickEnabled) signWithSession(`close:${id}:${pct}:${orderType}`);
 
     const closeSize = (position.size * pct) / 100;
     if (orderType === 'limit' && limitPrice && limitPrice > 0) {

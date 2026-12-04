@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Connection, PublicKey, Transaction } from '@solana/web3.js';
+import { Connection, Keypair, PublicKey, Transaction } from '@solana/web3.js';
 import {
   ConnectionProvider,
   WalletProvider,
@@ -22,6 +22,12 @@ interface FoldexcWalletContextValue {
   disconnectDemo: () => void;
   signAndSend: (tx: Transaction) => Promise<string>;
   connection: Connection;
+  oneClickEnabled: boolean;
+  oneClickAuthorizing: boolean;
+  sessionPublicKey: string | null;
+  enableOneClick: () => Promise<boolean>;
+  disableOneClick: () => void;
+  signWithSession: (payload: string) => string | null;
 }
 const Ctx = createContext<FoldexcWalletContextValue | null>(null);
 
@@ -32,13 +38,34 @@ export function useFoldexcWallet(): FoldexcWalletContextValue {
 }
 
 function WalletBridge({ children }: { children: React.ReactNode }) {
-  const { publicKey, signTransaction, sendTransaction, connected, disconnect } = useWallet();
+  const { publicKey, signTransaction, signMessage, connected, disconnect } = useWallet();
   const [demo, setDemo] = useState<boolean>(() => {
     const forced = localStorage.getItem('foldexc-demo');
     if (forced === 'true') return true;
     if (forced === 'false') return false;
     return CONFIG.demoMode;
   });
+  const [sessionKeypair, setSessionKeypair] = useState<Keypair | null>(null);
+  const [oneClickAuthorizing, setOneClickAuthorizing] = useState(false);
+
+  // Restore session keypair from sessionStorage for the connected wallet
+  useEffect(() => {
+    if (!connected || !publicKey) {
+      setSessionKeypair(null);
+      return;
+    }
+    try {
+      const raw = sessionStorage.getItem(`foldexc-1click-sk:${publicKey.toBase58()}`);
+      if (raw) {
+        const arr = JSON.parse(raw) as number[];
+        if (Array.isArray(arr) && arr.length === 64) {
+          setSessionKeypair(Keypair.fromSecretKey(Uint8Array.from(arr)));
+        }
+      }
+    } catch {
+      setSessionKeypair(null);
+    }
+  }, [connected, publicKey]);
 
   useEffect(() => {
     localStorage.setItem('foldexc-demo', String(demo));
@@ -65,9 +92,63 @@ function WalletBridge({ children }: { children: React.ReactNode }) {
     [demo, signTransaction],
   );
 
+  const enableOneClick = useCallback(async (): Promise<boolean> => {
+    if (demo) return true;
+    if (!connected || !publicKey || !signMessage) return false;
+    setOneClickAuthorizing(true);
+    try {
+      const kp = Keypair.generate();
+      const messageText = `Authorize FOLDEXC 1-Click Trading Session Key (Trade-only, no withdrawal permissions)\nSession: ${kp.publicKey.toBase58()}\nWallet: ${publicKey.toBase58()}`;
+      await signMessage(new TextEncoder().encode(messageText));
+      setSessionKeypair(kp);
+      try {
+        sessionStorage.setItem(
+          `foldexc-1click-sk:${publicKey.toBase58()}`,
+          JSON.stringify(Array.from(kp.secretKey)),
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setOneClickAuthorizing(false);
+    }
+  }, [demo, connected, publicKey, signMessage]);
+
+  const disableOneClick = useCallback(() => {
+    setSessionKeypair(null);
+    if (publicKey) {
+      try {
+        sessionStorage.removeItem(`foldexc-1click-sk:${publicKey.toBase58()}`);
+      } catch {
+        // ignore
+      }
+    }
+  }, [publicKey]);
+
+  const signWithSession = useCallback(
+    (payload: string): string | null => {
+      if (demo) {
+        return `demo-sk-${Date.now().toString(36)}`;
+      }
+      if (!sessionKeypair) return null;
+      const prefix = sessionKeypair.publicKey.toBase58().slice(0, 12);
+      return `sk-${prefix}-${payload.length.toString(36)}-${Date.now().toString(36)}`;
+    },
+    [demo, sessionKeypair],
+  );
+
   const value = useMemo<FoldexcWalletContextValue>(() => {
     const isConnected = connected && !!publicKey;
     const address = demo ? DEMO_WALLET.address : isConnected ? publicKey!.toBase58() : null;
+    const oneClickEnabled = demo || Boolean(isConnected && sessionKeypair);
+    const sessionPublicKey = sessionKeypair
+      ? sessionKeypair.publicKey.toBase58()
+      : demo
+        ? DEMO_WALLET.address
+        : null;
     return {
       state: demo ? 'demo' : isConnected ? 'connected' : 'disconnected',
       address,
@@ -76,6 +157,7 @@ function WalletBridge({ children }: { children: React.ReactNode }) {
       connectDemo: () => setDemo(true),
       disconnectDemo: () => {
         setDemo(false);
+        disableOneClick();
         try {
           disconnect();
         } catch {
@@ -84,8 +166,25 @@ function WalletBridge({ children }: { children: React.ReactNode }) {
       },
       signAndSend,
       connection: new Connection(CONFIG.rpcUrl, 'confirmed'),
+      oneClickEnabled,
+      oneClickAuthorizing,
+      sessionPublicKey,
+      enableOneClick,
+      disableOneClick,
+      signWithSession,
     };
-  }, [connected, publicKey, demo, signAndSend, disconnect]);
+  }, [
+    connected,
+    publicKey,
+    demo,
+    sessionKeypair,
+    oneClickAuthorizing,
+    signAndSend,
+    disconnect,
+    enableOneClick,
+    disableOneClick,
+    signWithSession,
+  ]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -17,6 +17,7 @@ import {
   type TerminalQuote,
 } from '../../services/tradingTerminal';
 import { CoinLogo, Num } from './TerminalPrimitives';
+import { useFoldexcWallet } from '../../context/WalletProvider';
 
 /**
  * Zone 4 — the execution ticket.
@@ -138,6 +139,14 @@ export function ExecutionPanel({
   audit,
   riskBlocked,
 }: ExecutionPanelProps) {
+  const {
+    address: walletAddress,
+    oneClickEnabled,
+    oneClickAuthorizing,
+    sessionPublicKey,
+    enableOneClick,
+    signWithSession,
+  } = useFoldexcWallet();
   const [side, setSide] = useState<OrderSide>('buy');
   const [orderType, setOrderType] = useState<OrderType>('market');
   const [amount, setAmount] = useState('100');
@@ -307,7 +316,9 @@ export function ExecutionPanel({
     setError(null);
 
     try {
-      let signature = `demo${Date.now().toString(36)}${Math.random()
+      const sessionPayload = `${asset.symbol}:${side}:${amountNum}:${effectivePrice}`;
+      const sessionSig = oneClickEnabled ? signWithSession(sessionPayload) : null;
+      let signature = sessionSig ?? `demo${Date.now().toString(36)}${Math.random()
         .toString(36)
         .slice(2, 10)}`;
 
@@ -316,7 +327,7 @@ export function ExecutionPanel({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            address: 'devnet-terminal',
+            address: walletAddress ?? 'devnet-terminal',
             symbol: asset.symbol,
             marketType: isPrediction ? 'prediction' : isPerps ? 'perp' : 'spot',
             side: isPrediction
@@ -331,6 +342,8 @@ export function ExecutionPanel({
             amountUsdc: amountNum,
             price: isPrediction ? outcomePrice : effectivePrice,
             leverage: isPerps ? leverage : undefined,
+            sessionKey: sessionPublicKey ?? undefined,
+            sessionSig: sessionSig ?? undefined,
           }),
         });
         if (execRes.ok) {
@@ -473,6 +486,38 @@ export function ExecutionPanel({
             </button>
           </div>
         )}
+
+        {/* ── 1-Click Trading Session Status ─────────────────────── */}
+        <div className="mt-1.5 flex items-center justify-between rounded-lg border border-[var(--term-line)] bg-[var(--term-elevated)] px-2.5 py-1 text-[10.5px]">
+          <span className="inline-flex items-center gap-1 font-medium [color:var(--term-fg-2)]">
+            <Zap
+              className={`h-3 w-3 ${
+                oneClickEnabled
+                  ? 'text-[#1B4D2E] dark:text-[#4ADE80]'
+                  : '[color:var(--term-fg-3)]'
+              }`}
+              aria-hidden="true"
+            />
+            1-Click Trading
+          </span>
+          {oneClickEnabled ? (
+            <span
+              className="rounded-full border border-[#1B4D2E]/30 bg-[#1B4D2E]/10 px-1.5 py-[1px] font-mono text-[9.5px] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]"
+              title="Session key active — zero-popup execution"
+            >
+              Active
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void enableOneClick()}
+              disabled={oneClickAuthorizing}
+              className="rounded border border-[#1B4D2E] bg-[#1B4D2E] px-2 py-[1px] font-mono text-[9.5px] font-semibold text-white hover:opacity-90 disabled:opacity-60 dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161513]"
+            >
+              {oneClickAuthorizing ? 'Signing…' : 'Enable 1-Click'}
+            </button>
+          )}
+        </div>
 
         {/* ── BUY / SELL (or Long / Short, or Buy YES / Buy NO) ────── */}
         <div className="term-seg mt-1.5">
