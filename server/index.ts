@@ -2066,7 +2066,7 @@ app.get('/api/markets', async (req, res) => {
           icon: '',
           pair: bn ? `${sym}USDT` : '',
           onBinance: Boolean(bn),
-          venues: bn ? ['Binance spot', 'Hyperliquid perp'] : ['Hyperliquid perp'],
+          venues: bn ? ['Binance spot', 'Drift Perp'] : ['Drift Perp'],
         };
       });
       if (fallbackCoins.length > 0) {

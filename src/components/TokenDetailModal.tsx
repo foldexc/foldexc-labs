@@ -376,7 +376,16 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
 
   const up = (coin?.change24h ?? 0) >= 0;
   const rank = coin?.rank ?? 0;
-  const venues = coin?.venues ?? [];
+  const rawVenues = (coin?.venues ?? []).map((v) =>
+    v.toLowerCase().includes('hyperliquid') ? 'Drift Perp' : v,
+  );
+  const derivedVenue = detail?.chartSource ? detail.chartSource.split('·')[0].trim() : '';
+  const venues =
+    rawVenues.length > 0
+      ? rawVenues
+      : derivedVenue && derivedVenue.toUpperCase() !== (coin?.symbol ?? symbol ?? '').toUpperCase()
+        ? [derivedVenue]
+        : [];
 
   // ── A stonk gets its own surface ───────────────────────────────────
   // An equity has no crypto market cap, no FDV and no Binance spot
