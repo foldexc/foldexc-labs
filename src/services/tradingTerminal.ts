@@ -142,6 +142,7 @@ export interface Tape {
 export interface TerminalMarket {
   stats: TokenStats;
   candles: Candle[];
+  candleSource?: string;
   book: OrderBook;
   tape: Tape;
   timeframe: TerminalTimeframe;

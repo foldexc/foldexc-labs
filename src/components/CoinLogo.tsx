@@ -60,6 +60,12 @@ const SYMBOL_LOGO_FALLBACK: Record<string, string> = {
   DRIFT: 'https://assets.coingecko.com/coins/images/37509/small/drift.png',
   JTO: 'https://assets.coingecko.com/coins/images/33228/small/jto.png',
   HNT: 'https://assets.coingecko.com/coins/images/4284/small/Helium_HNT.png',
+  KMNO: 'https://static.datapi.jup.ag/token-icons/43e704d18752ae331e0d07834a12a706db060d19401f2569473b4175e5ae4b61.webp',
+  JLP: 'https://static.datapi.jup.ag/token-icons/440e487b2a189574be366562c5ec3a60fdcbaf1fb00dd26b26cddaa641a0a74a.webp',
+  PUMP: 'https://static.datapi.jup.ag/token-icons/e426066c7221bda4e28418128a96a2bf9075656abcc82c2955326acda605feec.webp',
+  MEW: 'https://assets.coingecko.com/coins/images/36440/small/MEW.png',
+  BOME: 'https://assets.coingecko.com/coins/images/36071/small/bome.png',
+  PENGU: 'https://assets.coingecko.com/coins/images/52622/small/PUDGY_PENGUINS_PENGU_PFP.png',
 };
 
 const MONOGRAM_PALETTE = [

@@ -170,6 +170,7 @@ export interface Tape {
 export interface TerminalMarket {
   stats: TokenStats;
   candles: Candle[];
+  candleSource: string;
   book: OrderBook;
   tape: Tape;
 }
@@ -1097,16 +1098,19 @@ export async function loadTerminalMarket(
 
   const mid = stats.price > 0 ? stats.price : asset.fallbackPrice;
   let candles = filterCandlesByMark(binanceCandles, mid);
+  let candleSource = candles.length > 0 ? `Binance Spot (${spotPair})` : '';
 
   // 2. Binance USD-M Perps fallback for crypto tokens
   if (!isStonk && candles.length === 0 && spotPair) {
     const perpCandles = await loadBinancePerpCandles(spotPair, timeframe).catch(() => [] as Candle[]);
     candles = filterCandlesByMark(perpCandles, mid);
+    if (candles.length > 0) candleSource = `Binance Perp (${spotPair})`;
   }
 
   // 3. Perps / Stonks candles
   if (candles.length === 0 && (asset.perpCoin || isStonk)) {
     candles = await loadPerpCandlesSmart(asset.symbol, asset.perpCoin, isStonk, timeframe, mid);
+    if (candles.length > 0) candleSource = `Drift / Perp (${asset.perpCoin ?? asset.symbol})`;
   }
 
   // 4. GeckoTerminal Solana On-Chain Pool OHLCV (KMNO, JLP, DRIFT, POPCAT, PUMP, etc.)
@@ -1115,42 +1119,7 @@ export async function loadTerminalMarket(
       () => [] as Candle[],
     );
     candles = filterCandlesByMark(gtCandles, mid);
-  }
-
-  // 5. Range-aware fallback only if all live OHLCV sources failed (never flat O=H=L=C dots)
-  if (candles.length === 0 && mid > 0) {
-    const stepMs =
-      timeframe === '15m'
-        ? 15 * 60_000
-        : timeframe === '4h'
-          ? 4 * 60 * 60_000
-          : timeframe === '1d'
-            ? 24 * 60 * 60_000
-            : 60 * 60_000;
-    const now = Math.floor(Date.now() / stepMs) * stepMs;
-    const rnd = seeded(hashString(asset.symbol));
-    const changeFrac = Math.max(-0.25, Math.min(0.25, (stats.change24h || 0) / 100));
-    const startP = mid / (1 + changeFrac);
-    const volPerBar = (stats.volume24h > 0 ? stats.volume24h : mid * 5_000) / 48;
-    const baseline: Candle[] = [];
-    let prev = startP;
-    for (let i = 47; i >= 0; i -= 1) {
-      const progress = (48 - i) / 48;
-      const target = startP + (mid - startP) * progress;
-      const close = i === 0 ? mid : Math.max(mid * 0.0001, target * (0.992 + rnd() * 0.016));
-      const open = prev;
-      const wick = Math.max(close * 0.002, Math.abs(close - open) * 0.4);
-      baseline.push({
-        t: now - i * stepMs,
-        o: open,
-        h: Math.max(open, close) + wick,
-        l: Math.max(mid * 0.0001, Math.min(open, close) - wick),
-        c: close,
-        v: volPerBar * (0.6 + rnd() * 0.8),
-      });
-      prev = close;
-    }
-    candles = baseline;
+    if (candles.length > 0) candleSource = `GeckoTerminal Solana Pool (${poolInfo.address.slice(0, 6)}…)`;
   }
 
   applyCandleChanges(stats, candles);
@@ -1163,6 +1132,7 @@ export async function loadTerminalMarket(
   return {
     stats,
     candles,
+    candleSource: candleSource || 'Unavailable',
     book: buildOrderBook(asset.symbol, mid, poolInfo?.reserveUsd || stats.liquidity),
     tape:
       liveDexTrades.length > 0
