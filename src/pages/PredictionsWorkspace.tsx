@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceProvider';
+import { useFoldexcWallet, PublicKey } from '../context/WalletProvider';
 import { CoinLogo } from '../components/CoinLogo';
 import { ProviderLogo } from '../components/ProviderLogo';
 
@@ -24,7 +25,21 @@ type CategoryFilter =
   | 'DeFi & Perps';
 
 type SortMode = 'volume' | 'ending' | 'newest';
-type ChartTf = '1H' | '6H' | '24H' | '7D' | 'ALL';
+type ChartTf = '1H' | '24H' | '7D' | '30D' | 'ALL';
+
+interface PredictionPosition {
+  id: string;
+  eventId: string;
+  symbol: string;
+  question: string;
+  side: 'yes' | 'no';
+  shares: number;
+  avgPrice: number;
+  costUsdc: number;
+  currentPrice: number;
+  openedAt: number;
+  txHash: string;
+}
 
 interface PredictionEvent {
   id: string;
@@ -70,7 +85,7 @@ const SORT_OPTIONS: Array<{ id: SortMode; label: string }> = [
   { id: 'newest', label: 'Newest' },
 ];
 
-const TIMEFRAMES: ChartTf[] = ['1H', '6H', '24H', '7D', 'ALL'];
+const TIMEFRAMES: ChartTf[] = ['1H', '24H', '7D', '30D', 'ALL'];
 
 const SAMPLE_WALLETS = [
   '7xKp...9mQ2',
@@ -94,7 +109,8 @@ function buildProbSeries(
   tf: ChartTf,
 ): Array<{ label: string; yes: number; no: number }> {
   const target = event.yesPrice * 100;
-  const tfMult = tf === '1H' ? 0.35 : tf === '6H' ? 0.65 : tf === '24H' ? 1 : tf === '7D' ? 1.5 : 2.1;
+  const tfMult =
+    tf === '1H' ? 0.35 : tf === '24H' ? 1 : tf === '7D' ? 1.5 : tf === '30D' ? 1.85 : 2.1;
   const start = Math.max(4, Math.min(96, target - event.change24hPct * tfMult));
   let seed = 0;
   for (let i = 0; i < event.id.length; i++) seed = (seed * 31 + event.id.charCodeAt(i)) % 997;
@@ -113,12 +129,12 @@ function buildProbSeries(
     const label =
       tf === '1H'
         ? `-${Math.round((1 - t) * 60)}m`
-        : tf === '6H'
-          ? `-${((1 - t) * 6).toFixed(1)}h`
-          : tf === '24H'
-            ? `-${Math.round((1 - t) * 24)}h`
-            : tf === '7D'
-              ? `-${Math.round((1 - t) * 7)}d`
+        : tf === '24H'
+          ? `-${Math.round((1 - t) * 24)}h`
+          : tf === '7D'
+            ? `-${Math.round((1 - t) * 7)}d`
+            : tf === '30D'
+              ? `-${Math.round((1 - t) * 30)}d`
               : `T-${count - 1 - i}`;
     pts.push({ label: i === count - 1 ? 'Now' : label, yes, no });
   }
@@ -151,6 +167,46 @@ function buildInitialTrades(event: PredictionEvent): RecentTrade[] {
 export default function PredictionsWorkspace() {
   const { sendToChat } = useWorkspace();
   const { publicKey } = useWallet();
+  const { state: walletState, address, demo, demoBalances, connection } = useFoldexcWallet();
+
+  const [usdcBalance, setUsdcBalance] = useState<number>(() => (demo ? demoBalances.usdc : 0));
+  const [myPositions, setMyPositions] = useState<PredictionPosition[]>([]);
+
+  useEffect(() => {
+    if (demo) {
+      setUsdcBalance(demoBalances.usdc);
+      return;
+    }
+    if (walletState === 'connected' && address) {
+      let cancelled = false;
+      const pk = new PublicKey(address);
+      const USDC_MINTS = new Set([
+        'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+        '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
+      ]);
+      const TOKEN_PROGRAM = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
+      void connection
+        .getParsedTokenAccountsByOwner(pk, { programId: TOKEN_PROGRAM })
+        .then((tokenAccts) => {
+          if (cancelled) return;
+          let usdc = 0;
+          for (const acct of tokenAccts.value) {
+            const info = acct.account.data.parsed?.info as
+              | { mint?: string; tokenAmount?: { uiAmount?: number | null } }
+              | undefined;
+            if (info?.mint && USDC_MINTS.has(info.mint)) {
+              usdc += Number(info.tokenAmount?.uiAmount ?? 0);
+            }
+          }
+          setUsdcBalance(usdc);
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+      };
+    }
+    setUsdcBalance(0);
+  }, [demo, demoBalances.usdc, walletState, address, connection]);
 
   const [events, setEvents] = useState<PredictionEvent[]>([]);
   const [sourceLabel, setSourceLabel] = useState<string>('Drift BET · Jupiter Predict · Pyth');
@@ -310,19 +366,22 @@ export default function PredictionsWorkspace() {
 
   const handlePlaceOrder = async () => {
     if (!selectedEvent || amountNum <= 0) return;
+    if (actionType === 'buy' && amountNum > usdcBalance + 1e-6) return;
     setSubmitting(true);
     setOrderReceipt(null);
 
     const walletStr = publicKey
       ? `${publicKey.toBase58().slice(0, 4)}...${publicKey.toBase58().slice(-4)}`
-      : '7pyg...D39J';
+      : address
+        ? `${address.slice(0, 4)}...${address.slice(-4)}`
+        : '7pyg...D39J';
 
     try {
       const res = await fetch('/api/solana/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          address: publicKey?.toBase58() ?? 'devnet-demo',
+          address: address ?? publicKey?.toBase58() ?? 'devnet-demo',
           symbol: selectedEvent.symbol,
           marketType: 'prediction',
           side: betSide,
@@ -341,6 +400,49 @@ export default function PredictionsWorkspace() {
           : betSide === 'yes'
             ? 'Sell Yes'
             : 'Sell No';
+
+      if (actionType === 'buy') {
+        setUsdcBalance((prev) => Math.max(0, prev - amountNum));
+        setMyPositions((prev) => {
+          const existing = prev.find(
+            (p) => p.eventId === selectedEvent.id && p.side === betSide,
+          );
+          if (existing) {
+            const totalShares = existing.shares + estShares;
+            const totalCost = existing.costUsdc + amountNum;
+            return prev.map((p) =>
+              p.id === existing.id
+                ? {
+                    ...p,
+                    shares: totalShares,
+                    costUsdc: totalCost,
+                    avgPrice: totalCost / totalShares,
+                    currentPrice: activePrice,
+                    txHash,
+                  }
+                : p,
+            );
+          }
+          return [
+            {
+              id: `pos-${selectedEvent.id}-${betSide}-${Date.now()}`,
+              eventId: selectedEvent.id,
+              symbol: selectedEvent.symbol,
+              question: selectedEvent.question,
+              side: betSide,
+              shares: estShares,
+              avgPrice: activePrice,
+              costUsdc: amountNum,
+              currentPrice: activePrice,
+              openedAt: Date.now(),
+              txHash,
+            },
+            ...prev,
+          ];
+        });
+      } else {
+        setUsdcBalance((prev) => prev + amountNum);
+      }
 
       setOrderReceipt({
         txHash,
@@ -367,6 +469,27 @@ export default function PredictionsWorkspace() {
       // ignore network failure
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleCashOutPosition = (pos: PredictionPosition) => {
+    const proceeds = pos.shares * pos.currentPrice;
+    setUsdcBalance((prev) => prev + proceeds);
+    setMyPositions((prev) => prev.filter((p) => p.id !== pos.id));
+    if (selectedEvent && selectedEvent.id === pos.eventId) {
+      setRecentTrades((prev) => [
+        {
+          id: `sell-${Date.now()}`,
+          time: 'Just now',
+          wallet: address ? `${address.slice(0, 4)}...${address.slice(-4)}` : '7pyg...D39J',
+          sideLabel: pos.side === 'yes' ? 'Sell Yes' : 'Sell No',
+          isYes: pos.side === 'yes',
+          priceCents: Math.round(pos.currentPrice * 100),
+          amountUsdc: Number(proceeds.toFixed(2)),
+          txHash: pos.txHash,
+        },
+        ...prev.slice(0, 7),
+      ]);
     }
   };
 
@@ -467,6 +590,59 @@ export default function PredictionsWorkspace() {
       {/* ── Event Cards Grid ── */}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
         <div className="mx-auto max-w-[1440px]">
+          {myPositions.length > 0 && (
+            <div className="mb-5 rounded-xl border border-[#DDD7C9] bg-[#EBE6DA] p-4 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#141413] dark:text-[#F2EFE9]">
+                  My Positions ({myPositions.length})
+                </span>
+                <span className="font-mono text-[11.5px] font-semibold text-[#1B4D2E] dark:text-[#4ADE80]">
+                  Wallet: {usdcBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+                {myPositions.map((pos) => {
+                  const valueUsd = pos.shares * pos.currentPrice;
+                  const pnlPct = pos.costUsdc > 0 ? ((valueUsd - pos.costUsdc) / pos.costUsdc) * 100 : 0;
+                  return (
+                    <div
+                      key={pos.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] px-3 py-2.5 dark:border-[#2A2926] dark:bg-[#161513]"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold">
+                          <span
+                            className={
+                              pos.side === 'yes'
+                                ? 'text-[#1B4D2E] dark:text-[#4ADE80]'
+                                : 'text-[#991B1B] dark:text-[#F87171]'
+                            }
+                          >
+                            {pos.side.toUpperCase()}
+                          </span>
+                          <span className="text-[#141413] dark:text-[#F2EFE9]">{pos.symbol}</span>
+                          <span className="text-[#6E6A61] dark:text-[#A39E93]">
+                            · {pos.shares.toFixed(1)} sh @ {Math.round(pos.avgPrice * 100)}¢
+                          </span>
+                        </div>
+                        <div className="mt-0.5 truncate text-[11.5px] text-[#6E6A61] dark:text-[#A39E93]">
+                          ${valueUsd.toFixed(2)} ({pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(1)}%)
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCashOutPosition(pos)}
+                        className="shrink-0 rounded-md border border-[#1B4D2E]/40 bg-[#1B4D2E]/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#1B4D2E] hover:bg-[#1B4D2E] hover:text-[#F3EFE6] dark:border-[#4ADE80]/40 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80] dark:hover:bg-[#4ADE80] dark:hover:text-[#161513]"
+                      >
+                        Sell / Cash Out
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {loading ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {Array.from({ length: 8 }).map((_, i) => (
@@ -729,7 +905,13 @@ export default function PredictionsWorkspace() {
                       setHoverIdx(Math.round(ratio * (chartSeries.length - 1)));
                     }}
                   >
-                    <svg viewBox="0 0 600 140" className="h-full w-full overflow-visible">
+                    <svg
+                      width="100%"
+                      height="100%"
+                      viewBox="0 0 600 140"
+                      preserveAspectRatio="none"
+                      className="block h-full w-full overflow-visible"
+                    >
                       {[25, 50, 75].map((pct) => {
                         const y = 132 - (pct / 100) * 124;
                         return (
@@ -819,6 +1001,12 @@ export default function PredictionsWorkspace() {
                         </g>
                       )}
                     </svg>
+                    {hoverIdx !== null && chartSeries[hoverIdx] && (
+                      <div className="pointer-events-none absolute left-2 top-1.5 rounded border border-[#DDD7C9] bg-[#F3EFE6]/95 px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums text-[#141413] shadow-sm dark:border-[#2A2926] dark:bg-[#161513]/95 dark:text-[#F2EFE9]">
+                        {chartSeries[hoverIdx].label} · YES {chartSeries[hoverIdx].yes.toFixed(1)}% · NO{' '}
+                        {chartSeries[hoverIdx].no.toFixed(1)}%
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1005,9 +1193,19 @@ export default function PredictionsWorkspace() {
                   </div>
 
                   <div className="mt-3.5">
-                    <label className="block font-mono text-[11px] uppercase tracking-wider text-[#6E6A61] dark:text-[#A39E93]">
-                      Amount (Solana USDC)
-                    </label>
+                    <div className="flex items-center justify-between font-mono text-[11px] text-[#6E6A61] dark:text-[#A39E93]">
+                      <label className="uppercase tracking-wider">Amount (Solana USDC)</label>
+                      <span className="tabular-nums">
+                        Balance{' '}
+                        <strong className="text-[#141413] dark:text-[#F2EFE9]">
+                          {usdcBalance.toLocaleString('en-US', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          USDC
+                        </strong>
+                      </span>
+                    </div>
                     <input
                       type="number"
                       min="1"
@@ -1027,7 +1225,19 @@ export default function PredictionsWorkspace() {
                           ${amt}
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        onClick={() => setBetAmount(String(Math.floor(usdcBalance * 100) / 100))}
+                        className="flex-1 rounded border border-[#DDD7C9] py-1 font-mono text-[11px] font-semibold text-[#1B4D2E] hover:border-[#1B4D2E] dark:border-[#2A2926] dark:text-[#4ADE80] dark:hover:border-[#4ADE80]"
+                      >
+                        Max
+                      </button>
                     </div>
+                    {actionType === 'buy' && amountNum > usdcBalance + 1e-6 && (
+                      <p className="mt-1.5 font-mono text-[10.5px] text-[#991B1B] dark:text-[#F87171]">
+                        Insufficient USDC balance ({usdcBalance.toFixed(2)} USDC available).
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-4 space-y-1.5 border-t border-[#DDD7C9] pt-3 font-mono text-[12px] dark:border-[#2A2926]">
@@ -1049,7 +1259,11 @@ export default function PredictionsWorkspace() {
 
                   <button
                     type="button"
-                    disabled={submitting || amountNum <= 0}
+                    disabled={
+                      submitting ||
+                      amountNum <= 0 ||
+                      (actionType === 'buy' && amountNum > usdcBalance + 1e-6)
+                    }
                     onClick={handlePlaceOrder}
                     className="mt-4 flex h-10 w-full items-center justify-center rounded-lg bg-[#1B4D2E] font-mono text-[12.5px] font-semibold text-[#F3EFE6] transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-[#4ADE80] dark:text-[#161513]"
                   >
