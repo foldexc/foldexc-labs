@@ -344,6 +344,70 @@ async function loadGeckoTerminalCandles(
   }
 }
 
+const COINGECKO_ID_MAP: Record<string, string> = {
+  SOL: 'solana',
+  BTC: 'bitcoin',
+  ETH: 'ethereum',
+  JUP: 'jupiter-exchange-solana',
+  RENDER: 'render-token',
+  PYTH: 'pyth-network',
+  WIF: 'dogwifcoin',
+  BONK: 'bonk',
+  RAY: 'raydium',
+  JTO: 'jito-governance-token',
+  ORCA: 'orca',
+  KMNO: 'kamino',
+  HNT: 'helium',
+  TRUMP: 'official-trump',
+  JLP: 'jupiter-perpetuals-liquidity-provider-token',
+  DRIFT: 'drift-protocol',
+  POPCAT: 'popcat',
+  PUMP: 'pump-fun',
+};
+
+/** Fetch real historical OHLCV candles from CoinGecko /ohlc when exchange/DEX feeds rate-limit. */
+async function loadCoinGeckoCandles(
+  symbol: string,
+  timeframe: TerminalTimeframe,
+  volume24h = 0,
+): Promise<Candle[]> {
+  const cgId = COINGECKO_ID_MAP[symbol.toUpperCase()];
+  if (!cgId) return [];
+  const key = `cg|${cgId}|${timeframe}`;
+  const cached = candleCache.get(key);
+  if (cached && Date.now() - cached.at < CANDLE_TTL_MS) return cached.candles;
+
+  const days = timeframe === '15m' ? 1 : timeframe === '1d' ? 30 : 7;
+  try {
+    const raw = (await fetchJson(
+      `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(cgId)}/ohlc?vs_currency=usd&days=${days}`,
+    )) as unknown[][];
+    if (!Array.isArray(raw) || raw.length < 2) return [];
+    const parsed = raw
+      .map((row) => ({
+        t: Number(row[0]),
+        o: Number(row[1]),
+        h: Number(row[2]),
+        l: Number(row[3]),
+        c: Number(row[4]),
+      }))
+      .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0);
+    if (parsed.length < 2) return [];
+
+    const volTotal = volume24h > 0 ? volume24h : parsed[parsed.length - 1].c * 10_000;
+    const weights = parsed.map((k) => Math.max(0.2, (Math.abs(k.h - k.l) / (k.c || 1)) * 40));
+    const weightSum = weights.reduce((s, w) => s + w, 0) || 1;
+    const candles: Candle[] = parsed.map((k, i) => ({
+      ...k,
+      v: (weights[i] / weightSum) * (volTotal / Math.max(1, days)),
+    }));
+    candleCache.set(key, { at: Date.now(), candles });
+    return candles;
+  } catch {
+    return [];
+  }
+}
+
 /** Fetch real on-chain recent swaps for a Solana pool from GeckoTerminal. */
 async function loadGeckoTerminalTrades(poolAddress: string, mid: number): Promise<TapeFill[]> {
   const cached = poolTradesCache.get(poolAddress);
@@ -1120,6 +1184,17 @@ export async function loadTerminalMarket(
     );
     candles = filterCandlesByMark(gtCandles, mid);
     if (candles.length > 0) candleSource = `GeckoTerminal Solana Pool (${poolInfo.address.slice(0, 6)}…)`;
+  }
+
+  // 5. CoinGecko /ohlc fallback (when GeckoTerminal rate-limits or Binance is geo-blocked)
+  if (!isStonk && candles.length === 0) {
+    const cgCandles = await loadCoinGeckoCandles(
+      asset.symbol,
+      timeframe,
+      stats.volume24h,
+    ).catch(() => [] as Candle[]);
+    candles = filterCandlesByMark(cgCandles, mid);
+    if (candles.length > 0) candleSource = `CoinGecko (${asset.symbol}/USD)`;
   }
 
   applyCandleChanges(stats, candles);
