@@ -10,7 +10,7 @@ const SYMBOL_LOGO_FALLBACK: Record<string, string> = {
   ETH: 'https://assets.coingecko.com/coins/images/279/small/ethereum.png',
   SOL: 'https://assets.coingecko.com/coins/images/4128/small/solana.png',
   USDT: 'https://assets.coingecko.com/coins/images/325/small/Tether.png',
-  USDC: 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/logo.png',
+  USDC: 'https://assets.coingecko.com/coins/images/6319/small/USD_Coin_icon.png',
   BNB: 'https://assets.coingecko.com/coins/images/825/small/bnb-icon2_2x.png',
   XRP: 'https://assets.coingecko.com/coins/images/44/small/xrp-symbol-white-128.png',
   DOGE: 'https://assets.coingecko.com/coins/images/5/small/dogecoin.png',
