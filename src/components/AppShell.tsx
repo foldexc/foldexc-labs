@@ -25,7 +25,7 @@ import { TopNav } from './TopNav';
  * question can be asked without ever leaving the page.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const { tokenModalSymbol, closeTokenModal, split, workspace } = useWorkspace();
+  const { tokenModalSymbol, tokenModalSeed, closeTokenModal, split, workspace } = useWorkspace();
 
   /**
    * The trading terminal owns the whole canvas.
@@ -76,7 +76,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* The token detail modal — one surface for every coin click in
           the app. It lives above the shell so it is never clipped by
           the scroll containers around it. */}
-      <TokenDetailModal symbol={tokenModalSymbol} onClose={closeTokenModal} />
+      <TokenDetailModal
+        symbol={tokenModalSymbol}
+        initialData={tokenModalSeed}
+        onClose={closeTokenModal}
+      />
     </div>
   );
 }

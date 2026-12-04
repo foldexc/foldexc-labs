@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatPrice } from '../services/tradingTerminal';
 import {
   ArrowDownUp,
@@ -11,6 +11,7 @@ import {
 import { useWorkspace } from '../context/WorkspaceProvider';
 import { CoinLogo } from '../components/CoinLogo';
 import { formatUsdCompact } from '../services/eqnNews';
+import { fetchTokenDetail, prefetchSolanaToken } from '../services/tokenDetail';
 
 /**
  * Explore Workspace — 100% Real-Data Solana DexScreener Discovery Terminal.
@@ -131,6 +132,27 @@ export function ExploreWorkspace() {
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('volume24h');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+  const hoverTimerRef = useRef<number | null>(null);
+
+  const cancelHoverPrefetch = useCallback(() => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHoverPrefetch = useCallback(
+    (fn: () => void) => {
+      cancelHoverPrefetch();
+      hoverTimerRef.current = window.setTimeout(() => {
+        hoverTimerRef.current = null;
+        fn();
+      }, 80);
+    },
+    [cancelHoverPrefetch],
+  );
+
+  useEffect(() => cancelHoverPrefetch, [cancelHoverPrefetch]);
 
   const fetchDiscovery = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -395,7 +417,27 @@ export function ExploreWorkspace() {
                       {items.map((item) => (
                         <tr
                           key={`${item.assetId}-${item.mint ?? item.symbol}`}
-                          onClick={() => openTokenModal(item.mint || item.symbol)}
+                          onMouseEnter={() =>
+                            scheduleHoverPrefetch(() => {
+                              const target = item.mint || item.symbol;
+                              if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(target)) {
+                                prefetchSolanaToken(target);
+                              } else {
+                                void fetchTokenDetail(target, '1h');
+                              }
+                            })
+                          }
+                          onMouseLeave={cancelHoverPrefetch}
+                          onClick={() =>
+                            openTokenModal(item.mint || item.symbol, {
+                              symbol: item.symbol,
+                              name: item.name,
+                              logo: item.imageUrl,
+                              price: item.price,
+                              change24h: item.change24h,
+                              mint: item.mint,
+                            })
+                          }
                           className="cursor-pointer transition-colors hover:bg-[var(--bg-subtle)]"
                         >
                           <td className="px-4 py-2.5">
@@ -570,7 +612,29 @@ export function ExploreWorkspace() {
                     return (
                       <tr
                         key={p.mint}
-                        onClick={() => openTokenModal(p.mint)}
+                        onMouseEnter={() =>
+                          scheduleHoverPrefetch(() => prefetchSolanaToken(p.mint))
+                        }
+                        onMouseLeave={cancelHoverPrefetch}
+                        onClick={() =>
+                          openTokenModal(p.mint, {
+                            symbol: p.symbol,
+                            name: p.name,
+                            logo: p.icon,
+                            price: p.priceUsd,
+                            change1h: p.priceChange.h1,
+                            change24h: p.priceChange.h24,
+                            volume24h: p.volume24h,
+                            liquidity: p.liquidityUsd,
+                            marketCap: p.marketCap,
+                            fdv: p.fdv,
+                            dexId: p.dexId,
+                            pairAddress: p.pairAddress,
+                            pairCreatedAt: p.pairCreatedAt,
+                            mint: p.mint,
+                            url: p.url,
+                          })
+                        }
                         className="cursor-pointer border-b border-[var(--border-subtle)] transition-colors last:border-b-0 hover:bg-[var(--bg-subtle)]/70"
                       >
                         <td className="px-4 py-2.5">

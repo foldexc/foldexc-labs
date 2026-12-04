@@ -28,6 +28,34 @@ export const TIMEFRAME_LABEL: Record<Timeframe, string> = {
   '1d': '1D',
 };
 
+/** Synchronous optimistic seed passed from table rows on click. */
+export interface TokenSeedData {
+  symbol?: string;
+  name?: string;
+  logo?: string;
+  price?: number;
+  change1h?: number;
+  change24h?: number;
+  change7d?: number;
+  volume24h?: number;
+  liquidity?: number;
+  marketCap?: number;
+  fdv?: number;
+  low7d?: number;
+  high7d?: number;
+  circulating?: number;
+  maxSupply?: number;
+  rank?: number;
+  venues?: string[];
+  dexId?: string;
+  pairAddress?: string;
+  pairCreatedAt?: number | null;
+  mint?: string;
+  url?: string;
+  txns24h?: { buys: number; sells: number };
+  spark?: number[];
+}
+
 /** One OHLCV bar. */
 export interface Kline {
   t: number;
@@ -137,4 +165,21 @@ export async function fetchTokenDetail(
   const fresh = await fetchAndCacheOhlcv(key, () => fetchTokenDetailRaw(symbol, timeframe));
   prefetchTokenTimeframes(symbol, timeframe);
   return fresh;
+}
+
+/** Warm the Solana token detail cache on row hover before click. */
+export function prefetchSolanaToken(mint: string, timeframe: Timeframe = '1h'): void {
+  const clean = mint.trim();
+  if (!clean) return;
+  const key = makeOhlcvKey('solana', clean, timeframe);
+  const cached = getCachedOhlcv<unknown>(key);
+  if (cached && !cached.stale) return;
+  void fetchAndCacheOhlcv(key, async () => {
+    const res = await fetch(
+      `${GATEWAY}/token/solana/${encodeURIComponent(clean)}?timeframe=${timeframe}`,
+      { cache: 'no-store' },
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  });
 }

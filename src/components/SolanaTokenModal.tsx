@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -15,7 +15,7 @@ import {
 import { CoinLogo } from './CoinLogo';
 import { AssetLinksBar } from './AssetLinksBar';
 import { PriceChart } from './PriceChart';
-import { TIMEFRAMES, TIMEFRAME_LABEL, type Timeframe } from '../services/tokenDetail';
+import { TIMEFRAMES, TIMEFRAME_LABEL, type Timeframe, type TokenSeedData } from '../services/tokenDetail';
 import {
   fetchAndCacheOhlcv,
   getCachedOhlcv,
@@ -104,10 +104,12 @@ function shortAddr(addr: string): string {
 
 export function SolanaTokenModal({
   mint,
+  initialData,
   onClose,
   onTrade,
 }: {
   mint: string;
+  initialData?: TokenSeedData | null;
   onClose: () => void;
   onTrade: (symbol: string) => void;
 }) {
@@ -185,7 +187,41 @@ export function SolanaTokenModal({
     window.setTimeout(() => setCopiedAddr((cur) => (cur === value ? null : cur)), 1400);
   };
 
-  const pair = data?.pair;
+  const optimisticPair = useMemo<SolanaTokenDetailPayload['pair'] | null>(() => {
+    if (!initialData) return null;
+    const sym = initialData.symbol?.trim() || mint.slice(0, 6);
+    const name = initialData.name?.trim() || sym;
+    return {
+      symbol: sym,
+      name,
+      icon: initialData.logo ?? '',
+      dexId: initialData.dexId ?? 'solana',
+      pairAddress: initialData.pairAddress ?? '',
+      pairCreatedAt: initialData.pairCreatedAt ?? null,
+      url: initialData.url ?? '',
+      priceUsd: initialData.price ?? 0,
+      priceChange: {
+        m5: 0,
+        h1: initialData.change1h ?? 0,
+        h6: 0,
+        h24: initialData.change24h ?? 0,
+      },
+      volume: { m5: 0, h1: 0, h6: 0, h24: initialData.volume24h ?? 0 },
+      liquidityUsd: initialData.liquidity ?? 0,
+      fdv: initialData.fdv ?? initialData.marketCap ?? 0,
+      marketCap: initialData.marketCap ?? initialData.fdv ?? 0,
+      txns: {
+        m5: { buys: 0, sells: 0 },
+        h1: { buys: 0, sells: 0 },
+        h6: { buys: 0, sells: 0 },
+        h24: initialData.txns24h ?? { buys: 0, sells: 0 },
+      },
+      websites: [],
+      socials: [],
+    };
+  }, [initialData, mint]);
+
+  const pair = data?.pair ?? optimisticPair;
   const up = (pair?.priceChange.h24 ?? 0) >= 0;
   const buys24 = pair?.txns.h24.buys ?? 0;
   const sells24 = pair?.txns.h24.sells ?? 0;
@@ -276,16 +312,16 @@ export function SolanaTokenModal({
           </div>
         </div>
 
-        {loading && !data ? (
+        {loading && !pair ? (
           <div className="flex items-center justify-center gap-2 py-20 font-mono text-[12.5px] text-[var(--text-tertiary)]">
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading DexScreener, GeckoTerminal, Solana RPC & Audit…
           </div>
-        ) : error && !data ? (
+        ) : error && !pair ? (
           <div className="p-8 text-center text-[13px] text-[var(--text-secondary)]">
             {error}
           </div>
-        ) : data && pair ? (
+        ) : pair ? (
           <>
             {/* ── Price Hero + Buy/Sell Ratio + Socials ─────────── */}
             <div className="grid grid-cols-1 gap-4 border-b border-[var(--border-subtle)] px-5 py-4 md:grid-cols-[1fr_280px]">
@@ -412,7 +448,7 @@ export function SolanaTokenModal({
                 >
                   <Users className="h-3.5 w-3.5" aria-hidden="true" />
                   Top Holders
-                  {data.holders && (
+                  {data?.holders && (
                     <span className="font-mono text-[10.5px] opacity-80">
                       ({data.holders.top10Pct.toFixed(1)}%)
                     </span>
@@ -423,7 +459,8 @@ export function SolanaTokenModal({
               {tab === 'chart' && (
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
-                    {data.chartSource}
+                    {data?.chartSource ??
+                      (pair.dexId ? `${pair.dexId.toUpperCase()} · ${pair.symbol}/USDC` : 'Solana DEX')}
                   </span>
                   <div className="inline-flex items-center gap-0.5 rounded-[4px] border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-subtle)] p-0.5">
                     {TIMEFRAMES.map((tf) => (
@@ -450,24 +487,40 @@ export function SolanaTokenModal({
             <div className="space-y-4 p-5">
               {tab === 'chart' ? (
                 <div className="relative min-w-0">
-                  {loading && (
+                  {loading && data && (
                     <div className="pointer-events-none absolute right-2.5 top-2 z-20 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--text-tertiary)]">
                       Loading {TIMEFRAME_LABEL[timeframe]}…
                     </div>
                   )}
-                  <PriceChart
-                    series={data.series}
-                    eventTimes={[]}
-                    up={up}
-                    height={260}
-                    showVolume={true}
-                    showPrice={true}
-                    loading={loading}
-                  />
+                  {(!data || data.series.length < 2) && loading ? (
+                    <div className="flex h-[260px] flex-col justify-between rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 p-4 animate-pulse">
+                      <div className="h-4 w-48 rounded bg-[var(--border-subtle)]" />
+                      <div className="flex h-36 items-end gap-1.5">
+                        {[35, 52, 44, 68, 60, 75, 58, 82, 70, 90, 65, 78].map((pct, i) => (
+                          <div
+                            key={i}
+                            className="flex-1 rounded-t bg-[var(--border-subtle)]/80"
+                            style={{ height: `${pct}%` }}
+                          />
+                        ))}
+                      </div>
+                      <div className="h-3 w-full rounded bg-[var(--border-subtle)]/60" />
+                    </div>
+                  ) : (
+                    <PriceChart
+                      series={data?.series ?? []}
+                      eventTimes={[]}
+                      up={up}
+                      height={260}
+                      showVolume={true}
+                      showPrice={true}
+                      loading={loading}
+                    />
+                  )}
                 </div>
               ) : (
                 <div className="overflow-hidden rounded-[4px] border border-[var(--border-subtle)]">
-                  {data.holders && data.holders.list.length > 0 ? (
+                  {data?.holders && data.holders.list.length > 0 ? (
                     <table className="w-full border-collapse text-left">
                       <thead>
                         <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
@@ -543,7 +596,7 @@ export function SolanaTokenModal({
               )}
 
               {/* Security / Audit Strip (only shown if RugCheck returned data) */}
-              {data.audit && (
+              {data?.audit && (
                 <div className="flex flex-wrap items-center gap-2 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[11.5px]">
                   <span className="inline-flex items-center gap-1 font-mono font-bold text-[var(--text-primary)]">
                     {data.audit.rugged || data.audit.riskLevel === 'danger' ? (

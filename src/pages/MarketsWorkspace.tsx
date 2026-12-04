@@ -14,6 +14,7 @@ import { MarketCapMatrix, SCALE_STOPS, useElementWidth, type TreemapItem } from 
 import { TokenDetailModal } from '../components/TokenDetailModal';
 import { MarketHistoryModal, type MarketHistoryTab } from '../components/MarketHistoryModal';
 import { formatPrice } from '../services/tradingTerminal';
+import { fetchTokenDetail, getCachedTokenDetail } from '../services/tokenDetail';
 
 /**
  * The markets page.
@@ -575,7 +576,7 @@ function Sparkline({
 
 export default function MarketsWorkspace() {
   const navigate = useNavigate();
-  const { openTokenModal, closeTokenModal, tokenModalSymbol } = useWorkspace();
+  const { openTokenModal, closeTokenModal, tokenModalSymbol, tokenModalSeed } = useWorkspace();
   const { snapshot, native, bySymbol, loading } = useMarketData();
 
   const [coinCategory, setCoinCategory] = useState<CoinCategory>('all');
@@ -1237,7 +1238,11 @@ export default function MarketsWorkspace() {
         </Card>
       </div>
 
-      <TokenDetailModal symbol={tokenModalSymbol} onClose={closeTokenModal} />
+      <TokenDetailModal
+        symbol={tokenModalSymbol}
+        initialData={tokenModalSeed}
+        onClose={closeTokenModal}
+      />
       {historyTab && (
         <MarketHistoryModal
           initialTab={historyTab}
@@ -2310,6 +2315,27 @@ function CoinTable({
   onOpen: (symbol: string) => void;
   onOpenNews: (symbol: string) => void;
 }) {
+  const hoverTimerRef = useRef<number | null>(null);
+  const cancelHover = useCallback(() => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  }, []);
+  const schedulePrefetch = useCallback(
+    (sym: string) => {
+      cancelHover();
+      hoverTimerRef.current = window.setTimeout(() => {
+        hoverTimerRef.current = null;
+        if (!getCachedTokenDetail(sym, '1h')) {
+          void fetchTokenDetail(sym, '1h');
+        }
+      }, 80);
+    },
+    [cancelHover],
+  );
+  useEffect(() => cancelHover, [cancelHover]);
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[820px] border-collapse text-left">
@@ -2351,6 +2377,8 @@ function CoinTable({
             return (
               <tr
                 key={`${c.id}-${c.symbol}`}
+                onMouseEnter={() => schedulePrefetch(c.symbol)}
+                onMouseLeave={cancelHover}
                 onClick={() => onOpen(c.symbol)}
                 className="cursor-pointer border-b transition-colors hover:bg-[var(--surface-sunken)]"
                 style={{ borderColor: 'var(--surface-line)' }}

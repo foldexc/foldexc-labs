@@ -25,7 +25,9 @@ import {
   TIMEFRAME_LABEL,
   type RelatedNews,
   type Timeframe,
+  type TokenCoin,
   type TokenDetail,
+  type TokenSeedData,
 } from '../services/tokenDetail';
 import { formatUsdCompact } from '../services/eqnNews';
 import { useWorkspace } from '../context/WorkspaceProvider';
@@ -53,6 +55,8 @@ import { isEquitySymbol } from '../data/equities';
 export interface TokenDetailModalProps {
   /** Symbol of the token to show. `null` closes the modal. */
   symbol: string | null;
+  /** Optional row seed for 0ms optimistic hydration. */
+  initialData?: TokenSeedData | null;
   /** Called when the modal should close. */
   onClose: () => void;
 }
@@ -81,7 +85,7 @@ interface MarketHistoryPayload {
   btcPrice: Array<{ t: number; v: number }>;
 }
 
-export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
+export function TokenDetailModal({ symbol, initialData, onClose }: TokenDetailModalProps) {
   const { sendToChat, sendToTrade, filterNewsBySymbol } = useWorkspace();
   const { snapshot } = useMarketData();
   const [detail, setDetail] = useState<TokenDetail | null>(null);
@@ -291,7 +295,58 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
     };
   }, []);
 
-  const coin = detail?.coin ?? null;
+  const optimisticCoin = useMemo<TokenCoin | null>(() => {
+    if (!symbol || isSolanaMint) return null;
+    const upper = symbol.trim().toUpperCase();
+    const snapCoin = snapshot?.coins?.find((c) => c.symbol.toUpperCase() === upper);
+    if (snapCoin) {
+      return {
+        id: snapCoin.id,
+        symbol: snapCoin.symbol,
+        name: snapCoin.name,
+        rank: snapCoin.rank,
+        price: snapCoin.price,
+        marketCap: snapCoin.marketCap,
+        fdv: snapCoin.marketCap,
+        volume24h: snapCoin.volume24h,
+        change1h: snapCoin.change1h,
+        change24h: snapCoin.change24h,
+        change7d: snapCoin.change7d,
+        low7d: snapCoin.low7d,
+        high7d: snapCoin.high7d,
+        circulating: snapCoin.circulating,
+        maxSupply: snapCoin.maxSupply,
+        icon: snapCoin.icon,
+        pair: snapCoin.pair,
+        venues: snapCoin.onBinance ? ['Binance spot'] : [],
+        spark: snapCoin.spark ?? [],
+      };
+    }
+    if (!initialData) return null;
+    return {
+      id: (initialData.symbol ?? upper).toLowerCase(),
+      symbol: initialData.symbol ?? upper,
+      name: initialData.name ?? initialData.symbol ?? upper,
+      rank: initialData.rank ?? 0,
+      price: initialData.price ?? 0,
+      marketCap: initialData.marketCap ?? 0,
+      fdv: initialData.fdv ?? initialData.marketCap ?? 0,
+      volume24h: initialData.volume24h ?? 0,
+      change1h: initialData.change1h ?? 0,
+      change24h: initialData.change24h ?? 0,
+      change7d: initialData.change7d ?? 0,
+      low7d: initialData.low7d ?? 0,
+      high7d: initialData.high7d ?? 0,
+      circulating: initialData.circulating ?? 0,
+      maxSupply: initialData.maxSupply ?? 0,
+      icon: initialData.logo ?? '',
+      pair: '',
+      venues: initialData.venues ?? [],
+      spark: initialData.spark ?? [],
+    };
+  }, [symbol, isSolanaMint, snapshot?.coins, initialData]);
+
+  const coin = detail?.coin ?? optimisticCoin;
 
   /* ── Claude's desk read on this token ───────────────────────────
      The read is written by the model on top of the live metrics that
@@ -414,6 +469,7 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
     return (
       <SolanaTokenModal
         mint={symbol.trim()}
+        initialData={initialData}
         onClose={onClose}
         onTrade={(sym) => sendToTrade(sym)}
       />
@@ -508,12 +564,12 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
           </button>
         </div>
 
-        {loading && !detail ? (
+        {loading && !detail && !coin ? (
           <div className="flex items-center justify-center gap-2 px-5 py-24 text-sm text-[var(--text-tertiary)]">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             Loading {symbol} market data…
           </div>
-        ) : error && !detail ? (
+        ) : error && !detail && !coin ? (
           <div className="px-5 py-20 text-center">
             <p className="text-sm text-[var(--text-secondary)]">{error}</p>
             <button onClick={onClose} className="btn-ghost mt-4 !py-1.5 text-xs">
@@ -663,6 +719,20 @@ export function TokenDetailModal({ symbol, onClose }: TokenDetailModalProps) {
                         if (match) setHighlight(match.id);
                       }}
                     />
+                  ) : loading ? (
+                    <div className="flex h-[260px] flex-col justify-between rounded-[4px] border border-[var(--border-subtle)] bg-[var(--surface-sunken)]/60 p-4 animate-pulse">
+                      <div className="h-4 w-48 rounded bg-[var(--surface-line)]" />
+                      <div className="flex h-36 items-end gap-1.5">
+                        {[35, 52, 44, 68, 60, 75, 58, 82, 70, 90, 65, 78].map((pct, i) => (
+                          <div
+                            key={i}
+                            className="flex-1 rounded-t bg-[var(--surface-line)]/80"
+                            style={{ height: `${pct}%` }}
+                          />
+                        ))}
+                      </div>
+                      <div className="h-3 w-full rounded bg-[var(--surface-line)]/60" />
+                    </div>
                   ) : (
                     <div className="flex h-[240px] items-center justify-center rounded-[4px] border border-dashed border-[var(--surface-line)] text-xs text-[var(--text-quaternary)]">
                       No chart data available for this token.

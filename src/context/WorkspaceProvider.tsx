@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import type { TokenSeedData } from '../services/tokenDetail';
 import { isAppSubdomain } from '../utils/domains';
 
 /**
@@ -112,7 +113,8 @@ interface WorkspaceContextValue {
    * heatmap, movers, liquidations — opens this one modal.
    */
   tokenModalSymbol: string | null;
-  openTokenModal: (symbol: string) => void;
+  tokenModalSeed: TokenSeedData | null;
+  openTokenModal: (symbol: string, initialData?: TokenSeedData) => void;
   closeTokenModal: () => void;
   /**
    * A symbol the news feed should be filtered by. Set when the user
@@ -142,6 +144,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [handoffPrompt, setHandoffPrompt] = useState<string | null>(null);
   const [handoffSymbol, setHandoffSymbol] = useState<string | null>(null);
   const [tokenModalSymbol, setTokenModalSymbol] = useState<string | null>(null);
+  const [tokenModalSeed, setTokenModalSeed] = useState<TokenSeedData | null>(null);
   const [newsFilterSymbol, setNewsFilterSymbol] = useState<string | null>(null);
   const [split, setSplit] = useState(false);
   const [splitWorkspace, setSplitWorkspace] = useState<WorkspaceId>('markets');
@@ -202,13 +205,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const clearSymbolHandoff = useCallback(() => setHandoffSymbol(null), []);
 
-  const openTokenModal = useCallback((symbol: string) => {
-    const clean = symbol.trim().toUpperCase();
-    if (!clean) return;
-    setTokenModalSymbol(clean);
+  const openTokenModal = useCallback((symbol: string, initialData?: TokenSeedData) => {
+    const trimmed = symbol.trim();
+    if (!trimmed) return;
+    const isMint = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(trimmed);
+    setTokenModalSymbol(isMint ? trimmed : trimmed.toUpperCase());
+    setTokenModalSeed(initialData ?? null);
   }, []);
 
-  const closeTokenModal = useCallback(() => setTokenModalSymbol(null), []);
+  const closeTokenModal = useCallback(() => {
+    setTokenModalSymbol(null);
+    setTokenModalSeed(null);
+  }, []);
 
   /**
    * Filter the newswire by a token.
@@ -267,6 +275,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       sendToTrade,
       clearSymbolHandoff,
       tokenModalSymbol,
+      tokenModalSeed,
       openTokenModal,
       closeTokenModal,
       newsFilterSymbol,
@@ -289,6 +298,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       sendToTrade,
       clearSymbolHandoff,
       tokenModalSymbol,
+      tokenModalSeed,
       openTokenModal,
       closeTokenModal,
       newsFilterSymbol,
