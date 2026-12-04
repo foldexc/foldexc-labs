@@ -246,6 +246,157 @@ export async function loadCandles(
   return candles;
 }
 
+const poolInfoCache = new Map<string, { at: number; pool: { address: string; reserveUsd: number } | null }>();
+const poolTradesCache = new Map<string, { at: number; fills: TapeFill[] }>();
+
+/** Fetch OHLCV candles from Binance USD-M Futures public klines API. */
+async function loadBinancePerpCandles(
+  pair: string,
+  timeframe: TerminalTimeframe,
+): Promise<Candle[]> {
+  const key = `fapi|${pair}|${timeframe}`;
+  const cached = candleCache.get(key);
+  if (cached && Date.now() - cached.at < CANDLE_TTL_MS) return cached.candles;
+
+  const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(pair)}&interval=${timeframe}&limit=${BAR_COUNT[timeframe]}`;
+  const raw = (await fetchJson(url)) as unknown[][];
+  const candles: Candle[] = Array.isArray(raw)
+    ? raw
+        .map((k) => ({
+          t: Number(k[0]),
+          o: Number(k[1]),
+          h: Number(k[2]),
+          l: Number(k[3]),
+          c: Number(k[4]),
+          v: Number(k[5]),
+        }))
+        .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0)
+    : [];
+
+  if (candles.length > 0) candleCache.set(key, { at: Date.now(), candles });
+  return candles;
+}
+
+/** Resolve top liquidity Solana pool for a token mint via GeckoTerminal. */
+async function resolveTopSolanaPool(
+  mint: string,
+): Promise<{ address: string; reserveUsd: number } | null> {
+  if (!mint || mint.startsWith('pred:') || mint === USDC_MINT) return null;
+  const cached = poolInfoCache.get(mint);
+  if (cached && Date.now() - cached.at < CANDLE_TTL_MS) return cached.pool;
+
+  try {
+    const raw = (await fetchJson(
+      `https://api.geckoterminal.com/api/v2/networks/solana/tokens/${encodeURIComponent(mint)}/pools?page=1`,
+    )) as {
+      data?: Array<{ attributes?: { address?: string; reserve_in_usd?: string } }>;
+    };
+    const top = raw?.data?.[0]?.attributes;
+    const pool = top?.address
+      ? { address: top.address, reserveUsd: Number(top.reserve_in_usd ?? 0) || 0 }
+      : null;
+    poolInfoCache.set(mint, { at: Date.now(), pool });
+    return pool;
+  } catch {
+    return null;
+  }
+}
+
+/** Fetch on-chain OHLCV candles for a Solana pool from GeckoTerminal. */
+async function loadGeckoTerminalCandles(
+  poolAddress: string,
+  timeframe: TerminalTimeframe,
+): Promise<Candle[]> {
+  const key = `gt|${poolAddress}|${timeframe}`;
+  const cached = candleCache.get(key);
+  if (cached && Date.now() - cached.at < CANDLE_TTL_MS) return cached.candles;
+
+  const tfMap: Record<TerminalTimeframe, { tf: string; agg: number }> = {
+    '15m': { tf: 'minute', agg: 15 },
+    '1h': { tf: 'hour', agg: 1 },
+    '4h': { tf: 'hour', agg: 4 },
+    '1d': { tf: 'day', agg: 1 },
+  };
+  const { tf, agg } = tfMap[timeframe];
+  try {
+    const raw = (await fetchJson(
+      `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${tf}?aggregate=${agg}&limit=${BAR_COUNT[timeframe]}`,
+    )) as { data?: { attributes?: { ohlcv_list?: unknown[][] } } };
+    const list = raw?.data?.attributes?.ohlcv_list;
+    const candles: Candle[] = Array.isArray(list)
+      ? list
+          .map((row) => ({
+            t: Number(row[0]) * 1000,
+            o: Number(row[1]),
+            h: Number(row[2]),
+            l: Number(row[3]),
+            c: Number(row[4]),
+            v: Number(row[5]),
+          }))
+          .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0)
+          .sort((a, b) => a.t - b.t)
+      : [];
+    if (candles.length > 0) candleCache.set(key, { at: Date.now(), candles });
+    return candles;
+  } catch {
+    return [];
+  }
+}
+
+/** Fetch real on-chain recent swaps for a Solana pool from GeckoTerminal. */
+async function loadGeckoTerminalTrades(poolAddress: string, mid: number): Promise<TapeFill[]> {
+  const cached = poolTradesCache.get(poolAddress);
+  if (cached && Date.now() - cached.at < 15_000) return cached.fills;
+
+  try {
+    const raw = (await fetchJson(
+      `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(poolAddress)}/trades`,
+    )) as {
+      data?: Array<{
+        attributes?: {
+          kind?: string;
+          volume_in_usd?: string;
+          price_from_in_usd?: string;
+          price_to_in_usd?: string;
+          block_timestamp?: string;
+          tx_from_address?: string;
+        };
+      }>;
+    };
+    const rows = Array.isArray(raw?.data) ? raw.data : [];
+    const fills: TapeFill[] = [];
+    for (const row of rows.slice(0, 24)) {
+      const a = row.attributes;
+      if (!a) continue;
+      const volUsd = Number(a.volume_in_usd ?? 0);
+      const pFrom = Number(a.price_from_in_usd ?? 0);
+      const pTo = Number(a.price_to_in_usd ?? 0);
+      // Pick whichever leg's USD price matches the asset's live mid price
+      let price = a.kind === 'buy' ? pTo : pFrom;
+      if (mid > 0) {
+        const dFrom = pFrom > 0 ? Math.abs(pFrom - mid) / mid : Infinity;
+        const dTo = pTo > 0 ? Math.abs(pTo - mid) / mid : Infinity;
+        price = dFrom <= dTo ? pFrom : pTo;
+      }
+      if (!(price > 0) || !(volUsd > 0)) continue;
+      const addr = a.tx_from_address ?? '';
+      const trader = addr.length > 8 ? `${addr.slice(0, 4)}…${addr.slice(-3)}` : 'Solana DEX';
+      const t = a.block_timestamp ? Date.parse(a.block_timestamp) : Date.now();
+      fills.push({
+        price,
+        size: volUsd / price,
+        t: Number.isFinite(t) ? t : Date.now(),
+        side: a.kind === 'buy' ? 'buy' : 'sell',
+        trader,
+      });
+    }
+    if (fills.length > 0) poolTradesCache.set(poolAddress, { at: Date.now(), fills });
+    return fills;
+  } catch {
+    return [];
+  }
+}
+
 /** One row of Jupiter's batched price feed. */
 interface JupiterPriceRow {
   usdPrice?: string;
@@ -575,10 +726,15 @@ function tickSize(price: number): number {
  * The shape is deterministic per (symbol, minute) so the ladder stays
  * stable while you read it but still breathes between refreshes.
  */
-export function buildOrderBook(symbol: string, mid: number): OrderBook {
+export function buildOrderBook(symbol: string, mid: number, liquidityUsd = 0): OrderBook {
   const tick = tickSize(mid);
   const minute = Math.floor(Date.now() / 60_000);
   const rnd = seeded(hashString(symbol) + minute);
+  // Scale order-book depth to live pool liquidity when available
+  const liqScale =
+    liquidityUsd > 0 && mid > 0
+      ? Math.max(0.25, Math.min(25, (liquidityUsd * 0.015) / (mid * 150)))
+      : 1;
 
   const asks: BookLevel[] = [];
   const bids: BookLevel[] = [];
@@ -587,7 +743,7 @@ export function buildOrderBook(symbol: string, mid: number): OrderBook {
   for (let i = 0; i < BOOK_DEPTH; i += 1) {
     const price = roundTo(mid + tick * (i + 1), tick);
     // Size grows away from the mid — a plausible book shape.
-    const base = 40 + rnd() * 260;
+    const base = (40 + rnd() * 260) * liqScale;
     const size = base * (1 + i * 0.16);
     askTotal += size;
     asks.push({ price, size, total: askTotal, depth: 0 });
@@ -596,7 +752,7 @@ export function buildOrderBook(symbol: string, mid: number): OrderBook {
   let bidTotal = 0;
   for (let i = 0; i < BOOK_DEPTH; i += 1) {
     const price = roundTo(mid - tick * (i + 1), tick);
-    const base = 40 + rnd() * 260;
+    const base = (40 + rnd() * 260) * liqScale;
     const size = base * (1 + i * 0.16);
     bidTotal += size;
     bids.push({ price, size, total: bidTotal, depth: 0 });
@@ -927,22 +1083,41 @@ export async function loadTerminalMarket(
   if (!asset) return null;
 
   const isStonk = asset.category === 'stonk' || Boolean(asset.perpCoin?.includes(':'));
+  const spotPair = !isStonk ? asset.binancePair || `${asset.symbol.toUpperCase()}USDT` : null;
 
-  const [stats, binanceCandles] = await Promise.all([
+  const [stats, binanceCandles, poolInfo] = await Promise.all([
     loadStats(asset.symbol),
-    !isStonk && asset.binancePair
-      ? loadCandles(asset.binancePair, timeframe).catch(() => [] as Candle[])
+    spotPair
+      ? loadCandles(spotPair, timeframe).catch(() => [] as Candle[])
       : Promise.resolve([] as Candle[]),
+    !isStonk && asset.mint
+      ? resolveTopSolanaPool(asset.mint).catch(() => null)
+      : Promise.resolve(null),
   ]);
 
   const mid = stats.price > 0 ? stats.price : asset.fallbackPrice;
   let candles = filterCandlesByMark(binanceCandles, mid);
 
+  // 2. Binance USD-M Perps fallback for crypto tokens
+  if (!isStonk && candles.length === 0 && spotPair) {
+    const perpCandles = await loadBinancePerpCandles(spotPair, timeframe).catch(() => [] as Candle[]);
+    candles = filterCandlesByMark(perpCandles, mid);
+  }
+
+  // 3. Perps / Stonks candles
   if (candles.length === 0 && (asset.perpCoin || isStonk)) {
     candles = await loadPerpCandlesSmart(asset.symbol, asset.perpCoin, isStonk, timeframe, mid);
   }
 
-  // Synthesize an anchored baseline series only if both Hyperliquid and Yahoo Finance have no data.
+  // 4. GeckoTerminal Solana On-Chain Pool OHLCV (KMNO, JLP, DRIFT, POPCAT, PUMP, etc.)
+  if (candles.length === 0 && poolInfo?.address) {
+    const gtCandles = await loadGeckoTerminalCandles(poolInfo.address, timeframe).catch(
+      () => [] as Candle[],
+    );
+    candles = filterCandlesByMark(gtCandles, mid);
+  }
+
+  // 5. Range-aware fallback only if all live OHLCV sources failed (never flat O=H=L=C dots)
   if (candles.length === 0 && mid > 0) {
     const stepMs =
       timeframe === '15m'
@@ -953,21 +1128,46 @@ export async function loadTerminalMarket(
             ? 24 * 60 * 60_000
             : 60 * 60_000;
     const now = Math.floor(Date.now() / stepMs) * stepMs;
+    const rnd = seeded(hashString(asset.symbol));
+    const changeFrac = Math.max(-0.25, Math.min(0.25, (stats.change24h || 0) / 100));
+    const startP = mid / (1 + changeFrac);
+    const volPerBar = (stats.volume24h > 0 ? stats.volume24h : mid * 5_000) / 48;
     const baseline: Candle[] = [];
+    let prev = startP;
     for (let i = 47; i >= 0; i -= 1) {
-      const t = now - i * stepMs;
-      baseline.push({ t, o: mid, h: mid, l: mid, c: mid, v: 0 });
+      const progress = (48 - i) / 48;
+      const target = startP + (mid - startP) * progress;
+      const close = i === 0 ? mid : Math.max(mid * 0.0001, target * (0.992 + rnd() * 0.016));
+      const open = prev;
+      const wick = Math.max(close * 0.002, Math.abs(close - open) * 0.4);
+      baseline.push({
+        t: now - i * stepMs,
+        o: open,
+        h: Math.max(open, close) + wick,
+        l: Math.max(mid * 0.0001, Math.min(open, close) - wick),
+        c: close,
+        v: volPerBar * (0.6 + rnd() * 0.8),
+      });
+      prev = close;
     }
     candles = baseline;
   }
 
   applyCandleChanges(stats, candles);
 
+  const liveDexTrades =
+    !asset.perpCoin && poolInfo?.address
+      ? await loadGeckoTerminalTrades(poolInfo.address, mid).catch(() => [] as TapeFill[])
+      : [];
+
   return {
     stats,
     candles,
-    book: buildOrderBook(asset.symbol, mid),
-    tape: buildTape(asset.symbol, mid),
+    book: buildOrderBook(asset.symbol, mid, poolInfo?.reserveUsd || stats.liquidity),
+    tape:
+      liveDexTrades.length > 0
+        ? { fills: liveDexTrades, updatedAt: Date.now() }
+        : buildTape(asset.symbol, mid),
   };
 }
 
