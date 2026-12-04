@@ -365,6 +365,42 @@ const COINGECKO_ID_MAP: Record<string, string> = {
   PUMP: 'pump-fun',
 };
 
+/** Fetch real historical OHLCV candles from OKX public candles API. */
+async function loadOkxCandles(
+  symbol: string,
+  timeframe: TerminalTimeframe,
+): Promise<Candle[]> {
+  const clean = symbol.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!clean) return [];
+  const key = `okx|${clean}|${timeframe}`;
+  const cached = candleCache.get(key);
+  if (cached && Date.now() - cached.at < CANDLE_TTL_MS) return cached.candles;
+
+  const bar =
+    timeframe === '15m' ? '15m' : timeframe === '4h' ? '4H' : timeframe === '1d' ? '1D' : '1H';
+  try {
+    const raw = (await fetchJson(
+      `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(clean)}-USDT&bar=${bar}&limit=${BAR_COUNT[timeframe]}`,
+    )) as { data?: string[][] };
+    const list = Array.isArray(raw?.data) ? raw.data : [];
+    const candles: Candle[] = list
+      .map((row) => ({
+        t: Number(row[0]),
+        o: Number(row[1]),
+        h: Number(row[2]),
+        l: Number(row[3]),
+        c: Number(row[4]),
+        v: Number(row[5]),
+      }))
+      .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0)
+      .sort((a, b) => a.t - b.t);
+    if (candles.length > 0) candleCache.set(key, { at: Date.now(), candles });
+    return candles;
+  } catch {
+    return [];
+  }
+}
+
 /** Fetch real historical OHLCV candles from CoinGecko /ohlc when exchange/DEX feeds rate-limit. */
 async function loadCoinGeckoCandles(
   symbol: string,
@@ -1186,7 +1222,14 @@ export async function loadTerminalMarket(
     if (candles.length > 0) candleSource = `GeckoTerminal Solana Pool (${poolInfo.address.slice(0, 6)}…)`;
   }
 
-  // 5. CoinGecko /ohlc fallback (when GeckoTerminal rate-limits or Binance is geo-blocked)
+  // 5. OKX Spot public candles fallback (reliable on US edge when Binance/GeckoTerminal limit)
+  if (!isStonk && candles.length === 0) {
+    const okxCandles = await loadOkxCandles(asset.symbol, timeframe).catch(() => [] as Candle[]);
+    candles = filterCandlesByMark(okxCandles, mid);
+    if (candles.length > 0) candleSource = `OKX Spot (${asset.symbol}-USDT)`;
+  }
+
+  // 6. CoinGecko /ohlc fallback (when GeckoTerminal rate-limits or Binance is geo-blocked)
   if (!isStonk && candles.length === 0) {
     const cgCandles = await loadCoinGeckoCandles(
       asset.symbol,
