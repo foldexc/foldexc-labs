@@ -91,7 +91,7 @@ function normalizeCryptoSymbol(sym: string): string {
     .trim()
     .toUpperCase()
     .replace(/-?PERP$/i, '')
-    .replace(/(USDT|USDC)$/i, '')
+    .replace(/^(.+?)(USDT|USDC)$/i, '$1')
     .replace(/[^A-Z0-9]/g, '');
   if (upper === 'SNXX') return 'SNX';
   if (/^1000[A-Z]{2,}$/.test(upper)) return upper.slice(4);
