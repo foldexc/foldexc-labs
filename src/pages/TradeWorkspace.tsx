@@ -148,78 +148,85 @@ export default function TradeWorkspace() {
    * in this workspace.
    */
   const [ledgerHistory, setLedgerHistory] = useState<TradeRecord[]>([]);
-  const [openOrders, setOpenOrders] = useState<OpenOrder[]>([
-    {
-      id: 'demo-limit-btc',
-      symbol: 'BTC',
-      side: 'buy',
-      type: 'limit',
-      price: 57_500,
-      size: 0.025,
-      filled: 0,
-      time: Date.now() - 420_000,
-    },
-  ]);
-  const [positions, setPositions] = useState<OpenPosition[]>([
-    {
-      id: 'demo-pos-sol',
-      symbol: 'SOL',
-      side: 'long',
-      entryPrice: 71.2,
-      markPrice: 72.76,
-      size: 25.7308,
-      margin: 374.45,
-      leverage: 5,
-      liquidationPrice: 57.4,
-      pnl: 40.14,
-      pnlPct: 10.72,
-      breakevenArmed: false,
-      marginMode: 'Cross',
-      tpPrice: 85.0,
-      slPrice: 68.5,
-      openedAt: Date.now() - 1_800_000,
-    },
-    {
-      id: 'demo-pos-jup',
-      symbol: 'JUP',
-      side: 'long',
-      entryPrice: 0.228,
-      markPrice: 0.2391,
-      size: 3_600,
-      margin: 205.2,
-      leverage: 4,
-      liquidationPrice: 0.1745,
-      pnl: 39.96,
-      pnlPct: 19.47,
-      breakevenArmed: false,
-      marginMode: 'Cross',
-      tpPrice: 0.285,
-      slPrice: 0.205,
-      openedAt: Date.now() - 3_600_000,
-    },
-    {
-      id: 'demo-pos-jto',
-      symbol: 'JTO',
-      side: 'short',
-      entryPrice: 1.94,
-      markPrice: 1.89,
-      size: 320,
-      margin: 201.6,
-      leverage: 3,
-      liquidationPrice: 2.58,
-      pnl: 16.0,
-      pnlPct: 7.94,
-      breakevenArmed: false,
-      marginMode: 'Cross',
-      tpPrice: null,
-      slPrice: null,
-      openedAt: Date.now() - 5_400_000,
-    },
-  ]);
-  const [usdcBalance, setUsdcBalance] = useState(DEMO_USDC);
-  const [tokenBalances, setTokenBalances] = useState<Record<string, number>>({
-    SOL: DEMO_SOL,
-  });
+  const [openOrders, setOpenOrders] = useState<OpenOrder[]>([]);
+  const [positions, setPositions] = useState<OpenPosition[]>([]);
+  const [paperMode, setPaperMode] = useState(false);
+  const [usdcBalance, setUsdcBalance] = useState(0);
+  const [tokenBalances, setTokenBalances] = useState<Record<string, number>>({});
+
+  const handleSimulateDemo = useCallback(() => {
+    setPaperMode(true);
+    setUsdcBalance(DEMO_USDC);
+    setTokenBalances({ SOL: DEMO_SOL });
+    setOpenOrders([
+      {
+        id: 'demo-limit-btc',
+        symbol: 'BTC',
+        side: 'buy',
+        type: 'limit',
+        price: 57_500,
+        size: 0.025,
+        filled: 0,
+        time: Date.now() - 420_000,
+      },
+    ]);
+    setPositions([
+      {
+        id: 'demo-pos-sol',
+        symbol: 'SOL',
+        side: 'long',
+        entryPrice: 71.2,
+        markPrice: 72.76,
+        size: 25.7308,
+        margin: 374.45,
+        leverage: 5,
+        liquidationPrice: 57.4,
+        pnl: 40.14,
+        pnlPct: 10.72,
+        breakevenArmed: false,
+        marginMode: 'Cross',
+        tpPrice: 85.0,
+        slPrice: 68.5,
+        openedAt: Date.now() - 1_800_000,
+      },
+      {
+        id: 'demo-pos-jup',
+        symbol: 'JUP',
+        side: 'long',
+        entryPrice: 0.228,
+        markPrice: 0.2391,
+        size: 3_600,
+        margin: 205.2,
+        leverage: 4,
+        liquidationPrice: 0.1745,
+        pnl: 39.96,
+        pnlPct: 19.47,
+        breakevenArmed: false,
+        marginMode: 'Cross',
+        tpPrice: 0.285,
+        slPrice: 0.205,
+        openedAt: Date.now() - 3_600_000,
+      },
+      {
+        id: 'demo-pos-jto',
+        symbol: 'JTO',
+        side: 'short',
+        entryPrice: 1.94,
+        markPrice: 1.89,
+        size: 320,
+        margin: 201.6,
+        leverage: 3,
+        liquidationPrice: 2.58,
+        pnl: 16.0,
+        pnlPct: 7.94,
+        breakevenArmed: false,
+        marginMode: 'Cross',
+        tpPrice: null,
+        slPrice: null,
+        openedAt: Date.now() - 5_400_000,
+      },
+    ]);
+  }, []);
 
   /* ── Risk ───────────────────────────────────────────────────── */
   const [riskScore, setRiskScore] = useState(0);
@@ -656,8 +663,8 @@ export default function TradeWorkspace() {
     rows.push({
       symbol: 'SOL',
       name: 'Solana',
-      amount: tokenBalances.SOL ?? DEMO_SOL,
-      usdValue: (tokenBalances.SOL ?? DEMO_SOL) * (stats.SOL?.price ?? 71.4),
+      amount: tokenBalances.SOL ?? 0,
+      usdValue: (tokenBalances.SOL ?? 0) * (stats.SOL?.price ?? 71.4),
       logoUri: stats.SOL?.logoUri,
       kind: 'native',
     });
@@ -1113,6 +1120,8 @@ export default function TradeWorkspace() {
             holdings={holdings}
             openOrders={openOrders}
             positions={positions}
+            paperMode={paperMode}
+            onSimulateDemo={handleSimulateDemo}
             onBreakeven={handleBreakeven}
             onFlatten={handleFlatten}
             onClosePosition={handleClosePosition}

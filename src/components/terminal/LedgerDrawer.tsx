@@ -119,6 +119,10 @@ export interface LedgerDrawerProps {
   onUpdateTpSl?: (id: string, tpPrice: number | null, slPrice: number | null) => void;
   /** Cancel an open limit order. */
   onCancelOrder?: (id: string) => void;
+  /** Whether paper/demo mode is explicitly active. */
+  paperMode?: boolean;
+  /** Optional one-click handler to load sample demo positions. */
+  onSimulateDemo?: () => void;
   history: TradeRecord[];
   audit: WalletAudit | null;
   /** The stats of every pair, used to price the holdings. */
@@ -134,6 +138,8 @@ export function LedgerDrawer({
   onClosePosition,
   onUpdateTpSl,
   onCancelOrder,
+  paperMode = false,
+  onSimulateDemo,
   history,
   audit,
   stats,
@@ -179,13 +185,13 @@ export function LedgerDrawer({
                 }`}
             >
               {t.label}
-              {t.id === 'positions' && positions.length > 0 && (
+              {t.id === 'positions' && (
                 <span className="term-num ml-1 opacity-70">({positions.length})</span>
               )}
-              {t.id === 'orders' && openOrders.length > 0 && (
+              {t.id === 'orders' && (
                 <span className="term-num ml-1 opacity-70">({openOrders.length})</span>
               )}
-              {t.id === 'history' && history.length > 0 && (
+              {t.id === 'history' && (
                 <span className="term-num ml-1 opacity-70">({history.length})</span>
               )}
             </button>
@@ -193,9 +199,9 @@ export function LedgerDrawer({
         })}
 
         <div className="ml-auto shrink-0 pl-2 pr-1.5">
-          <span className="term-label">Portfolio</span>{' '}
+          <span className="term-label">{paperMode ? 'Paper' : 'Portfolio'}</span>{' '}
           <Num className="text-[12.5px] font-semibold [color:var(--term-fg)]">
-            {formatCompactUsd(totalValue)}
+            {totalValue <= 0 ? '$0.00' : formatCompactUsd(totalValue)}
           </Num>
         </div>
       </div>
@@ -205,6 +211,7 @@ export function LedgerDrawer({
         {tab === 'positions' && (
           <OpenPositionsTable
             positions={positions}
+            onSimulateDemo={onSimulateDemo}
             onBreakeven={onBreakeven}
             onOpenTpSl={(p) => {
               setTpSlTarget(p);
@@ -233,7 +240,7 @@ export function LedgerDrawer({
             No recent SPL USDC transfers.
           </Empty>
         )}
-        {tab === 'funding' && <FundingHistory />}
+        {tab === 'funding' && <FundingHistory positions={positions} />}
         {tab === 'balances' && (
           <Balances holdings={holdings} stats={stats} totalValue={totalValue} />
         )}
@@ -509,17 +516,34 @@ function Balances({
 
 function OpenPositionsTable({
   positions,
+  onSimulateDemo,
   onBreakeven,
   onOpenTpSl,
   onOpenClose,
 }: {
   positions: OpenPosition[];
+  onSimulateDemo?: () => void;
   onBreakeven: (id: string) => void;
   onOpenTpSl: (p: OpenPosition) => void;
   onOpenClose: (p: OpenPosition) => void;
 }) {
   if (positions.length === 0) {
-    return <Empty>No open Solana perpetual positions.</Empty>;
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2.5 px-4 py-6 text-center">
+        <p className="text-[12px] [color:var(--term-fg-3)]">
+          No open Solana perpetual positions.
+        </p>
+        {onSimulateDemo && (
+          <button
+            type="button"
+            onClick={onSimulateDemo}
+            className="rounded-lg border border-[var(--term-line)] bg-[var(--term-elevated)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--term-fg)] transition-colors hover:border-[#1B4D2E] hover:text-[#1B4D2E] dark:hover:border-[#4ADE80] dark:hover:text-[#4ADE80]"
+          >
+            Simulate Demo Positions
+          </button>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -970,12 +994,17 @@ function Th({ children, className = '' }: { children: React.ReactNode; className
 }
 
 /** Solana Perps funding payment history. */
-function FundingHistory() {
-  const rows = [
-    { time: '16:00:00', pair: 'SOL-PERP', rate: '+0.0014%', payment: '+$0.52 USDC', side: 'LONG' },
-    { time: '15:00:00', pair: 'JUP-PERP', rate: '+0.0021%', payment: '+$0.18 USDC', side: 'LONG' },
-    { time: '15:00:00', pair: 'JTO-PERP', rate: '+0.0009%', payment: '-$0.11 USDC', side: 'SHORT' },
-  ];
+function FundingHistory({ positions }: { positions: OpenPosition[] }) {
+  if (positions.length === 0) {
+    return <Empty>No funding payments yet.</Empty>;
+  }
+  const rows = positions.map((p) => ({
+    time: new Date(p.openedAt).toLocaleTimeString('en-US', { hour12: false }),
+    pair: `${p.symbol}-PERP`,
+    rate: '+0.0014%',
+    payment: p.side === 'long' ? '+$0.52 USDC' : '-$0.11 USDC',
+    side: p.side.toUpperCase(),
+  }));
   return (
     <table className="w-full">
       <thead>
