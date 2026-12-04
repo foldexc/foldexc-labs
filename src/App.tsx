@@ -86,11 +86,18 @@ export default function App() {
                       />
                     ) : null}
 
-                    {/* Standalone 1:1 Landing Page at / on marketing host; App workspace at / on app.foldexc.xyz */}
+                    {/* Standalone 1:1 Landing Page at / on marketing host; App workspace at / on app.foldexc.xyz; Docs at / on docs.foldexc.xyz */}
                     <Route
                       path="/"
                       element={
-                        isAppHost ? (
+                        isDocsHost ? (
+                          <div className="flex h-screen flex-col overflow-hidden bg-[#F3EFE6] dark:bg-[#161513]">
+                            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                              <DocsWorkspace />
+                            </div>
+                            <GlobalFooterBar />
+                          </div>
+                        ) : isAppHost ? (
                           <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#F3EFE6] dark:bg-[#161513]">
                             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                               <AppShell>
