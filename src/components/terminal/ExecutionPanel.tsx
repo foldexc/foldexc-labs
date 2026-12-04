@@ -409,8 +409,15 @@ export function ExecutionPanel({
    */
   const canExecute =
     amountNum > 0 &&
+    amountNum <= payBalance + 1e-6 &&
     (isPrediction ? true : !riskBlocked) &&
-    (isPrediction ? true : isPerps ? Boolean(perpContext) : orderType === 'limit' ? true : !quoting);
+    (isPrediction
+      ? true
+      : isPerps
+        ? Boolean(perpContext) || effectivePrice > 0
+        : orderType === 'limit'
+          ? true
+          : !quoting);
 
   const ctaLabel = isPrediction
     ? side === 'buy'
