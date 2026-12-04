@@ -814,19 +814,34 @@ html.dark footer .watermark {
 }
 .scene .hcell.mid .foldexc-node-card .node-mascot-wrap {
   position: relative;
-  width: 96px;
-  height: 96px;
+  width: 72px;
+  height: 72px;
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 2;
   transition: transform 220ms ease, filter 220ms ease;
 }
-.scene .hcell.mid .foldexc-node-card .node-mascot-wrap svg {
-  width: 96px;
-  height: 96px;
-  image-rendering: pixelated;
-  shape-rendering: crispEdges;
+.scene .hcell.mid .foldexc-node-card .node-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #161513;
+  box-shadow: 0 2px 8px rgba(22, 21, 19, 0.14);
+}
+.scene .hcell.mid .foldexc-node-card .node-brand-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+html.dark .scene .hcell.mid .foldexc-node-card .node-brand-badge {
+  border: 1px solid #2A2926;
 }
 .scene .hcell.mid .foldexc-node-card .node-meta {
   position: relative;
@@ -946,9 +961,10 @@ html.dark .scene .hcell.mid .foldexc-node-card:focus-visible {
     border-radius: 11px;
   }
   .scene .hcell.mid .foldexc-node-card .node-mascot-wrap,
-  .scene .hcell.mid .foldexc-node-card .node-mascot-wrap svg {
-    width: 72px;
-    height: 72px;
+  .scene .hcell.mid .foldexc-node-card .node-brand-badge {
+    width: 56px;
+    height: 56px;
+    border-radius: 11px;
   }
   .scene .hcell.mid .foldexc-node-card .node-meta {
     font-size: 9px;
