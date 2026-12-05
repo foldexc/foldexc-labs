@@ -5500,11 +5500,34 @@ async function executeMcpToolCall(
 
     if (name === 'tokens_xyz_audit') {
       const target = String(args.symbolOrMint ?? args.symbol ?? args.mint ?? args.query ?? 'SOL').trim();
-      const [txz, dex] = await Promise.all([
+      const canonicalMints: Record<string, string> = {
+        SOL: 'So11111111111111111111111111111111111111112',
+        WSOL: 'So11111111111111111111111111111111111111112',
+        USDC: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+        USDT: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+        JUP: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+        BONK: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+        WIF: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+        RAY: '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R',
+        JTO: 'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL',
+        PYTH: 'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3',
+        DRIFT: 'DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7',
+        KMNO: 'KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS',
+        POPCAT: '7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr',
+      };
+      const resolvedMint = target.length >= 32 ? target : canonicalMints[target.toUpperCase()] ?? '';
+      const [txz, dex, rug] = await Promise.all([
         resolveTokensXyzAsset(target).catch(() => null),
-        target.length >= 32 ? loadSolanaTokenDetail(target).catch(() => null) : Promise.resolve(null),
+        resolvedMint ? loadSolanaTokenDetail(resolvedMint).catch(() => null) : Promise.resolve(null),
+        resolvedMint
+          ? fetch(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(resolvedMint)}/report/summary`, {
+              headers: { Accept: 'application/json' },
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          : Promise.resolve(null),
       ]);
-      if (!txz && !dex) {
+      if (!txz && !dex && !rug) {
         const curated = await getTokensXyzCurated().catch(() => null);
         const fallbackHit = curated?.curated.find(
           (c) => c.symbol.toUpperCase() === target.toUpperCase() || c.mint === target,
@@ -5529,16 +5552,25 @@ async function executeMcpToolCall(
           ],
         };
       }
+      const rugSummary = rug as { score?: number; score_normalised?: number; risks?: Array<{ name?: string; level?: string }> } | null;
       return {
         content: [
           {
             type: 'text',
             text: JSON.stringify(
               {
-                source: 'FOLDEXC Tokens.xyz + DexScreener Gateway',
+                source: 'FOLDEXC Tokens.xyz + DexScreener + RugCheck Gateway',
                 query: target,
+                mint: resolvedMint || txz?.mint || null,
                 registry: txz,
                 dexTelemetry: dex,
+                rugCheck: rugSummary
+                  ? {
+                      score: rugSummary.score ?? null,
+                      normalizedScore: rugSummary.score_normalised ?? null,
+                      risks: (rugSummary.risks ?? []).slice(0, 5),
+                    }
+                  : null,
                 updatedAt: new Date().toISOString(),
               },
               null,
