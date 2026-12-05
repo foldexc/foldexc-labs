@@ -814,34 +814,38 @@ html.dark footer .watermark {
 }
 .scene .hcell.mid .foldexc-node-card .node-mascot-wrap {
   position: relative;
-  width: 72px;
-  height: 72px;
+  width: 92px;
+  height: 92px;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: transparent;
   z-index: 2;
   transition: transform 220ms ease, filter 220ms ease;
 }
-.scene .hcell.mid .foldexc-node-card .node-brand-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 72px;
-  height: 72px;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 14px;
-  background: #161513;
-  box-shadow: 0 2px 8px rgba(22, 21, 19, 0.14);
-}
-.scene .hcell.mid .foldexc-node-card .node-brand-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.scene .hcell.mid .foldexc-node-card .node-folder-svg {
+  width: 92px;
+  height: 92px;
   display: block;
+  shape-rendering: crispEdges;
 }
-html.dark .scene .hcell.mid .foldexc-node-card .node-brand-badge {
-  border: 1px solid #2A2926;
+.scene .hcell.mid .foldexc-node-card .node-folder-body {
+  fill: #161512;
+}
+.scene .hcell.mid .foldexc-node-card .node-folder-cutout {
+  fill: #FAF8F3;
+}
+.scene .hcell.mid .foldexc-node-card .node-folder-accent {
+  fill: #1B4D3E;
+}
+html.dark .scene .hcell.mid .foldexc-node-card .node-folder-body {
+  fill: #F3EFE6;
+}
+html.dark .scene .hcell.mid .foldexc-node-card .node-folder-cutout {
+  fill: #1E1D1A;
+}
+html.dark .scene .hcell.mid .foldexc-node-card .node-folder-accent {
+  fill: #4ADE80;
 }
 .scene .hcell.mid .foldexc-node-card .node-meta {
   position: relative;
@@ -961,10 +965,9 @@ html.dark .scene .hcell.mid .foldexc-node-card:focus-visible {
     border-radius: 11px;
   }
   .scene .hcell.mid .foldexc-node-card .node-mascot-wrap,
-  .scene .hcell.mid .foldexc-node-card .node-brand-badge {
-    width: 56px;
-    height: 56px;
-    border-radius: 11px;
+  .scene .hcell.mid .foldexc-node-card .node-folder-svg {
+    width: 72px;
+    height: 72px;
   }
   .scene .hcell.mid .foldexc-node-card .node-meta {
     font-size: 9px;
