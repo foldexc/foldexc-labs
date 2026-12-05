@@ -827,17 +827,8 @@ html.dark footer .watermark {
   width: 92px;
   height: 92px;
   display: block;
-}
-.scene .hcell.mid .foldexc-node-card .node-folder-cream {
-  fill: #F4F2EA;
-  stroke: #161512;
-}
-.scene .hcell.mid .foldexc-node-card .node-folder-fold {
-  fill: none;
-  stroke: #161512;
-}
-.scene .hcell.mid .foldexc-node-card .node-folder-accent {
-  fill: #1B4D3E;
+  image-rendering: pixelated;
+  shape-rendering: crispEdges;
 }
 .scene .hcell.mid .foldexc-node-card .node-meta {
   position: relative;
