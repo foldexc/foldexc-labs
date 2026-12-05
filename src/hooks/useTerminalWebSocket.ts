@@ -209,9 +209,13 @@ export function useTerminalWebSocket({
           }
         };
       } else if (useBinance && binancePair) {
-        const pairLower = binancePair.toLowerCase();
-        const url = `wss://stream.binance.com:9443/stream?streams=${pairLower}@depth20@100ms/${pairLower}@aggTrade/${pairLower}@kline_${timeframe}`;
-        ws = new WebSocket(url);
+        const upperPair = binancePair.trim().toUpperCase();
+        const okxInstId = upperPair.endsWith('USDT')
+          ? `${upperPair.slice(0, -4)}-USDT`
+          : upperPair.endsWith('USDC')
+            ? `${upperPair.slice(0, -4)}-USDC`
+            : `${upperPair}-USDT`;
+        ws = new WebSocket('wss://ws.okx.com:8443/ws/v5/public');
         const socket = ws;
         socket.onopen = () => {
           if (disposed || closedByClient) {
@@ -220,52 +224,64 @@ export function useTerminalWebSocket({
           }
           attempt = 0;
           setConnected(true);
+          socket.send(
+            JSON.stringify({
+              op: 'subscribe',
+              args: [
+                { channel: 'books5', instId: okxInstId },
+                { channel: 'trades', instId: okxInstId },
+              ],
+            }),
+          );
         };
 
         ws.onmessage = (ev) => {
           if (disposed) return;
           try {
-            const frame = JSON.parse(String(ev.data)) as { stream?: string; data?: unknown };
-            const stream = frame.stream ?? '';
-            if (stream.includes('@depth20') && frame.data) {
-              const d = frame.data as { bids?: [string, string][]; asks?: [string, string][] };
+            const frame = JSON.parse(String(ev.data)) as {
+              event?: string;
+              arg?: { channel?: string; instId?: string };
+              data?: unknown[];
+            };
+            if (frame.event === 'error') {
+              closedByClient = true;
+              socket.close();
+              return;
+            }
+            const channel = frame.arg?.channel ?? '';
+            if (channel === 'books5' && Array.isArray(frame.data) && frame.data[0]) {
+              const d = frame.data[0] as {
+                bids?: [string, string, ...string[]][];
+                asks?: [string, string, ...string[]][];
+                ts?: string;
+              };
               const rawBids = (d.bids ?? []).map(([px, sz]) => ({ px: Number(px), sz: Number(sz) }));
               const rawAsks = (d.asks ?? []).map(([px, sz]) => ({ px: Number(px), sz: Number(sz) }));
-              const nextBook = buildOrderBookFromLevels(rawBids, rawAsks, Date.now());
+              const nextBook = buildOrderBookFromLevels(rawBids, rawAsks, Number(d.ts ?? Date.now()));
               if (nextBook) setBook(nextBook);
-            } else if (stream.includes('@aggTrade') && frame.data) {
-              const t = frame.data as { a: number; p: string; q: string; T: number; m: boolean };
-              const price = Number(t.p);
-              const size = Number(t.q);
-              if (price > 0 && size > 0) {
-                const fill: TapeFill = {
-                  price,
-                  size,
-                  t: t.T || Date.now(),
-                  side: t.m ? 'sell' : 'buy',
-                  trader: shortTraderHash(t.a),
-                };
-                const merged = [fill, ...fillsRef.current].slice(0, MAX_FILLS);
+            } else if (channel === 'trades' && Array.isArray(frame.data)) {
+              const incoming: TapeFill[] = (
+                frame.data as Array<{
+                  px: string;
+                  sz: string;
+                  side: 'buy' | 'sell';
+                  ts: string;
+                  tradeId?: string;
+                }>
+              )
+                .map((t) => ({
+                  price: Number(t.px),
+                  size: Number(t.sz),
+                  t: Number(t.ts) || Date.now(),
+                  side: t.side === 'sell' ? ('sell' as const) : ('buy' as const),
+                  trader: shortTraderHash(t.tradeId ?? `${t.ts}${t.px}`),
+                }))
+                .filter((f) => f.price > 0 && f.size > 0);
+              if (incoming.length > 0) {
+                const merged = [...incoming, ...fillsRef.current].slice(0, MAX_FILLS);
                 fillsRef.current = merged;
                 setTape({ fills: merged, updatedAt: Date.now() });
-                setLivePrice(price);
-              }
-            } else if (stream.includes('@kline_') && frame.data) {
-              const d = frame.data as {
-                k?: { t: number; o: string; h: string; l: string; c: string; v: string };
-              };
-              const k = d.k;
-              if (k && Number(k.c) > 0) {
-                const c = Number(k.c);
-                setLiveCandle({
-                  t: Number(k.t),
-                  o: Number(k.o),
-                  h: Number(k.h),
-                  l: Number(k.l),
-                  c,
-                  v: Number(k.v),
-                });
-                setLivePrice(c);
+                setLivePrice(incoming[0].price);
               }
             }
           } catch {
@@ -277,12 +293,13 @@ export function useTerminalWebSocket({
       if (ws) {
         ws.onclose = () => {
           setConnected(false);
-          if (disposed) return;
+          if (disposed || closedByClient || attempt >= 2) return;
           const delay = Math.min(5_000, 600 * 2 ** attempt);
           attempt += 1;
           reconnectTimer = window.setTimeout(connect, delay);
         };
         ws.onerror = () => {
+          closedByClient = true;
           ws?.close();
         };
       }
