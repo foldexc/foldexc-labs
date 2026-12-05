@@ -62,7 +62,7 @@ export interface ComposerProps {
 const MATRIX_CATEGORIES: Array<{ key: string; label: string }> = [
   { key: 'all', label: 'ALL' },
   { key: 'ai_ml', label: 'AI / ML' },
-  { key: 'finance', label: 'CRYPTO / FINANCE' },
+  { key: 'finance', label: 'CRYPTO' },
   { key: 'data', label: 'DATA' },
   { key: 'search', label: 'SEARCH' },
   { key: 'maps', label: 'MAPS' },
@@ -616,13 +616,13 @@ export function Composer({
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 font-mono text-[11px] font-bold transition-colors ${
                       !providerPin && (!routeCategory || routeCategory === 'all')
-                        ? 'border-[var(--border-strong)] bg-[#A3E635] text-[#111111]'
+                        ? 'border-[#1B4D3E] bg-[#1B4D3E] text-[#F7F5EE] dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161512]'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                     }`}
                   >
                     <Zap className="h-3 w-3" aria-hidden="true" />
                     AUTO-ROUTE (SMART INTENT)
-                    <span className="rounded-[2px] bg-[#111111] px-1 py-0.5 text-[9px] font-bold tracking-wider text-[#A3E635]">
+                    <span className="rounded-[2px] bg-[#161512] px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-[#F7F5EE]">
                       LIVE
                     </span>
                   </button>
@@ -643,16 +643,16 @@ export function Composer({
                         key={cat.key}
                         type="button"
                         onClick={() => setBrowseCat(cat.key)}
-                        className={`flex items-center justify-between gap-1 border-b border-r border-[var(--border-subtle)] px-2.5 py-2 text-left font-mono text-[10.5px] font-semibold transition-colors ${
+                        className={`flex items-center justify-between gap-1 border-b border-r border-[var(--border-subtle)] px-2 py-2 text-left font-mono text-[10px] font-semibold transition-colors ${
                           isSelected
-                            ? 'bg-[#A3E635] text-[#111111]'
+                            ? 'bg-[#1B4D3E] text-[#F7F5EE] dark:bg-[#4ADE80] dark:text-[#161512]'
                             : 'bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
                         }`}
                       >
-                        <span className="truncate">{cat.label}</span>
+                        <span className="whitespace-nowrap">{cat.label}</span>
                         <span
                           className={`tabular-nums ${
-                            isSelected ? 'text-[#111111]/80' : 'text-[var(--text-tertiary)]'
+                            isSelected ? 'text-[#F7F5EE]/85 dark:text-[#161512]/80' : 'text-[var(--text-tertiary)]'
                           }`}
                         >
                           {count}
@@ -689,7 +689,7 @@ export function Composer({
                         onRouteCategoryChange?.(browseCat);
                         setRouteOpen(false);
                       }}
-                      className="rounded-[3px] border border-[var(--border-strong)] bg-[#A3E635] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#111111] hover:brightness-95"
+                      className="rounded-[3px] border border-[#1B4D3E] bg-[#1B4D3E] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#F7F5EE] hover:opacity-90 dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161512]"
                     >
                       Use Category
                     </button>
@@ -716,7 +716,7 @@ export function Composer({
                         }}
                         className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors ${
                           pinned
-                            ? 'bg-[#A3E635]/25'
+                            ? 'bg-[#1B4D3E]/12 text-[#1B4D3E] dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]'
                             : 'hover:bg-[var(--bg-subtle)]'
                         }`}
                       >
