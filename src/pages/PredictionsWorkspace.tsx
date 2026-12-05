@@ -15,6 +15,11 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceProvider';
 import { useFoldexcWallet, PublicKey } from '../context/WalletProvider';
+import {
+  DEVNET_SANDBOX_RESET_EVENT,
+  loadDevnetSandboxState,
+  saveDevnetSandboxState,
+} from '../services/devnetSandbox';
 import { CoinLogo } from '../components/CoinLogo';
 import { ProviderLogo } from '../components/ProviderLogo';
 
@@ -208,14 +213,37 @@ function buildInitialTrades(event: PredictionEvent): RecentTrade[] {
 export default function PredictionsWorkspace() {
   const { sendToChat } = useWorkspace();
   const { publicKey } = useWallet();
-  const { state: walletState, address, demo, demoBalances, connection } = useFoldexcWallet();
+  const { state: walletState, address, demo, demoBalances, updateDemoBalances, connection } = useFoldexcWallet();
 
-  const [usdcBalance, setUsdcBalance] = useState<number>(() => (demo ? demoBalances.usdc : 0));
-  const [myPositions, setMyPositions] = useState<PredictionPosition[]>([]);
+  const [usdcBalance, setUsdcBalance] = useState<number>(() =>
+    demo ? loadDevnetSandboxState().usdc : 0,
+  );
+  const [myPositions, setMyPositions] = useState<PredictionPosition[]>(() =>
+    demo ? loadDevnetSandboxState().predictionPositions : [],
+  );
+
+  useEffect(() => {
+    if (!demo) return;
+    saveDevnetSandboxState({
+      usdc: usdcBalance,
+      predictionPositions: myPositions,
+    });
+    updateDemoBalances({ usdc: usdcBalance });
+  }, [demo, usdcBalance, myPositions, updateDemoBalances]);
+
+  useEffect(() => {
+    const onReset = () => {
+      const defaults = loadDevnetSandboxState();
+      setUsdcBalance(defaults.usdc);
+      setMyPositions(defaults.predictionPositions);
+    };
+    window.addEventListener(DEVNET_SANDBOX_RESET_EVENT, onReset);
+    return () => window.removeEventListener(DEVNET_SANDBOX_RESET_EVENT, onReset);
+  }, []);
 
   useEffect(() => {
     if (demo) {
-      setUsdcBalance(demoBalances.usdc);
+      setUsdcBalance((prev) => (prev === demoBalances.usdc ? prev : demoBalances.usdc));
       return;
     }
     if (walletState === 'connected' && address) {

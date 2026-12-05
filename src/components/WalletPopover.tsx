@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Loader2,
   Plus,
+  RotateCcw,
   Wallet as WalletIcon,
   X,
   Zap,
@@ -32,6 +33,8 @@ export function WalletPopover() {
     address,
     demo,
     demoBalances,
+    updateDemoBalances,
+    resetSandbox,
     connectDemo,
     oneClickEnabled,
     oneClickAuthorizing,
@@ -40,6 +43,7 @@ export function WalletPopover() {
     disableOneClick,
   } = useFoldexcWallet();
   const { balance, loading, topUp } = useBalance();
+  const displayedUsdc = demo ? demoBalances.usdc : balance?.usdc ?? 0;
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
@@ -99,7 +103,7 @@ export function WalletPopover() {
           aria-hidden="true"
         />
         <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
-          {loading ? '...' : balance ? balance.usdc.toFixed(2) : '0.00'}
+          {loading && !demo ? '...' : displayedUsdc.toFixed(2)}
         </span>
         <span className="text-[11px] text-[var(--text-tertiary)]">USDC</span>
       </button>
@@ -123,10 +127,21 @@ export function WalletPopover() {
             <span className="font-mono text-[10.5px] capitalize text-[var(--text-muted)]">
               · {CONFIG.network}
             </span>
+            {demo && (
+              <button
+                type="button"
+                onClick={resetSandbox}
+                title="Reset Devnet sandbox to 2,500.00 USDC / 12.50 SOL"
+                className="ml-auto inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                Reset
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="btn-icon ml-auto !h-7 !w-7"
+              className={`btn-icon !h-7 !w-7 ${demo ? 'ml-1.5' : 'ml-auto'}`}
               aria-label="Close"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -159,18 +174,16 @@ export function WalletPopover() {
 
                 <div className="mt-2 flex items-baseline gap-2">
                   <span className="font-mono text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-                    {loading
+                    {loading && !demo
                       ? '...'
-                      : balance
-                        ? balance.usdc.toLocaleString('en-US', {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })
-                        : '0.00'}
+                      : displayedUsdc.toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
                   </span>
                   <span className="text-sm text-[var(--text-tertiary)]">USDC</span>
                   <span className="ml-auto font-mono text-xs font-medium text-[var(--text-secondary)]">
-                    {(balance?.holdings?.SOL ?? (demo ? demoBalances.sol : 0)).toFixed(2)} SOL
+                    {(demo ? demoBalances.sol : balance?.holdings?.SOL ?? 0).toFixed(2)} SOL
                   </span>
                 </div>
                 {balance && balance.spentUsdc > 0 && (
@@ -247,7 +260,12 @@ export function WalletPopover() {
             <div className="flex gap-2 border-t border-[var(--surface-line)] px-4 py-3">
               <button
                 type="button"
-                onClick={() => void topUp(50)}
+                onClick={() => {
+                  if (demo) {
+                    updateDemoBalances({ usdc: demoBalances.usdc + 50 });
+                  }
+                  void topUp(50);
+                }}
                 disabled={loading}
                 className="btn-ghost flex-1 !py-2 text-xs"
               >

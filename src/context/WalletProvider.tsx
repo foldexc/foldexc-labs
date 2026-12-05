@@ -10,6 +10,12 @@ import { WalletAdapterNetwork } from '@solana/wallet-adapter-base';
 import { SolflareWalletAdapter } from '@solana/wallet-adapter-wallets';
 import '@solana/wallet-adapter-react-ui/styles.css';
 import { CONFIG, DEMO_WALLET } from '../services/config';
+import {
+  DEVNET_SANDBOX_RESET_EVENT,
+  loadDevnetSandboxState,
+  resetDevnetSandboxState,
+  saveDevnetSandboxState,
+} from '../services/devnetSandbox';
 
 export type WalletState = 'demo' | 'connected' | 'disconnected';
 
@@ -18,6 +24,8 @@ interface FoldexcWalletContextValue {
   address: string | null;
   demo: boolean;
   demoBalances: { usdc: number; sol: number };
+  updateDemoBalances: (patch: { usdc?: number; sol?: number }) => void;
+  resetSandbox: () => void;
   connectDemo: () => void;
   disconnectDemo: () => void;
   signAndSend: (tx: Transaction) => Promise<string>;
@@ -47,6 +55,40 @@ function WalletBridge({ children }: { children: React.ReactNode }) {
   });
   const [sessionKeypair, setSessionKeypair] = useState<Keypair | null>(null);
   const [oneClickAuthorizing, setOneClickAuthorizing] = useState(false);
+  const [demoBalances, setDemoBalances] = useState<{ usdc: number; sol: number }>(() => {
+    const saved = loadDevnetSandboxState();
+    return { usdc: saved.usdc, sol: saved.sol };
+  });
+
+  useEffect(() => {
+    const onReset = () => {
+      const defaults = loadDevnetSandboxState();
+      setDemoBalances({ usdc: defaults.usdc, sol: defaults.sol });
+    };
+    window.addEventListener(DEVNET_SANDBOX_RESET_EVENT, onReset);
+    return () => window.removeEventListener(DEVNET_SANDBOX_RESET_EVENT, onReset);
+  }, []);
+
+  const updateDemoBalances = useCallback((patch: { usdc?: number; sol?: number }) => {
+    setDemoBalances((prev) => {
+      const nextUsdc =
+        typeof patch.usdc === 'number' && Number.isFinite(patch.usdc)
+          ? Math.max(0, patch.usdc)
+          : prev.usdc;
+      const nextSol =
+        typeof patch.sol === 'number' && Number.isFinite(patch.sol)
+          ? Math.max(0, patch.sol)
+          : prev.sol;
+      if (nextUsdc === prev.usdc && nextSol === prev.sol) return prev;
+      saveDevnetSandboxState({ usdc: nextUsdc, sol: nextSol });
+      return { usdc: nextUsdc, sol: nextSol };
+    });
+  }, []);
+
+  const resetSandbox = useCallback(() => {
+    const defaults = resetDevnetSandboxState();
+    setDemoBalances({ usdc: defaults.usdc, sol: defaults.sol });
+  }, []);
 
   // Restore session keypair from sessionStorage for the connected wallet
   useEffect(() => {
@@ -153,7 +195,9 @@ function WalletBridge({ children }: { children: React.ReactNode }) {
       state: demo ? 'demo' : isConnected ? 'connected' : 'disconnected',
       address,
       demo,
-      demoBalances: { usdc: DEMO_WALLET.usdc, sol: DEMO_WALLET.sol },
+      demoBalances,
+      updateDemoBalances,
+      resetSandbox,
       connectDemo: () => setDemo(true),
       disconnectDemo: () => {
         setDemo(false);
@@ -177,6 +221,9 @@ function WalletBridge({ children }: { children: React.ReactNode }) {
     connected,
     publicKey,
     demo,
+    demoBalances,
+    updateDemoBalances,
+    resetSandbox,
     sessionKeypair,
     oneClickAuthorizing,
     signAndSend,

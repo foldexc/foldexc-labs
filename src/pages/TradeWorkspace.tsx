@@ -31,6 +31,11 @@ import {
 import { analyzeToken, SWAP_BLOCK_THRESHOLD } from '../services/riskGuard';
 import { useWorkspace } from '../context/WorkspaceProvider';
 import { useFoldexcWallet, PublicKey } from '../context/WalletProvider';
+import {
+  DEVNET_SANDBOX_RESET_EVENT,
+  loadDevnetSandboxState,
+  saveDevnetSandboxState,
+} from '../services/devnetSandbox';
 import { fetchTradeHistory } from '../services/workspaceApi';
 import { AssetList } from '../components/terminal/AssetList';
 import { ChartPanel, type TerminalNewsEvent } from '../components/terminal/ChartPanel';
@@ -95,6 +100,7 @@ export default function TradeWorkspace() {
     address,
     demo,
     demoBalances,
+    updateDemoBalances,
     connection,
     oneClickEnabled,
     signWithSession,
@@ -155,19 +161,60 @@ export default function TradeWorkspace() {
    * Swap card in the right rail shows up here next to the fills made
    * in this workspace.
    */
-  const [ledgerHistory, setLedgerHistory] = useState<TradeRecord[]>([]);
-  const [openOrders, setOpenOrders] = useState<OpenOrder[]>([]);
-  const [positions, setPositions] = useState<OpenPosition[]>([]);
+  const [ledgerHistory, setLedgerHistory] = useState<TradeRecord[]>(() =>
+    demo ? loadDevnetSandboxState().tradeHistory : [],
+  );
+  const [openOrders, setOpenOrders] = useState<OpenOrder[]>(() =>
+    demo ? loadDevnetSandboxState().openOrders : [],
+  );
+  const [positions, setPositions] = useState<OpenPosition[]>(() =>
+    demo ? loadDevnetSandboxState().positions : [],
+  );
   const [paperMode, setPaperMode] = useState(false);
-  const [usdcBalance, setUsdcBalance] = useState(() => (demo ? demoBalances.usdc : 0));
+  const [usdcBalance, setUsdcBalance] = useState(() =>
+    demo ? loadDevnetSandboxState().usdc : 0,
+  );
   const [tokenBalances, setTokenBalances] = useState<Record<string, number>>(
-    (): Record<string, number> => (demo ? { SOL: demoBalances.sol } : {}),
+    (): Record<string, number> =>
+      demo ? loadDevnetSandboxState().spotBalances : {},
   );
 
   useEffect(() => {
+    if (!demo) return;
+    saveDevnetSandboxState({
+      usdc: usdcBalance,
+      sol: tokenBalances.SOL ?? demoBalances.sol,
+      spotBalances: tokenBalances,
+      positions,
+      openOrders,
+      tradeHistory: ledgerHistory,
+    });
+    updateDemoBalances({
+      usdc: usdcBalance,
+      sol: tokenBalances.SOL ?? demoBalances.sol,
+    });
+  }, [demo, usdcBalance, tokenBalances, positions, openOrders, ledgerHistory, demoBalances.sol, updateDemoBalances]);
+
+  useEffect(() => {
+    const onReset = () => {
+      const defaults = loadDevnetSandboxState();
+      setUsdcBalance(defaults.usdc);
+      setTokenBalances(defaults.spotBalances);
+      setPositions(defaults.positions);
+      setOpenOrders(defaults.openOrders);
+      setLedgerHistory(defaults.tradeHistory);
+      setHistory([]);
+    };
+    window.addEventListener(DEVNET_SANDBOX_RESET_EVENT, onReset);
+    return () => window.removeEventListener(DEVNET_SANDBOX_RESET_EVENT, onReset);
+  }, []);
+
+  useEffect(() => {
     if (demo) {
-      setUsdcBalance(demoBalances.usdc);
-      setTokenBalances((prev) => ({ ...prev, SOL: prev.SOL ?? demoBalances.sol }));
+      setUsdcBalance((prev) => (prev === demoBalances.usdc ? prev : demoBalances.usdc));
+      setTokenBalances((prev) =>
+        prev.SOL === demoBalances.sol ? prev : { ...prev, SOL: demoBalances.sol },
+      );
       return;
     }
     if (walletState === 'connected' && address) {
