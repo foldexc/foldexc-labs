@@ -66,7 +66,82 @@ const SYMBOL_LOGO_FALLBACK: Record<string, string> = {
   MEW: 'https://assets.coingecko.com/coins/images/36440/small/MEW.png',
   BOME: 'https://assets.coingecko.com/coins/images/36071/small/bome.png',
   PENGU: 'https://assets.coingecko.com/coins/images/52622/small/PUDGY_PENGUINS_PENGU_PFP.png',
+  MSOL: 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So/logo.png',
+  JITOSOL: 'https://storage.googleapis.com/token-metadata/JitoSOL-256.png',
+  BSOL: 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1/logo.png',
 };
+
+const LOGO_CACHE_STORAGE_KEY = 'foldexc:logo-cache:v1';
+const memoryLogoCache = new Map<string, string | null>();
+const logoInFlight = new Map<string, Promise<string | null>>();
+
+function readSessionLogoCache(key: string): string | null | undefined {
+  if (memoryLogoCache.has(key)) return memoryLogoCache.get(key);
+  try {
+    const raw = sessionStorage.getItem(LOGO_CACHE_STORAGE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as Record<string, string | null>;
+    if (Object.prototype.hasOwnProperty.call(parsed, key)) {
+      memoryLogoCache.set(key, parsed[key]);
+      return parsed[key];
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return undefined;
+}
+
+function writeSessionLogoCache(key: string, value: string | null): void {
+  memoryLogoCache.set(key, value);
+  try {
+    const raw = sessionStorage.getItem(LOGO_CACHE_STORAGE_KEY);
+    const parsed: Record<string, string | null> = raw ? JSON.parse(raw) : {};
+    const keys = Object.keys(parsed);
+    if (keys.length > 300) {
+      for (const k of keys.slice(0, 100)) delete parsed[k];
+    }
+    parsed[key] = value;
+    sessionStorage.setItem(LOGO_CACHE_STORAGE_KEY, JSON.stringify(parsed));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+async function fetchResolvedLogoClient(mint?: string, symbol?: string): Promise<string | null> {
+  const key = (mint || symbol || '').trim();
+  if (!key) return null;
+  const cached = readSessionLogoCache(key);
+  if (cached !== undefined) return cached;
+
+  const existing = logoInFlight.get(key);
+  if (existing) return existing;
+
+  const req = (async () => {
+    try {
+      const qs = new URLSearchParams();
+      if (mint) qs.set('mint', mint);
+      if (symbol) qs.set('symbol', symbol);
+      const res = await fetch(`/api/token-logo?${qs.toString()}`);
+      if (!res.ok) {
+        writeSessionLogoCache(key, null);
+        return null;
+      }
+      const data = (await res.json()) as { logoUrl?: string | null };
+      const url = typeof data?.logoUrl === 'string' && data.logoUrl.trim() ? data.logoUrl.trim() : null;
+      writeSessionLogoCache(key, url);
+      return url;
+    } catch {
+      return null;
+    }
+  })();
+
+  logoInFlight.set(key, req);
+  try {
+    return await req;
+  } finally {
+    logoInFlight.delete(key);
+  }
+}
 
 const MONOGRAM_PALETTE = [
   '#15803d',
@@ -404,6 +479,7 @@ export function CoinLogo({
   hash,
   src: directSrc,
   symbol,
+  mint,
   category,
   size = 16,
   className = '',
@@ -414,6 +490,8 @@ export function CoinLogo({
   src?: string;
   /** Ticker symbol, used for CDN fallback and monogram initials. */
   symbol?: string;
+  /** Optional Solana mint address for Jupiter/DexScreener/RPC fallback lookup. */
+  mint?: string;
   /** Optional asset category (`stonk` triggers equity logo resolution). */
   category?: 'crypto' | 'stonk' | 'prediction';
   /** Rendered box size in pixels. */
@@ -421,11 +499,13 @@ export function CoinLogo({
   className?: string;
 }) {
   const [candidateIdx, setCandidateIdx] = useState(0);
+  const [resolvedRemoteSrc, setResolvedRemoteSrc] = useState<string | null | undefined>(undefined);
   const rawSym = symbol ?? '';
 
   useEffect(() => {
     setCandidateIdx(0);
-  }, [directSrc, hash, rawSym, category]);
+    setResolvedRemoteSrc(undefined);
+  }, [directSrc, hash, rawSym, mint, category]);
 
   const isStonk =
     category === 'stonk' ||
@@ -473,7 +553,26 @@ export function CoinLogo({
     }
   }
 
+  if (resolvedRemoteSrc) {
+    for (const u of normalizeIpfsUrls(resolvedRemoteSrc)) {
+      if (!candidates.includes(u)) candidates.push(u);
+    }
+  }
+
   const activeSrc = candidates[candidateIdx];
+
+  useEffect(() => {
+    if (isStonk || activeSrc || resolvedRemoteSrc !== undefined) return;
+    const lookupKey = mint || cleanCrypto;
+    if (!lookupKey) return;
+    let cancelled = false;
+    fetchResolvedLogoClient(mint, cleanCrypto).then((url) => {
+      if (!cancelled) setResolvedRemoteSrc(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isStonk, activeSrc, resolvedRemoteSrc, mint, cleanCrypto]);
 
   if (!activeSrc) {
     const label = (isStonk ? cleanEquity : cleanCrypto || rawSym || '?').slice(0, 2);

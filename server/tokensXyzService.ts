@@ -5,6 +5,8 @@
  * so responses are sub-50ms on cache hits and never exceed rate limits.
  */
 
+import { fillMissingTokenLogos, isValidLogoUrl, resolveTokenLogo } from './tokenLogoResolver';
+
 const BASE_URL = 'https://api.tokens.xyz/v1';
 
 function getApiKey(): string {
@@ -191,6 +193,7 @@ function normalizeCategoryBucket(
 
 interface DexPairLite {
   baseToken?: { address?: string };
+  info?: { imageUrl?: string };
   priceUsd?: string;
   priceChange?: { h24?: number };
   volume?: { h24?: number };
@@ -203,68 +206,81 @@ async function enrichAssetsWithDexScreener(items: TokensXyzCuratedAsset[]): Prom
   const mintsToFetch = Array.from(
     new Set(
       items
-        .filter((item) => item.mint && (item.price ?? 0) <= 0)
+        .filter((item) => item.mint && ((item.price ?? 0) <= 0 || !isValidLogoUrl(item.imageUrl)))
         .map((item) => item.mint as string),
     ),
-  ).slice(0, 60);
+  ).slice(0, 90);
 
-  if (mintsToFetch.length === 0) return;
+  if (mintsToFetch.length > 0) {
+    const chunks: string[][] = [];
+    for (let i = 0; i < mintsToFetch.length; i += 30) {
+      chunks.push(mintsToFetch.slice(i, i + 30));
+    }
 
-  const chunks: string[][] = [];
-  for (let i = 0; i < mintsToFetch.length; i += 30) {
-    chunks.push(mintsToFetch.slice(i, i + 30));
-  }
-
-  const bestByMint = new Map<
-    string,
-    { price: number; change24h: number; volume24h: number; liquidity: number; marketCap: number }
-  >();
-
-  await Promise.all(
-    chunks.map(async (chunk) => {
-      try {
-        const res = await fetch(
-          `https://api.dexscreener.com/tokens/v1/solana/${chunk.join(',')}`,
-          {
-            headers: { Accept: 'application/json' },
-            signal: AbortSignal.timeout(4000),
-          },
-        );
-        if (!res.ok) return;
-        const pairs = (await res.json()) as DexPairLite[];
-        if (!Array.isArray(pairs)) return;
-        for (const p of pairs) {
-          const mint = p.baseToken?.address;
-          const price = Number(p.priceUsd ?? 0);
-          if (!mint || !Number.isFinite(price) || price <= 0) continue;
-          const liq = Number(p.liquidity?.usd ?? 0);
-          const prev = bestByMint.get(mint);
-          if (!prev || liq > prev.liquidity) {
-            bestByMint.set(mint, {
-              price,
-              change24h: Number(p.priceChange?.h24 ?? 0),
-              volume24h: Number(p.volume?.h24 ?? 0),
-              liquidity: liq,
-              marketCap: Number(p.marketCap ?? p.fdv ?? 0),
-            });
-          }
-        }
-      } catch {
-        // Non-blocking enrichment
+    const bestByMint = new Map<
+      string,
+      {
+        price: number;
+        change24h: number;
+        volume24h: number;
+        liquidity: number;
+        marketCap: number;
+        imageUrl?: string;
       }
-    }),
-  );
+    >();
 
-  for (const item of items) {
-    if (!item.mint) continue;
-    const hit = bestByMint.get(item.mint);
-    if (!hit) continue;
-    if ((item.price ?? 0) <= 0) item.price = hit.price;
-    if ((item.change24h ?? 0) === 0) item.change24h = hit.change24h;
-    if ((item.volume24h ?? 0) === 0) item.volume24h = hit.volume24h;
-    if ((item.liquidity ?? 0) === 0) item.liquidity = hit.liquidity;
-    if ((item.marketCap ?? 0) === 0) item.marketCap = hit.marketCap;
+    await Promise.all(
+      chunks.map(async (chunk) => {
+        try {
+          const res = await fetch(
+            `https://api.dexscreener.com/tokens/v1/solana/${chunk.join(',')}`,
+            {
+              headers: { Accept: 'application/json' },
+              signal: AbortSignal.timeout(4000),
+            },
+          );
+          if (!res.ok) return;
+          const pairs = (await res.json()) as DexPairLite[];
+          if (!Array.isArray(pairs)) return;
+          for (const p of pairs) {
+            const mint = p.baseToken?.address;
+            const price = Number(p.priceUsd ?? 0);
+            if (!mint || !Number.isFinite(price) || price <= 0) continue;
+            const liq = Number(p.liquidity?.usd ?? 0);
+            const prev = bestByMint.get(mint);
+            if (!prev || liq > prev.liquidity) {
+              bestByMint.set(mint, {
+                price,
+                change24h: Number(p.priceChange?.h24 ?? 0),
+                volume24h: Number(p.volume?.h24 ?? 0),
+                liquidity: liq,
+                marketCap: Number(p.marketCap ?? p.fdv ?? 0),
+                imageUrl: isValidLogoUrl(p.info?.imageUrl) ? p.info?.imageUrl : prev?.imageUrl,
+              });
+            }
+          }
+        } catch {
+          // Non-blocking enrichment
+        }
+      }),
+    );
+
+    for (const item of items) {
+      if (!item.mint) continue;
+      const hit = bestByMint.get(item.mint);
+      if (!hit) continue;
+      if ((item.price ?? 0) <= 0) item.price = hit.price;
+      if ((item.change24h ?? 0) === 0) item.change24h = hit.change24h;
+      if ((item.volume24h ?? 0) === 0) item.volume24h = hit.volume24h;
+      if ((item.liquidity ?? 0) === 0) item.liquidity = hit.liquidity;
+      if ((item.marketCap ?? 0) === 0) item.marketCap = hit.marketCap;
+      if (!isValidLogoUrl(item.imageUrl) && isValidLogoUrl(hit.imageUrl)) {
+        item.imageUrl = hit.imageUrl;
+      }
+    }
   }
+
+  await fillMissingTokenLogos(items);
 }
 
 export async function getTokensXyzCurated(): Promise<{
@@ -571,14 +587,23 @@ export async function resolveTokensXyzAsset(
   }
 
   const ms = riskSumRaw?.risk?.marketScore;
+  const resolvedMintFinal = riskSumRaw?.mint ?? resolvedMint ?? variantsRaw?.variants?.[0]?.mint;
+  const resolvedSymbolFinal = String(assetRaw?.asset?.symbol ?? clean.toUpperCase());
+  const resolvedLogo =
+    (await resolveTokenLogo({
+      mint: resolvedMintFinal,
+      symbol: resolvedSymbolFinal,
+      existingUrl: assetRaw?.asset?.imageUrl,
+    })) ?? assetRaw?.asset?.imageUrl;
+
   const result: TokensXyzResolvedAsset = {
     assetId: String(assetRaw?.asset?.assetId ?? variantsRaw?.assetId ?? resolvedId),
-    symbol: String(assetRaw?.asset?.symbol ?? clean.toUpperCase()),
+    symbol: resolvedSymbolFinal,
     name: String(assetRaw?.asset?.name ?? clean),
     description: assetRaw?.asset?.description,
     category: assetRaw?.asset?.category,
-    imageUrl: assetRaw?.asset?.imageUrl,
-    mint: riskSumRaw?.mint ?? resolvedMint ?? variantsRaw?.variants?.[0]?.mint,
+    imageUrl: resolvedLogo,
+    mint: resolvedMintFinal,
     risk: {
       score: typeof ms?.score === 'number' ? ms.score : null,
       grade: ms?.grade ?? null,

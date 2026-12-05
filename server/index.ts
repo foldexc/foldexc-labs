@@ -47,6 +47,7 @@ import {
   getTokensXyzNews,
   resolveTokensXyzAsset,
 } from './tokensXyzService';
+import { resolveTokenLogo } from './tokenLogoResolver';
 import { buildLiveContext, composeSystemPrompt } from './liveContext';
 import {
   askClaude,
@@ -3726,6 +3727,22 @@ app.post('/api/solana/execute', async (req, res) => {
   });
 
   res.json(result);
+});
+
+/** GET /api/token-logo?mint=...&symbol=... — 4-tier cached Solana token logo resolver. */
+app.get('/api/token-logo', async (req, res) => {
+  const mint = typeof req.query.mint === 'string' ? req.query.mint.trim() : undefined;
+  const symbol = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : undefined;
+  if (!mint && !symbol) {
+    return res.status(400).json({ error: 'mint_or_symbol_required' });
+  }
+  try {
+    const logoUrl = await resolveTokenLogo({ mint, symbol });
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.json({ mint: mint ?? null, symbol: symbol ?? null, logoUrl });
+  } catch {
+    return res.json({ mint: mint ?? null, symbol: symbol ?? null, logoUrl: null });
+  }
 });
 
 /** GET /api/tokens-xyz/curated — Official Tokens.xyz curated lists & trending. */
