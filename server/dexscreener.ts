@@ -562,15 +562,16 @@ export interface SolanaDiscoveryPair {
   pairCreatedAt: number | null;
   boostAmount: number;
   url: string;
+  quoteSymbol: string;
 }
 
 const SOLANA_DISCOVERY_TTL_MS = 15_000;
 let solanaDiscoveryCache: { at: number; pairs: SolanaDiscoveryPair[] } | null = null;
 let solanaDiscoveryInFlight: Promise<SolanaDiscoveryPair[]> | null = null;
 
-async function fetchDexJson(url: string): Promise<unknown> {
+async function fetchDexJson(url: string, timeoutMs = 6_000): Promise<unknown> {
   const res = await fetch(url, {
-    signal: AbortSignal.timeout(6_000),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: {
       accept: 'application/json',
       'user-agent': 'foldexc-gateway/1.0 (+https://foldexc.xyz)',
@@ -739,6 +740,8 @@ export async function loadSolanaDiscoveryPairs(): Promise<SolanaDiscoveryPair[]>
         const info = (pair.info ?? {}) as Record<string, unknown>;
         const icon = String(info.imageUrl ?? '').trim() || iconByMint.get(mint) || '';
 
+        const quote = (pair.quoteToken ?? {}) as Record<string, unknown>;
+        const quoteSymbol = String(quote.symbol ?? '').trim().toUpperCase() || 'SOL';
         out.push({
           mint,
           symbol: String(base.symbol ?? '').trim() || mint.slice(0, 6),
@@ -763,6 +766,7 @@ export async function loadSolanaDiscoveryPairs(): Promise<SolanaDiscoveryPair[]>
           pairCreatedAt: pair.pairCreatedAt ? Number(pair.pairCreatedAt) : null,
           boostAmount: boostByMint.get(mint) ?? 0,
           url: String(pair.url ?? ''),
+          quoteSymbol,
         });
       }
 
@@ -812,6 +816,7 @@ export interface SolanaTokenDetailPayload {
     icon: string;
     dexId: string;
     pairAddress: string;
+    quoteSymbol: string;
     pairCreatedAt: number | null;
     url: string;
     priceUsd: number;
@@ -845,6 +850,82 @@ const solanaTokenDetailCache = new Map<
 >();
 const SOLANA_TOKEN_DETAIL_TTL_MS = 20_000;
 
+export interface SolanaPoolOhlcvPayload {
+  pairAddress: string;
+  timeframe: '15m' | '1h' | '4h' | '1d';
+  source: 'geckoterminal' | 'empty';
+  series: Array<{ t: number; o: number; h: number; l: number; c: number; v: number }>;
+  updatedAt: number;
+}
+
+const SOLANA_OHLCV_TTL_MS = 12_000;
+const solanaOhlcvCache = new Map<string, { at: number; payload: SolanaPoolOhlcvPayload }>();
+const solanaOhlcvInFlight = new Map<string, Promise<SolanaPoolOhlcvPayload>>();
+
+export async function fetchSolanaPoolOhlcv(
+  pairAddress: string,
+  timeframe: '15m' | '1h' | '4h' | '1d' = '1h',
+): Promise<SolanaPoolOhlcvPayload> {
+  const cleanPair = pairAddress.trim();
+  const key = `${cleanPair}:${timeframe}`;
+  const cached = solanaOhlcvCache.get(key);
+  if (cached && Date.now() - cached.at < SOLANA_OHLCV_TTL_MS) {
+    return cached.payload;
+  }
+  const existing = solanaOhlcvInFlight.get(key);
+  if (existing) return existing;
+
+  const gtMap: Record<string, { tf: string; agg: number }> = {
+    '15m': { tf: 'minute', agg: 15 },
+    '1h': { tf: 'hour', agg: 1 },
+    '4h': { tf: 'hour', agg: 4 },
+    '1d': { tf: 'day', agg: 1 },
+  };
+  const gt = gtMap[timeframe] ?? gtMap['1h'];
+
+  const job = (async (): Promise<SolanaPoolOhlcvPayload> => {
+    let series: SolanaPoolOhlcvPayload['series'] = [];
+    if (cleanPair) {
+      try {
+        const raw = (await fetchDexJson(
+          `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(cleanPair)}/ohlcv/${gt.tf}?aggregate=${gt.agg}&limit=240`,
+          2_500,
+        )) as { data?: { attributes?: { ohlcv_list?: unknown[][] } } };
+        const list = raw?.data?.attributes?.ohlcv_list;
+        if (Array.isArray(list)) {
+          series = list
+            .map((row) => ({
+              t: Number(row[0]) * 1000,
+              o: Number(row[1]),
+              h: Number(row[2]),
+              l: Number(row[3]),
+              c: Number(row[4]),
+              v: Number(row[5]),
+            }))
+            .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0)
+            .sort((a, b) => a.t - b.t);
+        }
+      } catch {
+        // Strict 2.5s timeout or GeckoTerminal rate limit -> return empty for instant fallback
+      }
+    }
+    const payload: SolanaPoolOhlcvPayload = {
+      pairAddress: cleanPair,
+      timeframe,
+      source: series.length >= 2 ? 'geckoterminal' : 'empty',
+      series,
+      updatedAt: Date.now(),
+    };
+    solanaOhlcvCache.set(key, { at: Date.now(), payload });
+    return payload;
+  })().finally(() => {
+    solanaOhlcvInFlight.delete(key);
+  });
+
+  solanaOhlcvInFlight.set(key, job);
+  return job;
+}
+
 async function solanaRpc(method: string, params: unknown[]): Promise<unknown> {
   const endpoints = [
     'https://solana-rpc.publicnode.com',
@@ -855,7 +936,7 @@ async function solanaRpc(method: string, params: unknown[]): Promise<unknown> {
     try {
       const res = await fetch(rpcUrl, {
         method: 'POST',
-        signal: AbortSignal.timeout(5_000),
+        signal: AbortSignal.timeout(2_200),
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
       });
@@ -899,8 +980,11 @@ export async function loadSolanaTokenDetail(
   if (!best) return null;
 
   const base = (best.baseToken ?? {}) as Record<string, unknown>;
+  const quote = (best.quoteToken ?? {}) as Record<string, unknown>;
   const symbol = String(base.symbol ?? '').trim() || cleanMint.slice(0, 6);
   const name = String(base.name ?? '').trim() || symbol;
+  const quoteSymbol = String(quote.symbol ?? '').trim().toUpperCase() || 'SOL';
+  const dexId = String(best.dexId ?? 'solana').toLowerCase();
   const pairAddress = String(best.pairAddress ?? '');
   const info = (best.info ?? {}) as Record<string, unknown>;
   const pc = (best.priceChange ?? {}) as Record<string, unknown>;
@@ -908,46 +992,19 @@ export async function loadSolanaTokenDetail(
   const liq = (best.liquidity ?? {}) as Record<string, unknown>;
   const txns = (best.txns ?? {}) as Record<string, Record<string, unknown>>;
 
-  const gtMap: Record<string, { tf: string; agg: number }> = {
-    '15m': { tf: 'minute', agg: 15 },
-    '1h': { tf: 'hour', agg: 1 },
-    '4h': { tf: 'hour', agg: 4 },
-    '1d': { tf: 'day', agg: 1 },
-  };
-  const gt = gtMap[timeframe] ?? gtMap['1h'];
-
-  // 2. Parallel: GeckoTerminal OHLCV + Solana RPC Holders + RugCheck Audit
+  // 2. Parallel: Cached GeckoTerminal OHLCV (strict 2.5s timeout) + Solana RPC Holders + RugCheck Audit
   const [ohlcvRes, supplyRes, largestRes, rugRes] = await Promise.allSettled([
-    pairAddress
-      ? fetchDexJson(
-          `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(pairAddress)}/ohlcv/${gt.tf}?aggregate=${gt.agg}&limit=360`,
-        )
-      : Promise.resolve(null),
+    pairAddress ? fetchSolanaPoolOhlcv(pairAddress, timeframe) : Promise.resolve(null),
     solanaRpc('getTokenSupply', [cleanMint]),
     solanaRpc('getTokenLargestAccounts', [cleanMint]),
-    fetchDexJson(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(cleanMint)}/report/summary`),
+    fetchDexJson(
+      `https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(cleanMint)}/report/summary`,
+      2_500,
+    ),
   ]);
 
-  // Parse GeckoTerminal OHLCV
-  let series: Array<{ t: number; o: number; h: number; l: number; c: number; v: number }> = [];
-  if (ohlcvRes.status === 'fulfilled' && ohlcvRes.value) {
-    const list = (
-      ohlcvRes.value as { data?: { attributes?: { ohlcv_list?: unknown[][] } } }
-    )?.data?.attributes?.ohlcv_list;
-    if (Array.isArray(list)) {
-      series = list
-        .map((row) => ({
-          t: Number(row[0]) * 1000,
-          o: Number(row[1]),
-          h: Number(row[2]),
-          l: Number(row[3]),
-          c: Number(row[4]),
-          v: Number(row[5]),
-        }))
-        .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0)
-        .sort((a, b) => a.t - b.t);
-    }
-  }
+  const series =
+    ohlcvRes.status === 'fulfilled' && ohlcvRes.value ? ohlcvRes.value.series : [];
 
   // Parse Solana RPC Top 10 Holders
   let holders: SolanaTokenDetailPayload['holders'] = null;
@@ -1022,13 +1079,14 @@ export async function loadSolanaTokenDetail(
     source: 'DexScreener + GeckoTerminal + Solana RPC',
     mint: cleanMint,
     timeframe,
-    chartSource: `Solana DEX · ${symbol}/USDC`,
+    chartSource: `${dexId.toUpperCase()} · ${symbol}/${quoteSymbol}`,
     pair: {
       symbol,
       name,
       icon: String(info.imageUrl ?? ''),
-      dexId: String(best.dexId ?? 'solana').toLowerCase(),
+      dexId,
       pairAddress,
+      quoteSymbol,
       pairCreatedAt: best.pairCreatedAt ? Number(best.pairCreatedAt) : null,
       url: String(best.url ?? ''),
       priceUsd: Number(best.priceUsd ?? 0),

@@ -49,6 +49,7 @@ export interface TokenSeedData {
   venues?: string[];
   dexId?: string;
   pairAddress?: string;
+  quoteSymbol?: string;
   pairCreatedAt?: number | null;
   mint?: string;
   url?: string;

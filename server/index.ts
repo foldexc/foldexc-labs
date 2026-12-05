@@ -59,6 +59,7 @@ import {
 } from './claude';
 import { computeFee } from '../src/services/fees';
 import {
+  fetchSolanaPoolOhlcv,
   loadDexBoard,
   loadDexTokens,
   loadSolanaDiscoveryPairs,
@@ -2989,6 +2990,25 @@ function synthSparkline(change24h: number, seedStr: string): number[] {
   }
   return pts;
 }
+
+app.get('/api/explore/ohlcv', async (req, res) => {
+  const pairAddress = String(req.query.pair ?? req.query.pairAddress ?? '').trim();
+  if (!pairAddress) {
+    res.status(400).json({ error: 'missing_pair', message: 'Query parameter `pair` is required.' });
+    return;
+  }
+  const rawTf = String(req.query.tf ?? req.query.timeframe ?? '1h').trim().toLowerCase();
+  const tf: '15m' | '1h' | '4h' | '1d' =
+    rawTf === '15m' || rawTf === '1h' || rawTf === '4h' || rawTf === '1d' ? rawTf : '1h';
+  try {
+    const payload = await fetchSolanaPoolOhlcv(pairAddress, tf);
+    res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=20');
+    res.json(payload);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'ohlcv_unavailable';
+    res.status(502).json({ error: 'ohlcv_unavailable', message, pairAddress, timeframe: tf, series: [] });
+  }
+});
 
 app.get('/api/explore/dexscreener', async (_req, res) => {
   try {

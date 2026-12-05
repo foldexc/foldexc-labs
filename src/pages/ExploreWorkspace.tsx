@@ -40,6 +40,7 @@ interface SolanaDiscoveryPair {
   pairCreatedAt: number | null;
   boostAmount: number;
   url: string;
+  quoteSymbol?: string;
 }
 
 interface DexScreenerResponse {
@@ -631,7 +632,9 @@ export function ExploreWorkspace() {
                             fdv: p.fdv,
                             dexId: p.dexId,
                             pairAddress: p.pairAddress,
+                            quoteSymbol: p.quoteSymbol,
                             pairCreatedAt: p.pairCreatedAt,
+                            txns24h: { buys: p.buys24h, sells: p.sells24h },
                             mint: p.mint,
                             url: p.url,
                           })

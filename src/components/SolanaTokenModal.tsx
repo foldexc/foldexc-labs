@@ -51,6 +51,7 @@ interface SolanaTokenDetailPayload {
     icon: string;
     dexId: string;
     pairAddress: string;
+    quoteSymbol?: string;
     pairCreatedAt: number | null;
     url: string;
     priceUsd: number;
@@ -102,6 +103,50 @@ function shortAddr(addr: string): string {
   return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
 }
 
+function buildSyntheticSeries(
+  priceUsd: number,
+  change: { m5: number; h1: number; h6: number; h24: number },
+  volume24h: number,
+): Array<{ t: number; o: number; h: number; l: number; c: number; v: number }> {
+  if (!Number.isFinite(priceUsd) || priceUsd <= 0) return [];
+  const now = Date.now();
+  const safeAnchor = (pct: number) => {
+    const denom = 1 + (Number.isFinite(pct) ? pct : 0) / 100;
+    return denom > 0.05 ? priceUsd / denom : priceUsd;
+  };
+  const p24 = safeAnchor(change.h24);
+  const p6 = safeAnchor(change.h6);
+  const p1 = safeAnchor(change.h1);
+  const p5 = safeAnchor(change.m5);
+  const anchors = [
+    { t: now - 24 * 3600_000, p: p24 },
+    { t: now - 6 * 3600_000, p: p6 },
+    { t: now - 3600_000, p: p1 },
+    { t: now - 5 * 60_000, p: p5 },
+    { t: now, p: priceUsd },
+  ];
+  const points = 32;
+  const out: Array<{ t: number; o: number; h: number; l: number; c: number; v: number }> = [];
+  const startT = anchors[0].t;
+  const span = now - startT;
+  let prev = p24;
+  for (let i = 0; i < points; i++) {
+    const t = Math.round(startT + (span * i) / (points - 1));
+    let segIdx = 0;
+    while (segIdx < anchors.length - 2 && t > anchors[segIdx + 1].t) segIdx++;
+    const a = anchors[segIdx];
+    const b = anchors[segIdx + 1];
+    const frac = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 1;
+    const c = i === points - 1 ? priceUsd : a.p + (b.p - a.p) * frac;
+    const o = prev;
+    const hi = Math.max(o, c) * 1.004;
+    const lo = Math.min(o, c) * 0.996;
+    out.push({ t, o, h: hi, l: lo, c, v: volume24h > 0 ? volume24h / points : 0 });
+    prev = c;
+  }
+  return out;
+}
+
 export function SolanaTokenModal({
   mint,
   initialData,
@@ -116,6 +161,10 @@ export function SolanaTokenModal({
   const [timeframe, setTimeframe] = useState<Timeframe>('1h');
   const [tab, setTab] = useState<'chart' | 'holders'>('chart');
   const [data, setData] = useState<SolanaTokenDetailPayload | null>(null);
+  const [fastSeries, setFastSeries] = useState<
+    Array<{ t: number; o: number; h: number; l: number; c: number; v: number }>
+  >([]);
+  const [ohlcvLoading, setOhlcvLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedAddr, setCopiedAddr] = useState<string | null>(null);
@@ -124,7 +173,52 @@ export function SolanaTokenModal({
   useEffect(() => {
     setTab('chart');
     setData(null);
+    setFastSeries([]);
+    setOhlcvLoading(true);
   }, [mint]);
+
+  /* ── Fast parallel OHLCV fetch via cached /api/explore/ohlcv (2.5s cap) ── */
+  const resolvedPairAddress = data?.pair.pairAddress || initialData?.pairAddress || '';
+  useEffect(() => {
+    if (!resolvedPairAddress) {
+      setOhlcvLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    const hardTimer = window.setTimeout(() => {
+      controller.abort();
+      if (!cancelled) setOhlcvLoading(false);
+    }, 2_500);
+
+    setOhlcvLoading(true);
+    fetch(
+      `/api/explore/ohlcv?pair=${encodeURIComponent(resolvedPairAddress)}&tf=${timeframe}`,
+      { signal: controller.signal },
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { series?: SolanaTokenDetailPayload['series'] } | null) => {
+        if (cancelled) return;
+        if (Array.isArray(j?.series) && j.series.length >= 2) {
+          setFastSeries(j.series);
+        } else {
+          setFastSeries([]);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFastSeries([]);
+      })
+      .finally(() => {
+        window.clearTimeout(hardTimer);
+        if (!cancelled) setOhlcvLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(hardTimer);
+      controller.abort();
+    };
+  }, [resolvedPairAddress, timeframe]);
 
   useEffect(() => {
     const reqId = ++requestIdRef.current;
@@ -197,6 +291,7 @@ export function SolanaTokenModal({
       icon: initialData.logo ?? '',
       dexId: initialData.dexId ?? 'solana',
       pairAddress: initialData.pairAddress ?? '',
+      quoteSymbol: initialData.quoteSymbol ?? 'SOL',
       pairCreatedAt: initialData.pairCreatedAt ?? null,
       url: initialData.url ?? '',
       priceUsd: initialData.price ?? 0,
@@ -222,11 +317,32 @@ export function SolanaTokenModal({
   }, [initialData, mint]);
 
   const pair = data?.pair ?? optimisticPair;
+  const quoteSymbol = (pair?.quoteSymbol || optimisticPair?.quoteSymbol || 'SOL').toUpperCase();
   const up = (pair?.priceChange.h24 ?? 0) >= 0;
-  const buys24 = pair?.txns.h24.buys ?? 0;
-  const sells24 = pair?.txns.h24.sells ?? 0;
+  const rawBuys24 = data?.pair.txns.h24.buys ?? 0;
+  const rawSells24 = data?.pair.txns.h24.sells ?? 0;
+  const seedBuys24 = optimisticPair?.txns.h24.buys ?? 0;
+  const seedSells24 = optimisticPair?.txns.h24.sells ?? 0;
+  const buys24 = rawBuys24 + rawSells24 > 0 ? rawBuys24 : seedBuys24;
+  const sells24 = rawBuys24 + rawSells24 > 0 ? rawSells24 : seedSells24;
   const totalTxns24 = buys24 + sells24;
   const buyRatioPct = totalTxns24 > 0 ? (buys24 / totalTxns24) * 100 : 50;
+
+  const liveSeries = useMemo(() => {
+    if (fastSeries.length >= 2) return fastSeries;
+    if (data?.series && data.series.length >= 2) return data.series;
+    return [];
+  }, [fastSeries, data?.series]);
+
+  const syntheticFallbackSeries = useMemo(() => {
+    if (!pair) return [];
+    return buildSyntheticSeries(pair.priceUsd, pair.priceChange, pair.volume.h24);
+  }, [pair]);
+
+  const chartStillLoading = ohlcvLoading && liveSeries.length < 2 && (!data || loading);
+  const useDexScreenerEmbed = !chartStillLoading && liveSeries.length < 2 && Boolean(pair?.pairAddress);
+  const isDarkTheme =
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
 
   return (
     <div
@@ -460,7 +576,9 @@ export function SolanaTokenModal({
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
                     {data?.chartSource ??
-                      (pair.dexId ? `${pair.dexId.toUpperCase()} · ${pair.symbol}/USDC` : 'Solana DEX')}
+                      (pair.dexId
+                        ? `${pair.dexId.toUpperCase()} · ${pair.symbol}/${quoteSymbol}`
+                        : `Solana DEX · ${pair.symbol}/${quoteSymbol}`)}
                   </span>
                   <div className="inline-flex items-center gap-0.5 rounded-[4px] border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-subtle)] p-0.5">
                     {TIMEFRAMES.map((tf) => (
@@ -487,12 +605,12 @@ export function SolanaTokenModal({
             <div className="space-y-4 p-5">
               {tab === 'chart' ? (
                 <div className="relative min-w-0">
-                  {loading && data && (
+                  {ohlcvLoading && liveSeries.length >= 2 && (
                     <div className="pointer-events-none absolute right-2.5 top-2 z-20 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--text-tertiary)]">
                       Loading {TIMEFRAME_LABEL[timeframe]}…
                     </div>
                   )}
-                  {(!data || data.series.length < 2) && loading ? (
+                  {chartStillLoading ? (
                     <div className="flex h-[260px] flex-col justify-between rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 p-4 animate-pulse">
                       <div className="h-4 w-48 rounded bg-[var(--border-subtle)]" />
                       <div className="flex h-36 items-end gap-1.5">
@@ -506,15 +624,24 @@ export function SolanaTokenModal({
                       </div>
                       <div className="h-3 w-full rounded bg-[var(--border-subtle)]/60" />
                     </div>
+                  ) : useDexScreenerEmbed ? (
+                    <div className="overflow-hidden rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                      <iframe
+                        src={`https://dexscreener.com/solana/${encodeURIComponent(pair.pairAddress)}?embed=1&theme=${isDarkTheme ? 'dark' : 'light'}&trades=0&info=0`}
+                        title={`${pair.symbol}/${quoteSymbol} live DexScreener chart`}
+                        className="h-[300px] w-full border-0"
+                        loading="eager"
+                      />
+                    </div>
                   ) : (
                     <PriceChart
-                      series={data?.series ?? []}
+                      series={liveSeries.length >= 2 ? liveSeries : syntheticFallbackSeries}
                       eventTimes={[]}
                       up={up}
                       height={260}
                       showVolume={true}
                       showPrice={true}
-                      loading={loading}
+                      loading={false}
                     />
                   )}
                 </div>
