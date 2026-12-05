@@ -52,9 +52,7 @@ export function TickerPill({
     >
       {isStonk ? (
         <>
-          <span className="ticker-monogram" aria-hidden="true">
-            {token.symbol.slice(0, 2)}
-          </span>
+          <CoinLogo symbol={token.symbol} category="stonk" size={16} />
           <span className="ticker-badge">Stock</span>
           <span className="ticker-symbol">{token.symbol}</span>
         </>

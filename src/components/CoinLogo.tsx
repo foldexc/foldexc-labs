@@ -457,6 +457,16 @@ function normalizeIpfsUrls(rawUrl: string): string[] {
   return [url];
 }
 
+const KNOWN_EQUITY_TICKERS = new Set([
+  'TSM', 'NVDA', 'AAPL', 'MSFT', 'GOOGL', 'GOOG', 'AMZN', 'META', 'TSLA',
+  'COIN', 'MSTR', 'HOOD', 'SPY', 'QQQ', 'CRCL', 'AMD', 'INTC', 'PLTR',
+  'NFLX', 'ORCL', 'CRM', 'AVGO', 'ASML', 'BABA', 'SONY', 'TM', 'PYPL',
+  'UBER', 'ARM', 'MU', 'COST', 'WMT', 'JPM', 'GS', 'V', 'MA', 'DIS',
+  'KO', 'MCD', 'NKE', 'SMCI', 'GME', 'AMC', 'RDDT', 'SNOW', 'SHOP',
+  'ROKU', 'BA', 'LMT', 'XOM', 'CVX', 'LLY', 'UNH', 'PFE', 'GLD', 'SLV',
+  'IWM', 'DIA', 'TQQQ', 'SQQQ',
+]);
+
 function buildStonkCandidates(cleanEquity: string): string[] {
   if (!cleanEquity) return [];
   const out: string[] = [];
@@ -466,6 +476,8 @@ function buildStonkCandidates(cleanEquity: string): string[] {
   if (!NON_PARQET_TICKERS.has(cleanEquity)) {
     const parqet = `https://assets.parqet.com/logos/symbol/${encodeURIComponent(cleanEquity)}?format=png`;
     if (!out.includes(parqet)) out.push(parqet);
+    const fmp = `https://financialmodelingprep.com/image-stock/${encodeURIComponent(cleanEquity)}.png`;
+    if (!out.includes(fmp)) out.push(fmp);
   }
 
   const domain = STONK_DOMAIN_MAP[cleanEquity];
@@ -507,8 +519,12 @@ export function CoinLogo({
     setResolvedRemoteSrc(undefined);
   }, [directSrc, hash, rawSym, mint, category]);
 
+  const upperRaw = rawSym.trim().toUpperCase();
   const isStonk =
     category === 'stonk' ||
+    (!SYMBOL_LOGO_FALLBACK[upperRaw] &&
+      (KNOWN_EQUITY_TICKERS.has(upperRaw) ||
+        Boolean(EQUITY_LOGO_OVERRIDES[upperRaw]))) ||
     (/^[A-Z0-9]{1,8}x$/.test(rawSym) &&
       rawSym !== 'TRX' &&
       rawSym !== 'STX' &&
