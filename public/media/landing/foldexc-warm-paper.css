@@ -827,25 +827,17 @@ html.dark footer .watermark {
   width: 92px;
   height: 92px;
   display: block;
-  shape-rendering: crispEdges;
 }
-.scene .hcell.mid .foldexc-node-card .node-folder-body {
-  fill: #161512;
+.scene .hcell.mid .foldexc-node-card .node-folder-cream {
+  fill: #F4F2EA;
+  stroke: #161512;
 }
-.scene .hcell.mid .foldexc-node-card .node-folder-cutout {
-  fill: #FAF8F3;
+.scene .hcell.mid .foldexc-node-card .node-folder-fold {
+  fill: none;
+  stroke: #161512;
 }
 .scene .hcell.mid .foldexc-node-card .node-folder-accent {
   fill: #1B4D3E;
-}
-html.dark .scene .hcell.mid .foldexc-node-card .node-folder-body {
-  fill: #F3EFE6;
-}
-html.dark .scene .hcell.mid .foldexc-node-card .node-folder-cutout {
-  fill: #1E1D1A;
-}
-html.dark .scene .hcell.mid .foldexc-node-card .node-folder-accent {
-  fill: #4ADE80;
 }
 .scene .hcell.mid .foldexc-node-card .node-meta {
   position: relative;
