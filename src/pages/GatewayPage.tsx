@@ -25,9 +25,12 @@ const TESTABLE_ENDPOINTS = [
 
 const MCP_TOOLS = [
   { name: 'solana_perps_markets', provider: 'Drift Protocol', desc: 'Live Drift & Jupiter Solana Perps funding rates, mark prices & open interest.', args: {} },
-  { name: 'tokens_xyz_audit', provider: 'Tokens.xyz', desc: 'Solana token metadata, 0-100 risk score, and canonical SPL mints.', args: { query: 'SOL' } },
+  { name: 'tokens_xyz_audit', provider: 'Tokens.xyz', desc: 'Solana token metadata, 0-100 risk score, and canonical SPL mints.', args: { symbolOrMint: 'SOL' } },
   { name: 'solana_prediction_markets', provider: 'Jupiter Predict', desc: 'Live Solana binary event markets, Yes/No odds & volume.', args: {} },
   { name: 'solana_breaking_news', provider: 'FOLDEXC Wire', desc: 'Latest 24/7 Solana & macro breaking headlines.', args: { limit: 5 } },
+  { name: 'solana_wallet_portfolio', provider: 'Solana RPC', desc: 'Live Solana Mainnet RPC SOL balance & SPL token account holdings.', args: { address: 'G2YxRa6wt1qePMwfJzdXZG62ej4qaTC7YURzuh2Lwd3t' } },
+  { name: 'solana_whale_flows', provider: 'DexScreener', desc: 'Real-time high-volume Solana DEX pool flows, buys/sells & liquidity.', args: { limit: 5 } },
+  { name: 'solana_wallet_screen', provider: 'RugCheck', desc: 'Live Solana RPC account state, recent signatures & RugCheck risk summary.', args: { address: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN' } },
 ];
 
 export default function GatewayPage() {

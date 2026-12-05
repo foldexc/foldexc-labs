@@ -55,6 +55,9 @@ function inferToolProvider(name: string): string {
   if (name.includes('perp')) return 'Drift Protocol';
   if (name.includes('token')) return 'Tokens.xyz';
   if (name.includes('prediction')) return 'Jupiter Predict';
+  if (name.includes('portfolio')) return 'Solana RPC';
+  if (name.includes('whale')) return 'DexScreener';
+  if (name.includes('screen')) return 'RugCheck';
   return 'FOLDEXC Wire';
 }
 

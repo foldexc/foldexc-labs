@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { TokenSeedData } from '../services/tokenDetail';
-import { isAppSubdomain } from '../utils/domains';
+import { getAppUrl, isAppSubdomain, isLocalOrPreviewHost } from '../utils/domains';
 
 /**
  * Workspace state — the four surfaces of the FOLDEXC trading station.
@@ -181,8 +181,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const sendToChat = useCallback(
     (prompt: string) => {
+      const trimmed = prompt.trim();
+      if (!isLocalOrPreviewHost() && !isAppSubdomain() && typeof window !== 'undefined') {
+        const target = trimmed
+          ? `${getAppUrl('/chat')}?q=${encodeURIComponent(trimmed)}`
+          : getAppUrl('/chat');
+        window.location.assign(target);
+        return;
+      }
       setHandoffPrompt(prompt);
-      navigate('/app');
+      navigate('/chat');
     },
     [navigate],
   );

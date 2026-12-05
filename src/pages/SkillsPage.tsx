@@ -22,33 +22,33 @@ const SKILLS: SkillItem[] = [
     cmd: '/wallet',
     title: 'Solana Wallet Portfolio & Flows',
     category: 'Wallets & Flows',
-    provider: 'Helius DAS',
-    description: 'Scan SPL token holdings, staked SOL, and recent whale transfers for any Solana address.',
-    prompt: 'Scan the SPL asset portfolio and whale flows of Solana wallet ',
-    mcpTool: 'tokens_xyz_audit',
-    mcpArgs: { query: 'SOL' },
+    provider: 'Solana RPC',
+    description: 'Scan live SOL balance and SPL token holdings for any Solana mainnet address.',
+    prompt: 'Scan the SPL asset portfolio and SOL balance of Solana wallet G2YxRa6wt1qePMwfJzdXZG62ej4qaTC7YURzuh2Lwd3t',
+    mcpTool: 'solana_wallet_portfolio',
+    mcpArgs: { address: 'G2YxRa6wt1qePMwfJzdXZG62ej4qaTC7YURzuh2Lwd3t' },
   },
   {
     id: 'whales',
     cmd: '/whales',
     title: 'Whale Flow & Smart Money Attribution',
     category: 'Wallets & Flows',
-    provider: 'Helius + Solscan',
-    description: 'Track large SPL USDC & SOL movements across labeled smart-money wallets.',
-    prompt: 'Track recent whale flows on Solana via Helius & Solscan',
-    mcpTool: 'solana_prediction_markets',
-    mcpArgs: {},
+    provider: 'DexScreener + Solana',
+    description: 'Track live high-volume Solana DEX pools, buy/sell counts, and 24h liquidity flows.',
+    prompt: 'Track live high-volume whale flows across top Solana DEX pools',
+    mcpTool: 'solana_whale_flows',
+    mcpArgs: { limit: 6 },
   },
   {
     id: 'screen',
     cmd: '/screen',
-    title: 'Wallet Risk Screening',
+    title: 'Wallet & Mint Risk Screening',
     category: 'Wallets & Flows',
-    provider: 'RugCheck + Helius',
-    description: 'Screen a Solana wallet address for risk flags, program interactions, and counterparty labels.',
-    prompt: 'Screen the Solana wallet address for risk, labels, and recent interactions: ',
-    mcpTool: 'tokens_xyz_audit',
-    mcpArgs: { query: 'USDC' },
+    provider: 'RugCheck + Solana RPC',
+    description: 'Screen a Solana address or SPL mint for on-chain owner state, recent signatures, and RugCheck risk flags.',
+    prompt: 'Screen Solana SPL mint JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN via RugCheck and Solana RPC',
+    mcpTool: 'solana_wallet_screen',
+    mcpArgs: { address: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN' },
   },
   {
     id: 'token',
@@ -56,10 +56,10 @@ const SKILLS: SkillItem[] = [
     title: 'Tokens.xyz & RugCheck Mint Audit',
     category: 'Token Security',
     provider: 'Tokens.xyz + RugCheck',
-    description: 'Verify mint authority, freeze authority, LP lock, and top-10 holder concentration before swapping.',
-    prompt: 'Analyze SOL on Solana via Tokens.xyz and check RugCheck safety score',
+    description: 'Verify canonical metadata, liquidity, variants, and risk score before swapping on Solana.',
+    prompt: 'Analyze JUP on Solana via Tokens.xyz and check RugCheck safety score',
     mcpTool: 'tokens_xyz_audit',
-    mcpArgs: { query: 'JUP' },
+    mcpArgs: { symbolOrMint: 'JUP' },
   },
   {
     id: 'perps',
@@ -70,7 +70,7 @@ const SKILLS: SkillItem[] = [
     description: 'Compare 1h funding rates, open interest, and Pyth mark-index spreads across Solana Perps.',
     prompt: 'Analyze Drift Protocol and Jupiter Perps funding & OI for SOL-PERP',
     mcpTool: 'solana_perps_markets',
-    mcpArgs: {},
+    mcpArgs: { symbol: 'SOL' },
   },
   {
     id: 'news',
@@ -84,6 +84,36 @@ const SKILLS: SkillItem[] = [
     mcpArgs: { limit: 4 },
   },
 ];
+
+function buildMcpCurlCommand(skill: SkillItem): string {
+  const payload = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: skill.mcpTool, arguments: skill.mcpArgs },
+  });
+  return `curl -sS -X POST https://app.foldexc.xyz/api/mcp -H "Content-Type: application/json" -d '${payload}'`;
+}
+
+function formatMcpLiveBody(rawText: string): string {
+  try {
+    const parsed = JSON.parse(rawText) as {
+      result?: { content?: Array<{ type?: string; text?: string }>; isError?: boolean };
+      error?: unknown;
+    };
+    const innerText = parsed?.result?.content?.[0]?.text;
+    if (typeof innerText === 'string') {
+      try {
+        return JSON.stringify(JSON.parse(innerText), null, 2);
+      } catch {
+        return innerText;
+      }
+    }
+    return JSON.stringify(parsed, null, 2);
+  } catch {
+    return rawText;
+  }
+}
 
 export default function SkillsPage() {
   const { sendToChat } = useWorkspace();
@@ -105,7 +135,22 @@ export default function SkillsPage() {
   );
 
   const handleCopy = (skill: SkillItem) => {
-    void navigator.clipboard?.writeText(skill.prompt);
+    const curlCmd = buildMcpCurlCommand(skill);
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(curlCmd).catch(() => {});
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = curlCmd;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
     setCopiedId(skill.id);
     window.setTimeout(() => setCopiedId(null), 1600);
   };
@@ -126,15 +171,10 @@ export default function SkillsPage() {
       });
       const ms = Math.round(performance.now() - t0);
       const txt = await res.text();
-      let formatted = txt;
-      try {
-        formatted = JSON.stringify(JSON.parse(txt), null, 2);
-      } catch {
-        // raw text
-      }
+      const formatted = formatMcpLiveBody(txt);
       setSkillOutputs((prev) => ({
         ...prev,
-        [skill.id]: { status: res.status, ms, body: formatted.slice(0, 900) },
+        [skill.id]: { status: res.status, ms, body: formatted.slice(0, 1400) },
       }));
     } catch (err) {
       setSkillOutputs((prev) => ({
@@ -237,7 +277,7 @@ export default function SkillsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => sendToChat(s.prompt)}
+                  onClick={() => sendToChat(`${s.cmd} ${s.prompt}`)}
                   className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#1B4D2E] py-1.5 font-mono text-[11px] font-semibold text-[#F3EFE6] hover:opacity-90 dark:bg-[#4ADE80] dark:text-[#161513]"
                 >
                   <Play className="h-3 w-3" />

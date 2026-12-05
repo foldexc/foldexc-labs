@@ -5167,6 +5167,51 @@ app.get('/api/mcp/config', (_req, res) => {
 
 const MCP_TOOLS = [
   {
+    name: 'solana_wallet_portfolio',
+    description:
+      'Fetch live SOL balance and SPL token holdings for any Solana mainnet wallet address via Solana RPC.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        address: {
+          type: 'string',
+          description: 'Solana base58 wallet address (defaults to a public Solana mainnet treasury address).',
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'solana_whale_flows',
+    description:
+      'Track real-time high-volume Solana DEX pools, buy/sell transaction flow, and liquidity via DexScreener.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: {
+          type: 'number',
+          description: 'Maximum number of top Solana flow pools to return (1-15, default 6).',
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'solana_wallet_screen',
+    description:
+      'Screen a Solana wallet or SPL mint address using live Solana Mainnet RPC account state, recent signatures, and RugCheck risk summary.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        address: {
+          type: 'string',
+          description: 'Solana wallet address or SPL token mint to screen.',
+        },
+      },
+      required: [],
+    },
+  },
+  {
     name: 'solana_perps_markets',
     description:
       'Fetch live Drift Protocol & Jupiter Perps Solana perpetual markets including mark prices, 1h funding rates, 24h change, and open interest in SPL USDC.',
@@ -5236,11 +5281,197 @@ const MCP_TOOLS = [
   },
 ] as const;
 
+const SOLANA_MAINNET_RPC =
+  process.env.SOLANA_RPC_URL?.trim() || 'https://api.mainnet-beta.solana.com';
+const DEFAULT_PUBLIC_SOLANA_WALLET = 'G2YxRa6wt1qePMwfJzdXZG62ej4qaTC7YURzuh2Lwd3t';
+const DEFAULT_SCREEN_MINT = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
+const SPL_TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+
+async function solanaRpcCall(method: string, params: unknown[]): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetch(SOLANA_MAINNET_RPC, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`Solana RPC HTTP ${res.status}`);
+    const data = (await res.json()) as { result?: unknown; error?: { message?: string } };
+    if (data.error) throw new Error(data.error.message || 'Solana RPC error');
+    return data.result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function executeMcpToolCall(
   name: string,
   args: Record<string, unknown> = {},
 ): Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }> {
   try {
+    if (name === 'solana_wallet_portfolio') {
+      const address = String(args.address ?? args.wallet ?? DEFAULT_PUBLIC_SOLANA_WALLET).trim();
+      const [balRes, tokRes] = await Promise.all([
+        solanaRpcCall('getBalance', [address, { commitment: 'confirmed' }]).catch(() => null),
+        solanaRpcCall('getParsedTokenAccountsByOwner', [
+          address,
+          { programId: SPL_TOKEN_PROGRAM_ID },
+          { encoding: 'jsonParsed' },
+        ]).catch(() => null),
+      ]);
+      const lamports = Number((balRes as { value?: number } | null)?.value ?? 0);
+      const rawAccounts = Array.isArray((tokRes as { value?: unknown[] } | null)?.value)
+        ? ((tokRes as { value: Array<Record<string, unknown>> }).value)
+        : [];
+      const splHoldings = rawAccounts
+        .map((acc) => {
+          const info = (acc?.account as { data?: { parsed?: { info?: Record<string, unknown> } } })
+            ?.data?.parsed?.info;
+          const tokenAmount = info?.tokenAmount as { uiAmount?: number; decimals?: number } | undefined;
+          const uiAmount = Number(tokenAmount?.uiAmount ?? 0);
+          return {
+            mint: String(info?.mint ?? ''),
+            uiAmount,
+            decimals: Number(tokenAmount?.decimals ?? 0),
+          };
+        })
+        .filter((h) => h.mint && h.uiAmount > 0)
+        .sort((a, b) => b.uiAmount - a.uiAmount)
+        .slice(0, 10);
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                source: 'Solana Mainnet RPC',
+                address,
+                solBalance: Number((lamports / 1e9).toFixed(6)),
+                lamports,
+                splTokenAccounts: rawAccounts.length,
+                topSplHoldings: splHoldings,
+                updatedAt: new Date().toISOString(),
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    }
+
+    if (name === 'solana_whale_flows') {
+      const limit = Math.min(15, Math.max(1, Number(args.limit ?? 6) || 6));
+      const flagshipMints = [
+        'So11111111111111111111111111111111111111112',
+        'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+        'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+        'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+      ].join(',');
+      const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${flagshipMints}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(`DexScreener HTTP ${res.status}`);
+      const payload = (await res.json()) as { pairs?: Array<Record<string, unknown>> };
+      const solPairs = (payload.pairs ?? [])
+        .filter((p) => p.chainId === 'solana')
+        .sort((a, b) => Number((b.volume as { h24?: number })?.h24 ?? 0) - Number((a.volume as { h24?: number })?.h24 ?? 0))
+        .slice(0, limit)
+        .map((p) => {
+          const base = (p.baseToken ?? {}) as { symbol?: string; address?: string };
+          const quote = (p.quoteToken ?? {}) as { symbol?: string };
+          const vol = (p.volume ?? {}) as { h24?: number; h1?: number };
+          const txns = (p.txns as { h24?: { buys?: number; sells?: number } } | undefined)?.h24;
+          const liq = (p.liquidity ?? {}) as { usd?: number };
+          const chg = (p.priceChange ?? {}) as { h24?: number };
+          return {
+            pair: `${base.symbol ?? '?'}/${quote.symbol ?? 'USDC'}`,
+            dex: String(p.dexId ?? 'solana-dex'),
+            priceUsd: Number(p.priceUsd ?? 0),
+            volume24hUsd: Math.round(Number(vol.h24 ?? 0)),
+            volume1hUsd: Math.round(Number(vol.h1 ?? 0)),
+            liquidityUsd: Math.round(Number(liq.usd ?? 0)),
+            buys24h: Number(txns?.buys ?? 0),
+            sells24h: Number(txns?.sells ?? 0),
+            change24hPct: Number(chg.h24 ?? 0),
+            pairAddress: String(p.pairAddress ?? ''),
+          };
+        });
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                source: 'DexScreener Solana Live Flows',
+                chain: 'solana',
+                count: solPairs.length,
+                flows: solPairs,
+                updatedAt: new Date().toISOString(),
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    }
+
+    if (name === 'solana_wallet_screen') {
+      const address = String(args.address ?? args.mint ?? DEFAULT_SCREEN_MINT).trim();
+      const [acctRes, sigsRes, rugRes] = await Promise.all([
+        solanaRpcCall('getAccountInfo', [address, { encoding: 'jsonParsed' }]).catch(() => null),
+        solanaRpcCall('getSignaturesForAddress', [address, { limit: 5 }]).catch(() => []),
+        fetch(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(address)}/report/summary`, {
+          headers: { Accept: 'application/json' },
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]);
+      const acctVal = (acctRes as { value?: Record<string, unknown> } | null)?.value ?? null;
+      const sigs = Array.isArray(sigsRes) ? (sigsRes as Array<Record<string, unknown>>) : [];
+      const rug = rugRes as { score?: number; score_normalised?: number; risks?: Array<{ name?: string; level?: string }> } | null;
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                source: 'Solana Mainnet RPC + RugCheck Live',
+                address,
+                onChain: {
+                  exists: Boolean(acctVal),
+                  ownerProgram: acctVal?.owner ?? null,
+                  executable: Boolean(acctVal?.executable),
+                  lamports: Number(acctVal?.lamports ?? 0),
+                  recentSignaturesSampled: sigs.length,
+                  latestSignature: sigs[0]?.signature ?? null,
+                },
+                rugCheck: rug
+                  ? {
+                      score: rug.score ?? null,
+                      normalizedScore: rug.score_normalised ?? null,
+                      riskFlags: (rug.risks ?? []).slice(0, 5).map((r) => ({
+                        name: r.name,
+                        level: r.level,
+                      })),
+                    }
+                  : { status: 'wallet_or_non_mint_account' },
+                updatedAt: new Date().toISOString(),
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    }
+
     if (name === 'solana_perps_markets') {
       const markets = await fetchSolanaPerpMarkets();
       const sym = String(args.symbol ?? '').trim().toUpperCase().replace(/-PERP$/i, '');
@@ -5268,7 +5499,7 @@ async function executeMcpToolCall(
     }
 
     if (name === 'tokens_xyz_audit') {
-      const target = String(args.symbolOrMint ?? args.symbol ?? args.mint ?? 'SOL').trim();
+      const target = String(args.symbolOrMint ?? args.symbol ?? args.mint ?? args.query ?? 'SOL').trim();
       const [txz, dex] = await Promise.all([
         resolveTokensXyzAsset(target).catch(() => null),
         target.length >= 32 ? loadSolanaTokenDetail(target).catch(() => null) : Promise.resolve(null),

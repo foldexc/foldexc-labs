@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, FileText, Newspaper, StickyNote } from 'lucide-react';
 import { useWalletModal } from '@solana/wallet-adapter-react-ui';
 import { Composer } from '../components/Composer';
@@ -15,6 +15,8 @@ import { useChatSession } from '../context/ChatSessionProvider';
 
 export default function ChatWorkspace() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const consumedQueryRef = useRef<string | null>(null);
   const { setVisible: openWalletModal } = useWalletModal();
   const { bySymbol } = useMarketData();
   const { handoffPrompt, clearHandoff, pushRecent, tokenModalSymbol } = useWorkspace();
@@ -56,6 +58,18 @@ export default function ChatWorkspace() {
   const [openMatrixTick, setOpenMatrixTick] = useState(0);
   const [openPresetsTick, setOpenPresetsTick] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  /* ── Incoming prompt via URL query (?q=...) from foldexc.xyz/skills ── */
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const q = (params.get('q') ?? params.get('prompt') ?? '').trim();
+    if (!q || consumedQueryRef.current === q) return;
+    consumedQueryRef.current = q;
+    pushRecent(q);
+    void send(q);
+    navigate(location.pathname, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search, location.pathname]);
 
   /* ── Incoming prompt from another workspace ──────────────────── */
   useEffect(() => {
