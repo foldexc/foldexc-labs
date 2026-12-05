@@ -560,7 +560,7 @@ export default function PredictionsWorkspace() {
             </div>
 
             {/* Search + Sort + Saved */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
               <div className="relative min-w-[220px] flex-1 sm:w-64 sm:flex-initial">
                 <Search
                   className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6E6A61] dark:text-[#A39E93]"
@@ -580,7 +580,7 @@ export default function PredictionsWorkspace() {
                 onChange={(e) => setSortBy(e.target.value as SortMode)}
                 aria-label="Sort prediction markets"
                 style={{ appearance: 'none', WebkitAppearance: 'none', backgroundImage: 'none' }}
-                className="h-9 rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] px-3 text-[12.5px] font-medium text-[#141413] focus:border-[#1B4D2E] focus:outline-none dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:focus:border-[#4ADE80]"
+                className="h-9 shrink-0 rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] px-3 text-[12.5px] font-medium text-[#141413] focus:border-[#1B4D2E] focus:outline-none dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:focus:border-[#4ADE80]"
               >
                 {SORT_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -592,14 +592,14 @@ export default function PredictionsWorkspace() {
               <button
                 type="button"
                 onClick={() => setSavedOnly((v) => !v)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-medium transition-colors ${
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[12.5px] font-medium transition-colors ${
                   savedOnly
                     ? 'border-[#1B4D2E] bg-[#E2E6DC] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/60 dark:bg-[#1D2620] dark:text-[#86EFAC]'
                     : 'border-[#DDD7C9] bg-[#F3EFE6] text-[#5C5951] hover:text-[#141413] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93] dark:hover:text-[#F2EFE9]'
                 }`}
               >
                 <Bookmark className="h-3.5 w-3.5" />
-                <span>Saved ({bookmarks.length})</span>
+                <span className="tabular-nums">Saved ({bookmarks.length})</span>
               </button>
             </div>
           </div>
@@ -634,10 +634,10 @@ export default function PredictionsWorkspace() {
           {myPositions.length > 0 && (
             <div className="mb-5 rounded-xl border border-[#DDD7C9] bg-[#EBE6DA] p-4 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
               <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#141413] dark:text-[#F2EFE9]">
+                <span className="text-[11.5px] font-bold uppercase tracking-wider text-[#141413] tabular-nums dark:text-[#F2EFE9]">
                   My Positions ({myPositions.length})
                 </span>
-                <span className="font-mono text-[11.5px] font-semibold text-[#1B4D2E] dark:text-[#4ADE80]">
+                <span className="text-[12px] font-semibold text-[#1B4D2E] tabular-nums dark:text-[#4ADE80]">
                   Wallet: {usdcBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC
                 </span>
               </div>
@@ -650,8 +650,8 @@ export default function PredictionsWorkspace() {
                       key={pos.id}
                       className="flex items-center justify-between gap-3 rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] px-3 py-2.5 dark:border-[#2A2926] dark:bg-[#161513]"
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 whitespace-nowrap text-[12px] font-semibold">
                           <span
                             className={
                               pos.side === 'yes'
@@ -661,19 +661,19 @@ export default function PredictionsWorkspace() {
                           >
                             {pos.side.toUpperCase()}
                           </span>
-                          <span className="text-[#141413] dark:text-[#F2EFE9]">{pos.symbol}</span>
-                          <span className="text-[#6E6A61] dark:text-[#A39E93]">
+                          <span className="whitespace-nowrap text-[#141413] dark:text-[#F2EFE9]">{pos.symbol}</span>
+                          <span className="text-[#6E6A61] tabular-nums dark:text-[#A39E93]">
                             · {pos.shares.toFixed(1)} sh @ {Math.round(pos.avgPrice * 100)}¢
                           </span>
                         </div>
-                        <div className="mt-0.5 truncate text-[11.5px] text-[#6E6A61] dark:text-[#A39E93]">
+                        <div className="mt-0.5 truncate text-[12px] font-medium text-[#6E6A61] tabular-nums dark:text-[#A39E93]">
                           ${valueUsd.toFixed(2)} ({pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(1)}%)
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleCashOutPosition(pos)}
-                        className="shrink-0 rounded-md border border-[#1B4D2E]/40 bg-[#1B4D2E]/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#1B4D2E] hover:bg-[#1B4D2E] hover:text-[#F3EFE6] dark:border-[#4ADE80]/40 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80] dark:hover:bg-[#4ADE80] dark:hover:text-[#161513]"
+                        className="shrink-0 whitespace-nowrap rounded-md border border-[#1B4D2E]/40 bg-[#1B4D2E]/10 px-2.5 py-1 text-[11.5px] font-semibold text-[#1B4D2E] transition-colors hover:bg-[#1B4D2E] hover:text-[#F3EFE6] dark:border-[#4ADE80]/40 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80] dark:hover:bg-[#4ADE80] dark:hover:text-[#161513]"
                       >
                         Sell / Cash Out
                       </button>
@@ -737,11 +737,11 @@ export default function PredictionsWorkspace() {
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#DCD6C8] bg-[#F3EFE6] dark:border-[#2A2926] dark:bg-[#161513]">
                             <PredictionMarketIcon event={ev} size={22} />
                           </div>
-                          <h2 className="line-clamp-2 text-[14px] font-semibold leading-snug text-[#141413] group-hover:text-[#1B4D2E] dark:text-[#F2EFE9] dark:group-hover:text-[#4ADE80]">
+                          <h2 className="text-[14px] font-semibold leading-snug text-[#141413] group-hover:text-[#1B4D2E] dark:text-[#F2EFE9] dark:group-hover:text-[#4ADE80]">
                             {ev.question}
                           </h2>
                         </div>
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded border border-[#DCD6C8] bg-[#F3EFE6] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6E6A61] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93]">
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[#DCD6C8] bg-[#F3EFE6] px-1.5 py-0.5 text-[10.5px] font-medium text-[#6E6A61] dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93]">
                           <ProviderLogo provider={ev.source} size={12} />
                           <span>{ev.source}</span>
                         </span>
@@ -750,7 +750,7 @@ export default function PredictionsWorkspace() {
                       <div className="mt-3.5">
                         <div className="flex items-baseline justify-between">
                           <div className="flex items-baseline gap-1.5">
-                            <span className="font-mono text-[19px] font-bold text-[#1B4D2E] dark:text-[#4ADE80]">
+                            <span className="text-[19px] font-bold text-[#1B4D2E] tabular-nums dark:text-[#4ADE80]">
                               {yesPct}%
                             </span>
                             <span className="text-[11.5px] font-medium text-[#6E6A61] dark:text-[#A39E93]">
@@ -758,7 +758,7 @@ export default function PredictionsWorkspace() {
                             </span>
                           </div>
                           <span
-                            className={`font-mono text-[11px] font-medium ${
+                            className={`text-[11.5px] font-semibold tabular-nums ${
                               ev.change24hPct >= 0
                                 ? 'text-[#1B4D2E] dark:text-[#4ADE80]'
                                 : 'text-[#B91C1C] dark:text-[#F87171]'
@@ -785,7 +785,7 @@ export default function PredictionsWorkspace() {
                             e.stopPropagation();
                             openDetail(ev, 'yes');
                           }}
-                          className="flex h-8 items-center justify-center rounded-lg border border-[#1B4D2E]/25 bg-[#1B4D2E]/10 font-mono text-[12px] font-semibold text-[#1B4D2E] transition-colors hover:bg-[#1B4D2E] hover:text-[#F3EFE6] dark:border-[#4ADE80]/25 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80] dark:hover:bg-[#4ADE80] dark:hover:text-[#161513]"
+                          className="flex h-8 items-center justify-center whitespace-nowrap rounded-lg border border-[#1B4D2E]/25 bg-[#1B4D2E]/10 text-[12.5px] font-semibold text-[#1B4D2E] tabular-nums transition-colors hover:bg-[#1B4D2E] hover:text-[#F3EFE6] dark:border-[#4ADE80]/25 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80] dark:hover:bg-[#4ADE80] dark:hover:text-[#161513]"
                         >
                           Buy Yes {yesPct}¢
                         </button>
@@ -795,13 +795,13 @@ export default function PredictionsWorkspace() {
                             e.stopPropagation();
                             openDetail(ev, 'no');
                           }}
-                          className="flex h-8 items-center justify-center rounded-lg border border-[#B91C1C]/25 bg-[#B91C1C]/10 font-mono text-[12px] font-semibold text-[#991B1B] transition-colors hover:bg-[#991B1B] hover:text-[#F3EFE6] dark:border-[#F87171]/25 dark:bg-[#F87171]/15 dark:text-[#FCA5A5] dark:hover:bg-[#F87171] dark:hover:text-[#161513]"
+                          className="flex h-8 items-center justify-center whitespace-nowrap rounded-lg border border-[#B91C1C]/25 bg-[#B91C1C]/10 text-[12.5px] font-semibold text-[#991B1B] tabular-nums transition-colors hover:bg-[#991B1B] hover:text-[#F3EFE6] dark:border-[#F87171]/25 dark:bg-[#F87171]/15 dark:text-[#FCA5A5] dark:hover:bg-[#F87171] dark:hover:text-[#161513]"
                         >
                           Buy No {noPct}¢
                         </button>
                       </div>
 
-                      <div className="mt-3 flex items-center justify-between border-t border-[#DDD7C9] pt-2.5 font-mono text-[11px] text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
+                      <div className="mt-3 flex items-center justify-between border-t border-[#DDD7C9] pt-2.5 text-[11px] font-medium text-[#6E6A61] tabular-nums dark:border-[#2A2926] dark:text-[#A39E93]">
                         <div className="flex items-center gap-2.5">
                           <span>{formatCompactUsd(ev.volumeUsd)} USDC</span>
                           <span className="inline-flex items-center gap-1">
