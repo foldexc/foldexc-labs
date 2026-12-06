@@ -1520,3 +1520,168 @@ export async function buildCoinGeckoCustomBasket(
     updatedAt: Date.now(),
   };
 }
+
+export interface CoinGeckoAssetMetadata {
+  coingeckoId: string;
+  price: number;
+  marketCap: number;
+  fdv: number;
+  volume24h: number;
+  change1h: number;
+  change24h: number;
+  twitterUrl?: string;
+  websiteUrl?: string;
+}
+
+const ASSET_META_TTL_MS = 60_000;
+const assetMetaCache = new Map<string, { at: number; meta: CoinGeckoAssetMetadata | null }>();
+
+const SPYX_MINT = 'XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W';
+const EXTENDED_CG_IDS: Record<string, string> = {
+  ...KNOWN_COINGECKO_COIN_IDS,
+  META: 'meta-xstock',
+  METAX: 'meta-xstock',
+  AMZN: 'amazon-xstock',
+  AMZNX: 'amazon-xstock',
+  GOOGL: 'alphabet-xstock',
+  GOOGLX: 'alphabet-xstock',
+  MSFT: 'microsoft-xstock',
+  MSFTX: 'microsoft-xstock',
+  HOOD: 'robinhood-xstock',
+  HOODX: 'robinhood-xstock',
+  PLTR: 'palantir-xstock',
+  PLTRX: 'palantir-xstock',
+  CRCL: 'circle-xstock',
+  CRCLX: 'circle-xstock',
+  QQQ: 'invesco-qqq-etf-ondo-tokenized',
+  QQQX: 'invesco-qqq-etf-ondo-tokenized',
+  SQQQ: 'proshares-ultrapro-short-qqq',
+  GLD: 'spdr-gold-shares-ondo-tokenized-etf',
+  SLV: 'ishares-silver-trust-ondo-tokenized-etf',
+  SPX: 'spx6900',
+};
+
+/**
+ * Fetch CoinGecko Analyst Pro /coins/{id} + /onchain token metadata for /trade header
+ * stats and X/Website social links. Strictly separates SPYx/SPY (~$730) from SPX6900 (~$0.25).
+ */
+export async function fetchCoinGeckoAssetMetadata(
+  symbol: string,
+  mint?: string,
+): Promise<CoinGeckoAssetMetadata | null> {
+  const cleanSym = symbol.trim().toUpperCase().replace(/^XYZ:/, '');
+  const cacheKey = `${cleanSym}|${mint ?? ''}`;
+  const cached = assetMetaCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < ASSET_META_TTL_MS) {
+    return cached.meta;
+  }
+
+  let cgId: string | undefined;
+  if (mint === SPYX_MINT || cleanSym === 'SPYX' || cleanSym === 'SPY') {
+    cgId = 'sp500-xstock';
+  } else {
+    cgId = EXTENDED_CG_IDS[cleanSym];
+  }
+
+  let onchainStats: Partial<CoinGeckoAssetMetadata> = {};
+  if (!cgId && mint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
+    try {
+      const { data } = await cgFetchJson<{
+        data?: {
+          attributes?: {
+            coingecko_coin_id?: string | null;
+            price_usd?: string | number | null;
+            fdv_usd?: string | number | null;
+            market_cap_usd?: string | number | null;
+            volume_usd?: { h24?: string | number | null };
+          };
+        };
+      }>(
+        `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}`,
+        `${GT_PUBLIC_BASE}/networks/solana/tokens/${encodeURIComponent(mint)}`,
+        3_000,
+      );
+      const attrs = data?.data?.attributes;
+      if (attrs?.coingecko_coin_id) cgId = attrs.coingecko_coin_id;
+      onchainStats = {
+        price: Number(attrs?.price_usd ?? 0) || 0,
+        fdv: Number(attrs?.fdv_usd ?? 0) || 0,
+        marketCap: Number(attrs?.market_cap_usd ?? 0) || 0,
+        volume24h: Number(attrs?.volume_usd?.h24 ?? 0) || 0,
+      };
+    } catch {
+      // ignore onchain token lookup failure
+    }
+  }
+
+  if (!cgId) {
+    const meta =
+      onchainStats.price || onchainStats.fdv || onchainStats.volume24h
+        ? {
+            coingeckoId: '',
+            price: onchainStats.price ?? 0,
+            marketCap: onchainStats.marketCap ?? 0,
+            fdv: onchainStats.fdv ?? 0,
+            volume24h: onchainStats.volume24h ?? 0,
+            change1h: 0,
+            change24h: 0,
+          }
+        : null;
+    assetMetaCache.set(cacheKey, { at: Date.now(), meta });
+    return meta;
+  }
+
+  try {
+    const { data } = await cgFetchJson<{
+      id?: string;
+      links?: {
+        homepage?: string[];
+        twitter_screen_name?: string;
+      };
+      market_data?: {
+        current_price?: { usd?: number };
+        market_cap?: { usd?: number };
+        fully_diluted_valuation?: { usd?: number };
+        total_volume?: { usd?: number };
+        price_change_percentage_1h_in_currency?: { usd?: number };
+        price_change_percentage_24h?: number;
+      };
+    }>(
+      `/coins/${encodeURIComponent(cgId)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false`,
+      `${CG_PUBLIC_BASE}/coins/${encodeURIComponent(cgId)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false`,
+      3_500,
+    );
+
+    const md = data?.market_data;
+    const homepage = (data?.links?.homepage ?? []).find((u) => typeof u === 'string' && /^https?:\/\//i.test(u));
+    const tw = data?.links?.twitter_screen_name?.trim();
+    const meta: CoinGeckoAssetMetadata = {
+      coingeckoId: data?.id || cgId,
+      price: Number(md?.current_price?.usd ?? onchainStats.price ?? 0) || 0,
+      marketCap: Number(md?.market_cap?.usd ?? onchainStats.marketCap ?? 0) || 0,
+      fdv: Number(md?.fully_diluted_valuation?.usd ?? md?.market_cap?.usd ?? onchainStats.fdv ?? 0) || 0,
+      volume24h: Number(md?.total_volume?.usd ?? onchainStats.volume24h ?? 0) || 0,
+      change1h: Number(md?.price_change_percentage_1h_in_currency?.usd ?? 0) || 0,
+      change24h: Number(md?.price_change_percentage_24h ?? 0) || 0,
+      twitterUrl: tw ? `https://x.com/${tw.replace(/^@/, '')}` : undefined,
+      websiteUrl: homepage || undefined,
+    };
+    assetMetaCache.set(cacheKey, { at: Date.now(), meta });
+    return meta;
+  } catch {
+    const meta =
+      onchainStats.price || onchainStats.fdv || onchainStats.volume24h
+        ? {
+            coingeckoId: cgId,
+            price: onchainStats.price ?? 0,
+            marketCap: onchainStats.marketCap ?? 0,
+            fdv: onchainStats.fdv ?? 0,
+            volume24h: onchainStats.volume24h ?? 0,
+            change1h: 0,
+            change24h: 0,
+          }
+        : null;
+    assetMetaCache.set(cacheKey, { at: Date.now(), meta });
+    return meta;
+  }
+}

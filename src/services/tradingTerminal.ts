@@ -96,6 +96,9 @@ export interface TokenStats {
     category: string;
   };
   /** The audit flags behind the pre-trade safety score. */
+  /** Official websites & X handle (enriched from CoinGecko /coins/{id}). */
+  websites?: string[];
+  twitter?: string;
   audit: TokenAudit;
   source: 'live' | 'fallback';
   updatedAt: number;

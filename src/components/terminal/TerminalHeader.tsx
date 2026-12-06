@@ -131,6 +131,8 @@ export function TerminalHeader({
                 mint: asset.mint,
                 category: asset.category,
                 perpCoin,
+                websites: stats?.websites,
+                twitter: stats?.twitter,
               });
               if (resolved.isStonk && resolved.exchangeBadge) {
                 return (
@@ -159,6 +161,8 @@ export function TerminalHeader({
               mint={asset.mint}
               category={asset.category}
               perpCoin={perpCoin}
+              websites={stats?.websites}
+              twitter={stats?.twitter}
             />
           </div>
         </div>

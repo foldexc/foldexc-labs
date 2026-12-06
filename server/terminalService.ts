@@ -28,6 +28,7 @@ import {
 } from '../src/data/terminalAssets';
 import { loadPerpCandles, loadPerpContext, resolveHip3Coin } from './hyperliquidService';
 import {
+  fetchCoinGeckoAssetMetadata,
   fetchCoinGeckoTokenDetailFallback,
   fetchCoinGeckoTokenOhlcvByMint,
 } from './coingeckoService';
@@ -124,6 +125,8 @@ export interface TokenStats {
   logoUri?: string;
   name: string;
   /** The audit flags behind the pre-trade safety score. */
+  websites?: string[];
+  twitter?: string;
   audit: TokenAudit;
   /** `live` when it came from Jupiter, `fallback` when offline. */
   source: 'live' | 'fallback';
@@ -758,6 +761,26 @@ export async function loadStats(symbol: string): Promise<TokenStats> {
   try {
     const token = asset.mint.startsWith('hl:') ? null : await fetchJupiterToken(asset.mint);
     const stats = toStats(asset, token);
+    if (
+      stats.marketCap === 0 ||
+      stats.volume24h === 0 ||
+      stats.price === 0 ||
+      !stats.twitter ||
+      !stats.websites?.length
+    ) {
+      const cgMeta = await fetchCoinGeckoAssetMetadata(asset.symbol, asset.mint).catch(() => null);
+      if (cgMeta) {
+        if (stats.price <= 0 && cgMeta.price > 0) stats.price = cgMeta.price;
+        if (stats.marketCap <= 0 && cgMeta.marketCap > 0) stats.marketCap = cgMeta.marketCap;
+        if (stats.fdv <= 0 && cgMeta.fdv > 0) stats.fdv = cgMeta.fdv;
+        if (stats.volume24h <= 0 && cgMeta.volume24h > 0) stats.volume24h = cgMeta.volume24h;
+        if (stats.change1h === 0 && cgMeta.change1h !== 0) stats.change1h = cgMeta.change1h;
+        if (stats.change24h === 0 && cgMeta.change24h !== 0) stats.change24h = cgMeta.change24h;
+        if (cgMeta.twitterUrl) stats.twitter = cgMeta.twitterUrl;
+        if (cgMeta.websiteUrl) stats.websites = [cgMeta.websiteUrl];
+        if (stats.price > 0) stats.source = 'live';
+      }
+    }
     statsCache.set(asset.mint, { at: Date.now(), stats });
     return stats;
   } catch {

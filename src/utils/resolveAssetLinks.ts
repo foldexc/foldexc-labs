@@ -31,6 +31,14 @@ const STONK_META: Record<
   SNDK: { exchange: 'NASDAQ: SNDK', x: 'https://x.com/Sandisk', website: 'https://www.sandisk.com' },
   SPY: { exchange: 'NYSE: SPY', x: 'https://x.com/StateStreet', website: 'https://www.ssga.com' },
   QQQ: { exchange: 'NASDAQ: QQQ', x: 'https://x.com/InvescoUS', website: 'https://www.invesco.com/qqq-etf' },
+  SQQQ: { exchange: 'NASDAQ: SQQQ', x: 'https://x.com/ProShares', website: 'https://www.proshares.com/our-etfs/leveraged-and-inverse/sqqq' },
+  TQQQ: { exchange: 'NASDAQ: TQQQ', x: 'https://x.com/ProShares', website: 'https://www.proshares.com/our-etfs/leveraged-and-inverse/tqqq' },
+  GLD: { exchange: 'NYSE: GLD', x: 'https://x.com/StateStreet', website: 'https://www.ssga.com/us/en/intermediary/etfs/spdr-gold-shares-gld' },
+  SLV: { exchange: 'NYSE: SLV', x: 'https://x.com/iShares', website: 'https://www.ishares.com/us/products/239855/ishares-silver-trust-fund' },
+  ANT: { exchange: 'PRE-IPO: ANTHROPIC', x: 'https://x.com/AnthropicAI', website: 'https://www.anthropic.com' },
+  SPCX: { exchange: 'PRE-IPO: SPACEX', x: 'https://x.com/SpaceX', website: 'https://www.spacex.com' },
+  OPAI: { exchange: 'PRE-IPO: OPENAI', x: 'https://x.com/OpenAI', website: 'https://openai.com' },
+  CRCL: { exchange: 'NYSE: CRCL', x: 'https://x.com/circle', website: 'https://www.circle.com' },
 };
 
 const CRYPTO_META: Record<string, { x: string; website: string }> = {
@@ -58,9 +66,14 @@ const CRYPTO_META: Record<string, { x: string; website: string }> = {
 };
 
 function cleanEquityTicker(symbol: string): string {
-  const up = symbol.trim().toUpperCase().replace(/^XYZ:/, '').replace(/(X|ON)$/i, '');
-  if (up === 'PYPLB') return 'PYPL';
-  return up;
+  const up = symbol.trim().toUpperCase().replace(/^XYZ:/, '');
+  if (up === 'SPCX' || up === 'SQQQ' || up === 'TQQQ' || up === 'ANT' || up === 'OPAI' || up === 'SPX') {
+    return up;
+  }
+  const stripped = up.replace(/(X|ON)$/i, '');
+  if (stripped === 'PYPLB') return 'PYPL';
+  if (stripped === 'NVDAB') return 'NVDA';
+  return stripped;
 }
 
 export function resolveAssetLinks(input: {
