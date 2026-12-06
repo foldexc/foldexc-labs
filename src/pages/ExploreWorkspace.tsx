@@ -52,6 +52,8 @@ interface DexScreenerResponse {
 
 type FilterMode =
   | 'all'
+  | 'cg_longtail'
+  | 'cg_stocks'
   | 'boosted'
   | 'trending1h'
   | 'highVol'
@@ -62,6 +64,48 @@ type FilterMode =
   | 'txz_etfs'
   | 'txz_metals';
 type SortKey = 'volume24h' | 'liquidityUsd' | 'marketCap' | 'h1' | 'h24' | 'txns24h';
+
+interface CoinGeckoLongTailPool {
+  poolAddress: string;
+  symbol: string;
+  name: string;
+  baseMint: string;
+  quoteSymbol: string;
+  dexId: string;
+  poolCreatedAt: number | null;
+  ageMinutes: number | null;
+  priceUsd: number;
+  priceChange: { m5: number; h1: number; h6: number; h24: number };
+  volume: { m5: number; h1: number; h6: number; h24: number };
+  liquidityUsd: number;
+  fdvUsd: number;
+  marketCapUsd: number;
+  txns5m: { buys: number; sells: number };
+  txns1h: { buys: number; sells: number };
+  txns24h: { buys: number; sells: number };
+  buyPressurePct: number;
+  icon: string;
+  poolCategory: 'trending' | 'new';
+  coingeckoUrl: string;
+}
+
+interface CoinGeckoTokenizedStock {
+  id: string;
+  symbol: string;
+  baseTicker: string;
+  name: string;
+  priceUsd: number;
+  change1h: number;
+  change24h: number;
+  change7d: number;
+  volume24h: number;
+  marketCap: number;
+  image: string;
+  mint: string | null;
+  tradeSymbol: string;
+  solanaTradable: boolean;
+  source: string;
+}
 
 interface TokensXyzCuratedItem {
   assetId: string;
@@ -83,6 +127,8 @@ interface TokensXyzCuratedItem {
 
 const FILTERS: Array<{ id: FilterMode; label: string; curatedKey?: string }> = [
   { id: 'all', label: 'All Solana' },
+  { id: 'cg_longtail', label: 'Long-Tail Pools' },
+  { id: 'cg_stocks', label: 'Tokenized Stocks' },
   { id: 'boosted', label: 'Top Boosted' },
   { id: 'trending1h', label: 'Trending 1H' },
   { id: 'highVol', label: 'High Volume' },
@@ -121,9 +167,13 @@ function formatDexLabel(dexId: string): string {
 }
 
 export function ExploreWorkspace() {
-  const { openTokenModal, tokenModalSymbol, sendToTrade } = useWorkspace();
+  const { openTokenModal, tokenModalSymbol, sendToTrade, sendToChat } = useWorkspace();
 
   const [data, setData] = useState<DexScreenerResponse | null>(null);
+  const [cgPools, setCgPools] = useState<CoinGeckoLongTailPool[]>([]);
+  const [cgPoolsTier, setCgPoolsTier] = useState<string>('');
+  const [cgStocks, setCgStocks] = useState<CoinGeckoTokenizedStock[]>([]);
+  const [cgLoading, setCgLoading] = useState(false);
   const [curatedByCat, setCuratedByCat] = useState<Record<string, TokensXyzCuratedItem[]>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -179,6 +229,20 @@ export function ExploreWorkspace() {
         if (json?.byCategory) setCuratedByCat(json.byCategory);
       })
       .catch(() => undefined);
+    setCgLoading(true);
+    Promise.allSettled([
+      fetch('/api/coingecko/longtail?mode=all&limit=40')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { pools?: CoinGeckoLongTailPool[]; apiTier?: string } | null) => {
+          if (Array.isArray(j?.pools)) setCgPools(j.pools);
+          if (j?.apiTier) setCgPoolsTier(j.apiTier);
+        }),
+      fetch('/api/coingecko/stocks')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { stocks?: CoinGeckoTokenizedStock[] } | null) => {
+          if (Array.isArray(j?.stocks)) setCgStocks(j.stocks);
+        }),
+    ]).finally(() => setCgLoading(false));
     const timer = window.setInterval(() => void fetchDiscovery(), 15_000);
     return () => window.clearInterval(timer);
   }, [fetchDiscovery]);
@@ -380,8 +444,264 @@ export function ExploreWorkspace() {
           </div>
         </div>
 
-        {/* ── Tokens.xyz Curated Table or DexScreener Live Table ── */}
-        {filter.startsWith('txz_') ? (
+        {/* ── CoinGecko Long-Tail Pools, CoinGecko Tokenized Stocks, Tokens.xyz, or DexScreener ── */}
+        {filter === 'cg_longtail' ? (
+          <div className="os-card overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5">
+              <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
+                <span>CoinGecko Analyst · Solana Long-Tail Pools</span>
+                {cgPoolsTier && (
+                  <span className="rounded border border-[#1B4D2E]/30 bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px]">
+                    {cgPoolsTier}
+                  </span>
+                )}
+              </div>
+              <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
+                5m / 1h / 24h Onchain Telemetry + Instant OHLCV
+              </span>
+            </div>
+            {cgLoading && cgPools.length === 0 ? (
+              <div className="px-6 py-12 text-center font-mono text-[12.5px] text-[var(--text-tertiary)]">
+                Loading Solana trending &amp; new pools from CoinGecko Analyst API…
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[780px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                      <th className="os-th px-4 py-2.5">Pool</th>
+                      <th className="os-th px-3 py-2.5 text-right">Price</th>
+                      <th className="os-th px-3 py-2.5 text-right">5M %</th>
+                      <th className="os-th px-3 py-2.5 text-right">1H %</th>
+                      <th className="os-th px-3 py-2.5 text-right">24H Vol</th>
+                      <th className="os-th px-3 py-2.5 text-right">Liquidity</th>
+                      <th className="os-th px-3 py-2.5 text-right">24H Txns</th>
+                      <th className="os-th px-4 py-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cgPools
+                      .filter((p) => {
+                        const q = search.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          p.symbol.toLowerCase().includes(q) ||
+                          p.name.toLowerCase().includes(q) ||
+                          p.poolAddress.toLowerCase().includes(q) ||
+                          p.baseMint.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((p) => {
+                        const m5Up = p.priceChange.m5 >= 0;
+                        const h1Up = p.priceChange.h1 >= 0;
+                        const ageLabel =
+                          p.ageMinutes === null
+                            ? '—'
+                            : p.ageMinutes < 60
+                              ? `${p.ageMinutes}m`
+                              : p.ageMinutes < 1440
+                                ? `${Math.floor(p.ageMinutes / 60)}h`
+                                : `${Math.floor(p.ageMinutes / 1440)}d`;
+                        return (
+                          <tr
+                            key={p.poolAddress}
+                            onClick={() =>
+                              openTokenModal(p.baseMint || p.symbol, {
+                                symbol: p.symbol,
+                                name: p.name,
+                                logo: p.icon,
+                                price: p.priceUsd,
+                                change1h: p.priceChange.h1,
+                                change24h: p.priceChange.h24,
+                                volume24h: p.volume.h24,
+                                liquidity: p.liquidityUsd,
+                                marketCap: p.marketCapUsd,
+                                fdv: p.fdvUsd,
+                                dexId: p.dexId,
+                                pairAddress: p.poolAddress,
+                                quoteSymbol: p.quoteSymbol,
+                                pairCreatedAt: p.poolCreatedAt,
+                                txns24h: p.txns24h,
+                                mint: p.baseMint,
+                                url: p.coingeckoUrl,
+                              })
+                            }
+                            className="cursor-pointer border-b border-[var(--border-subtle)] transition-colors last:border-b-0 hover:bg-[var(--bg-subtle)]/70"
+                          >
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center gap-2.5">
+                                <CoinLogo src={p.icon} symbol={p.symbol} mint={p.baseMint} size={24} />
+                                <div>
+                                  <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                                    <span>{p.symbol}/{p.quoteSymbol}</span>
+                                    <span className="rounded border border-[var(--border-subtle)] px-1 py-0.5 font-mono text-[9.5px] uppercase text-[var(--text-tertiary)]">
+                                      {p.dexId}
+                                    </span>
+                                    <span className="rounded bg-[#1B4D2E]/10 px-1 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-[#1B4D2E] dark:text-[#4ADE80]">
+                                      {p.poolCategory} · {ageLabel}
+                                    </span>
+                                  </div>
+                                  <div className="font-mono text-[10.5px] text-[var(--text-tertiary)]">
+                                    {p.poolAddress.slice(0, 6)}…{p.poolAddress.slice(-4)}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono text-[12px] tabular-nums">
+                              {formatPriceUsd(p.priceUsd)}
+                            </td>
+                            <td className={`px-3 py-2.5 text-right font-mono text-[12px] font-semibold tabular-nums ${m5Up ? 'text-[var(--up)]' : 'text-[var(--down)]'}`}>
+                              {m5Up ? '+' : '−'}{Math.abs(p.priceChange.m5).toFixed(2)}%
+                            </td>
+                            <td className={`px-3 py-2.5 text-right font-mono text-[12px] font-semibold tabular-nums ${h1Up ? 'text-[var(--up)]' : 'text-[var(--down)]'}`}>
+                              {h1Up ? '+' : '−'}{Math.abs(p.priceChange.h1).toFixed(2)}%
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono text-[12px] tabular-nums">
+                              {formatUsdCompact(p.volume.h24)}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono text-[12px] tabular-nums">
+                              {formatUsdCompact(p.liquidityUsd)}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono text-[11px] tabular-nums">
+                              <span className="text-[var(--up)]">{p.txns24h.buys.toLocaleString('en-US')}</span>
+                              {' / '}
+                              <span className="text-[var(--down)]">{p.txns24h.sells.toLocaleString('en-US')}</span>
+                              <div className="text-[10px] text-[var(--text-tertiary)]">{p.buyPressurePct}% buy</div>
+                            </td>
+                            <td className="px-4 py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  sendToTrade(p.symbol, p.baseMint);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:border-[#1B4D2E] hover:text-[#1B4D2E] dark:hover:border-[#4ADE80] dark:hover:text-[#4ADE80]"
+                              >
+                                Trade
+                                <ArrowUpRight className="h-3 w-3" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ) : filter === 'cg_stocks' ? (
+          <div className="os-card overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
+                CoinGecko Analyst · Tokenized Stocks &amp; Solana xStocks
+              </span>
+              <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
+                1-Click Route to /trade &amp; AI Chat
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                    <th className="os-th px-4 py-2.5">Tokenized Equity</th>
+                    <th className="os-th px-3 py-2.5 text-right">Price</th>
+                    <th className="os-th px-3 py-2.5 text-right">1H %</th>
+                    <th className="os-th px-3 py-2.5 text-right">24H %</th>
+                    <th className="os-th px-3 py-2.5 text-right">24H Vol</th>
+                    <th className="os-th px-3 py-2.5 text-right">Market Cap</th>
+                    <th className="os-th px-4 py-2.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cgStocks
+                    .filter((s) => {
+                      const q = search.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        s.symbol.toLowerCase().includes(q) ||
+                        s.name.toLowerCase().includes(q) ||
+                        s.baseTicker.toLowerCase().includes(q)
+                      );
+                    })
+                    .map((s) => {
+                      const h1Up = s.change1h >= 0;
+                      const h24Up = s.change24h >= 0;
+                      return (
+                        <tr
+                          key={s.id}
+                          onClick={() => sendToTrade(s.tradeSymbol, s.mint ?? undefined)}
+                          className="cursor-pointer border-b border-[var(--border-subtle)] transition-colors last:border-b-0 hover:bg-[var(--bg-subtle)]/70"
+                        >
+                          <td className="px-4 py-2.5">
+                            <div className="flex items-center gap-2.5">
+                              <CoinLogo
+                                src={s.image}
+                                symbol={s.baseTicker}
+                                mint={s.mint ?? undefined}
+                                category="stonk"
+                                size={24}
+                              />
+                              <div>
+                                <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                                  <span>{s.symbol}</span>
+                                  {s.solanaTradable && (
+                                    <span className="rounded bg-[#1B4D2E]/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-[#1B4D2E] dark:text-[#4ADE80]">
+                                      Solana xStock
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-[var(--text-tertiary)]">{s.name}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-[12px] tabular-nums">
+                            {s.priceUsd > 0 ? formatPriceUsd(s.priceUsd) : '—'}
+                          </td>
+                          <td className={`px-3 py-2.5 text-right font-mono text-[12px] font-semibold tabular-nums ${h1Up ? 'text-[var(--up)]' : 'text-[var(--down)]'}`}>
+                            {h1Up ? '+' : '−'}{Math.abs(s.change1h).toFixed(2)}%
+                          </td>
+                          <td className={`px-3 py-2.5 text-right font-mono text-[12px] font-semibold tabular-nums ${h24Up ? 'text-[var(--up)]' : 'text-[var(--down)]'}`}>
+                            {h24Up ? '+' : '−'}{Math.abs(s.change24h).toFixed(2)}%
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-[12px] tabular-nums">
+                            {s.volume24h > 0 ? formatUsdCompact(s.volume24h) : '—'}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-[12px] tabular-nums">
+                            {s.marketCap > 0 ? formatUsdCompact(s.marketCap) : '—'}
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  sendToChat(`/stocks Analyze ${s.symbol} (${s.name}) tokenized equity on Solana`);
+                                }}
+                                className="rounded-full border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[#1B4D2E] hover:text-[#1B4D2E]"
+                              >
+                                Ask AI
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  sendToTrade(s.tradeSymbol, s.mint ?? undefined);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:border-[#1B4D2E] hover:text-[#1B4D2E] dark:hover:border-[#4ADE80] dark:hover:text-[#4ADE80]"
+                              >
+                                Trade
+                                <ArrowUpRight className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : filter.startsWith('txz_') ? (
           <div className="os-card overflow-hidden">
             {(() => {
               const cKey = FILTERS.find((f) => f.id === filter)?.curatedKey ?? 'trending';

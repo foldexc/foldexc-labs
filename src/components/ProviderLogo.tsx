@@ -50,6 +50,7 @@ const DOMAIN_MAP: Array<[string, string]> = [
   ['privy', 'privy.io'],
   ['tokens.xyz', 'tokens.xyz'],
   ['tokens', 'tokens.xyz'],
+  ['coingecko', 'coingecko.com'],
   ['axiom', 'axiom.trade'],
   ['photon', 'photon-sol.tinyastro.io'],
   ['polymarket', 'polymarket.com'],

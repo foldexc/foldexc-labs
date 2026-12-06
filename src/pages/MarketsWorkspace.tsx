@@ -55,7 +55,7 @@ type HeatmapTint = 'cap' | 'even';
 type MoverScope = 100 | 500 | 1000;
 
 /** Category filter for the All coins table. */
-type CoinCategory = 'all' | 'native' | 'spot' | 'perps' | 'stable' | 'wrapped';
+type CoinCategory = 'all' | 'native' | 'spot' | 'perps' | 'stable' | 'tokenized_stocks' | 'wrapped';
 
 /** Sortable column key for the All coins table. */
 type CoinSortKey =
@@ -80,6 +80,7 @@ const COIN_CATEGORIES: Array<{ id: CoinCategory; label: string }> = [
   { id: 'spot', label: 'Binance spot' },
   { id: 'perps', label: 'Binance perps' },
   { id: 'stable', label: 'Stablecoins' },
+  { id: 'tokenized_stocks', label: 'Tokenized Stocks' },
   { id: 'wrapped', label: 'Tokenized / wrapped' },
 ];
 
@@ -580,6 +581,62 @@ export default function MarketsWorkspace() {
   const { snapshot, native, bySymbol, loading } = useMarketData();
 
   const [coinCategory, setCoinCategory] = useState<CoinCategory>('all');
+  const [cgStocks, setCgStocks] = useState<MarketCoin[]>([]);
+
+  useEffect(() => {
+    fetch('/api/coingecko/stocks')
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          j: {
+            stocks?: Array<{
+              id: string;
+              symbol: string;
+              baseTicker?: string;
+              name: string;
+              priceUsd: number;
+              change1h: number;
+              change24h: number;
+              change7d: number;
+              volume24h: number;
+              marketCap: number;
+              image: string;
+            }>;
+          } | null,
+        ) => {
+          if (!Array.isArray(j?.stocks)) return;
+          setCgStocks(
+            j.stocks
+              .filter((s) => s.priceUsd > 0)
+              .map((s, idx) => ({
+                id: s.id,
+                symbol: s.symbol,
+                name: s.name,
+                rank: idx + 1,
+                price: s.priceUsd,
+                change1h: s.change1h,
+                change24h: s.change24h,
+                change7d: s.change7d,
+                marketCap: s.marketCap,
+                volume24h: s.volume24h,
+                low7d: s.priceUsd * 0.95,
+                high7d: s.priceUsd * 1.05,
+                circulating: 0,
+                maxSupply: 0,
+                spark: [],
+                icon: s.image,
+                pair: `${s.symbol}/USDC`,
+                onBinance: false,
+                group: 3,
+                assetType: 'stonk',
+                instrument: 'equity',
+                underlying: s.baseTicker ?? s.symbol.replace(/x$/i, ''),
+              })),
+          );
+        },
+      )
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (tokenModalSymbol) {
@@ -847,6 +904,12 @@ export default function MarketsWorkspace() {
           c.group === 1 ||
           /^(USDT|USDC|USDE|FDUSD|TUSD|DAI|PYUSD|USDS|BUIDL|USD1)$/i.test(c.symbol),
       );
+    } else if (coinCategory === 'tokenized_stocks') {
+      if (cgStocks.length > 0) {
+        list = cgStocks;
+      } else {
+        list = list.filter((c) => c.assetType === 'stonk');
+      }
     } else if (coinCategory === 'wrapped') {
       list = list.filter(
         (c) =>

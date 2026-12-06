@@ -404,6 +404,40 @@ GET  https://data.api.drift.trade# Drift Protocol live Solana perp statistics`,
       },
     ],
   },
+  {
+    id: 'coingecko-longtail',
+    category: 'PROTOCOL & API',
+    title: 'CoinGecko Long-Tail & Stocks',
+    lead: 'CoinGecko × Superteam Long Tail Hackathon Submission (Built Dec 1–15, 2026): Solana trending/new DEX pools, sub-500ms on-chain OHLCV, and tokenized stocks via CoinGecko Analyst API.',
+    stackBadges: ['CoinGecko Analyst', 'Solana Onchain', 'Tokenized Stocks', 'MCP JSON-RPC', 'x402'],
+    sections: [
+      {
+        id: 'coingecko-hackathon-submission',
+        heading: 'CoinGecko × Superteam Long Tail Hackathon Submission (Built Dec 1–15, 2026)',
+        paragraphs: [
+          'FOLDEXC integrates a clearly separated CoinGecko Analyst API suite (server/coingeckoService.ts) routed through https://pro-api.coingecko.com/api/v3 with server-only x-cg-pro-api-key authentication (process.env.COINGECKO_API_KEY). The key is never bundled into frontend assets.',
+          'The integration powers two dedicated views in /explore (Long-Tail Pools and Tokenized Stocks), a Tokenized Stocks lens in /markets, sub-500ms on-chain candlestick charts, and two new MCP JSON-RPC 2.0 tools callable in /chat, /skills, and /gateway.',
+        ],
+        table: {
+          headers: ['Route / Tool', 'CoinGecko Endpoint', 'Capability'],
+          rows: [
+            ['GET /api/coingecko/longtail', '/onchain/networks/solana/trending_pools & new_pools', '5m/1h/24h volume, liquidity, age & buy/sell tx counts'],
+            ['GET /api/coingecko/stocks', '/coins/markets?category=tokenized-stock', 'Solana xStocks (NVDAx, TSLAx, AAPLx, COINx, SPYx)'],
+            ['GET /api/coingecko/ohlcv', '/onchain/networks/solana/pools/{pool}/ohlcv/{tf}', 'Cached sub-500ms PumpSwap & Raydium candlestick bars'],
+            ['MCP coingecko_longtail_megafilter', 'POST /api/mcp (/megafilter)', 'Agent-callable Solana long-tail pool screener'],
+            ['MCP coingecko_tokenized_stocks', 'POST /api/mcp (/stocks)', 'Agent-callable tokenized equity telemetry via x402'],
+          ],
+        },
+        code: {
+          label: 'Call CoinGecko Long-Tail Megafilter via MCP JSON-RPC',
+          language: 'bash',
+          snippet: `curl -sS -X POST https://app.foldexc.xyz/api/mcp \\
+  -H "Content-Type: application/json" \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"coingecko_longtail_megafilter","arguments":{"mode":"all","minLiquidityUsd":10000,"limit":6}}}'`,
+        },
+      },
+    ],
+  },
 ];
 
 const CATEGORIES: DocPage['category'][] = [

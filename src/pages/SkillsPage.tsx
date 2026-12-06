@@ -83,6 +83,28 @@ const SKILLS: SkillItem[] = [
     mcpTool: 'solana_breaking_news',
     mcpArgs: { limit: 4 },
   },
+  {
+    id: 'megafilter',
+    cmd: '/megafilter',
+    title: 'CoinGecko Long-Tail Pool Megafilter',
+    category: 'Wallets & Flows',
+    provider: 'CoinGecko Analyst',
+    description: 'Screen trending & brand-new Solana DEX pools via CoinGecko Analyst API by liquidity, 24h volume, age & buy pressure.',
+    prompt: 'Screen Solana long-tail DEX pools via CoinGecko Analyst Megafilter with min $10K liquidity',
+    mcpTool: 'coingecko_longtail_megafilter',
+    mcpArgs: { mode: 'all', minLiquidityUsd: 10000, limit: 6 },
+  },
+  {
+    id: 'stocks',
+    cmd: '/stocks',
+    title: 'CoinGecko Tokenized Stocks (Solana)',
+    category: 'Token Security',
+    provider: 'CoinGecko Analyst',
+    description: 'Fetch live CoinGecko Analyst market & Solana on-chain telemetry for tokenized equities (NVDAx, TSLAx, AAPLx, COINx, SPYx).',
+    prompt: 'Fetch live CoinGecko Analyst market data for tokenized stocks on Solana (NVDAx, TSLAx, AAPLx, SPYx)',
+    mcpTool: 'coingecko_tokenized_stocks',
+    mcpArgs: { limit: 10 },
+  },
 ];
 
 function buildMcpCurlCommand(skill: SkillItem): string {

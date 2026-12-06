@@ -5,6 +5,26 @@
 
 ---
 
+## CoinGecko × Superteam Long Tail Hackathon Submission (Built Dec 1–15, 2026)
+
+This repository includes a dedicated, cleanly separated **CoinGecko Analyst API** feature suite (`server/coingeckoService.ts` + `/api/coingecko/*`) built specifically for the **CoinGecko API × Superteam Long Tail Solana Hackathon (Dec 1–15, 2026)**.
+
+### Architecture Separation & Security Boundary
+- **Server-Only Key Handling:** `process.env.COINGECKO_API_KEY` is read strictly on the Node/Express/Vercel backend (`server/coingeckoService.ts`) and transmitted via the `x-cg-pro-api-key` header to `https://pro-api.coingecko.com/api/v3`. No CoinGecko key ever enters client bundles or `VITE_*` variables.
+- **Isolated Service & Routes:** CoinGecko Analyst logic lives in `server/coingeckoService.ts` with dedicated cached endpoints (`GET /api/coingecko/longtail`, `GET /api/coingecko/stocks`, `GET /api/coingecko/ohlcv`) separate from the base `DexScreener` / `Hyperliquid` / `Drift` terminal services.
+
+### CoinGecko Analyst Integrations Built
+1. **Solana Long-Tail Pools (`/explore` → `Long-Tail Pools`):**
+   - Powered by `GET /onchain/networks/solana/trending_pools` and `GET /onchain/networks/solana/new_pools` (`include=base_token,quote_token,dex`), surfacing real-time 5m/1h/24h volume, liquidity, pool age, and buy/sell transaction pressure.
+   - **Sub-500ms Onchain OHLCV (`/api/coingecko/ohlcv` & `/api/explore/ohlcv`):** Queries `/onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` with 10s server-side caching so newly launched PumpSwap and Raydium pools render candlestick charts without skeleton stalls.
+2. **Tokenized Stocks & RWA on Solana (`/markets` & `/explore` → `Tokenized Stocks`):**
+   - Powered by `GET /coins/markets?vs_currency=usd&category=tokenized-stock` merged with canonical Solana xStocks mints (`NVDAx`, `TSLAx`, `AAPLx`, `COINx`, `SPYx`, etc.), offering 1-click routing into `/trade` and `/chat`.
+3. **New MCP JSON-RPC 2.0 Tools & Agent Skills (`/api/mcp`, `/skills`, `/gateway`):**
+   - `coingecko_longtail_megafilter` (`/megafilter`): Screens Solana long-tail DEX pools by liquidity, 24h volume, age, and buy/sell pressure.
+   - `coingecko_tokenized_stocks` (`/stocks`): Returns live CoinGecko Analyst market & Solana pool telemetry for tokenized equities, callable in `/chat` and via x402 SPL USDC micropayments.
+
+---
+
 ## 1. Overview & Value Proposition
 
 **FOLDEXC** is an **AI-Native Solana Financial Super-App & Execution Terminal** built for traders, researchers, and autonomous agents.

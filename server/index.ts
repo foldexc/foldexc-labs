@@ -68,6 +68,12 @@ import {
   type DexChain,
 } from './dexscreener';
 import {
+  fetchCoinGeckoLongTailPools,
+  fetchCoinGeckoPoolOhlcv,
+  fetchCoinGeckoTokenizedStocks,
+  getCoinGeckoTier,
+} from './coingeckoService';
+import {
   buildRelatedTokens,
   parseHeadlineQuote,
   parseQuoteForSymbol,
@@ -2991,6 +2997,68 @@ function synthSparkline(change24h: number, seedStr: string): number[] {
   return pts;
 }
 
+app.get('/api/coingecko/longtail', async (req, res) => {
+  const rawMode = String(req.query.mode ?? 'all').trim().toLowerCase();
+  const mode: 'trending' | 'new' | 'all' =
+    rawMode === 'trending' || rawMode === 'new' ? rawMode : 'all';
+  const minLiquidityUsd = Math.max(0, Number(req.query.minLiq ?? req.query.minLiquidityUsd ?? 0) || 0);
+  const minVolume24hUsd = Math.max(0, Number(req.query.minVol ?? req.query.minVolume24hUsd ?? 0) || 0);
+  const maxAgeHours = Math.max(0, Number(req.query.maxAgeHours ?? 0) || 0);
+  const limit = Math.min(60, Math.max(1, Number(req.query.limit ?? 40) || 40));
+  try {
+    const payload = await fetchCoinGeckoLongTailPools({
+      mode,
+      minLiquidityUsd,
+      minVolume24hUsd,
+      maxAgeHours,
+      limit,
+    });
+    res.setHeader('Cache-Control', 'public, s-maxage=12, stale-while-revalidate=24');
+    res.json({
+      source: 'CoinGecko Analyst API (Solana Onchain)',
+      ...payload,
+      total: payload.pools.length,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'coingecko_longtail_unavailable';
+    res.status(502).json({ error: 'coingecko_longtail_unavailable', message, pools: [] });
+  }
+});
+
+app.get('/api/coingecko/stocks', async (_req, res) => {
+  try {
+    const payload = await fetchCoinGeckoTokenizedStocks();
+    res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=30');
+    res.json({
+      source: 'CoinGecko Analyst API (Tokenized Stocks + Solana xStocks)',
+      ...payload,
+      total: payload.stocks.length,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'coingecko_stocks_unavailable';
+    res.status(502).json({ error: 'coingecko_stocks_unavailable', message, stocks: [] });
+  }
+});
+
+app.get('/api/coingecko/ohlcv', async (req, res) => {
+  const pairAddress = String(req.query.pair ?? req.query.pool ?? req.query.pairAddress ?? '').trim();
+  if (!pairAddress) {
+    res.status(400).json({ error: 'missing_pair', message: 'Query parameter `pair` is required.' });
+    return;
+  }
+  const rawTf = String(req.query.tf ?? req.query.timeframe ?? '1h').trim().toLowerCase();
+  const tf: '15m' | '1h' | '4h' | '1d' =
+    rawTf === '15m' || rawTf === '1h' || rawTf === '4h' || rawTf === '1d' ? rawTf : '1h';
+  try {
+    const payload = await fetchCoinGeckoPoolOhlcv(pairAddress, tf);
+    res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=20');
+    res.json(payload);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'coingecko_ohlcv_unavailable';
+    res.status(502).json({ error: 'coingecko_ohlcv_unavailable', message, pairAddress, timeframe: tf, series: [] });
+  }
+});
+
 app.get('/api/explore/ohlcv', async (req, res) => {
   const pairAddress = String(req.query.pair ?? req.query.pairAddress ?? '').trim();
   if (!pairAddress) {
@@ -3001,6 +3069,14 @@ app.get('/api/explore/ohlcv', async (req, res) => {
   const tf: '15m' | '1h' | '4h' | '1d' =
     rawTf === '15m' || rawTf === '1h' || rawTf === '4h' || rawTf === '1d' ? rawTf : '1h';
   try {
+    if (getCoinGeckoTier() === 'coingecko-analyst-pro') {
+      const cgPayload = await fetchCoinGeckoPoolOhlcv(pairAddress, tf);
+      if (cgPayload.series.length >= 2) {
+        res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=20');
+        res.json(cgPayload);
+        return;
+      }
+    }
     const payload = await fetchSolanaPoolOhlcv(pairAddress, tf);
     res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=20');
     res.json(payload);
@@ -5299,6 +5375,56 @@ const MCP_TOOLS = [
       required: [],
     },
   },
+  {
+    name: 'coingecko_longtail_megafilter',
+    description:
+      'Screen Solana long-tail DEX pools via the CoinGecko Analyst API (/onchain/networks/solana/trending_pools & new_pools) by liquidity, 24h volume, pool age, and buy/sell transaction pressure.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        mode: {
+          type: 'string',
+          description: 'Pool stream: "all", "trending", or "new" (default "all").',
+        },
+        minLiquidityUsd: {
+          type: 'number',
+          description: 'Minimum pool liquidity in USD (e.g., 10000).',
+        },
+        minVolume24hUsd: {
+          type: 'number',
+          description: 'Minimum 24h volume in USD (e.g., 25000).',
+        },
+        maxAgeHours: {
+          type: 'number',
+          description: 'Optional maximum pool age in hours (e.g., 24).',
+        },
+        limit: {
+          type: 'number',
+          description: 'Maximum number of pools to return (1-30, default 10).',
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'coingecko_tokenized_stocks',
+    description:
+      'Fetch live CoinGecko Analyst market & Solana on-chain telemetry for tokenized stocks and RWAs (NVDAx, TSLAx, AAPLx, COINx, SPYx, etc.).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticker: {
+          type: 'string',
+          description: 'Optional equity ticker filter (e.g., "NVDA", "TSLA", "AAPL", "SPY").',
+        },
+        limit: {
+          type: 'number',
+          description: 'Maximum number of tokenized stocks to return (1-50, default 15).',
+        },
+      },
+      required: [],
+    },
+  },
 ] as const;
 
 const SOLANA_MAINNET_RPC =
@@ -5483,6 +5609,73 @@ async function executeMcpToolCall(
                     }
                   : { status: 'wallet_or_non_mint_account' },
                 updatedAt: new Date().toISOString(),
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    }
+
+    if (name === 'coingecko_longtail_megafilter') {
+      const rawMode = String(args.mode ?? 'all').trim().toLowerCase();
+      const mode: 'trending' | 'new' | 'all' =
+        rawMode === 'trending' || rawMode === 'new' ? rawMode : 'all';
+      const minLiquidityUsd = Math.max(0, Number(args.minLiquidityUsd ?? 5000) || 0);
+      const minVolume24hUsd = Math.max(0, Number(args.minVolume24hUsd ?? 1000) || 0);
+      const maxAgeHours = Math.max(0, Number(args.maxAgeHours ?? 0) || 0);
+      const limit = Math.min(30, Math.max(1, Number(args.limit ?? 10) || 10));
+      const res = await fetchCoinGeckoLongTailPools({
+        mode,
+        minLiquidityUsd,
+        minVolume24hUsd,
+        maxAgeHours,
+        limit,
+      });
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                source: 'CoinGecko Analyst API (Solana Onchain Megafilter)',
+                apiTier: res.apiTier,
+                count: res.pools.length,
+                pools: res.pools,
+                updatedAt: new Date(res.updatedAt).toISOString(),
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    }
+
+    if (name === 'coingecko_tokenized_stocks') {
+      const ticker = String(args.ticker ?? '').trim().toUpperCase().replace(/X$/i, '');
+      const limit = Math.min(50, Math.max(1, Number(args.limit ?? 15) || 15));
+      const res = await fetchCoinGeckoTokenizedStocks();
+      const filtered = ticker
+        ? res.stocks.filter(
+            (s) =>
+              s.baseTicker.toUpperCase() === ticker ||
+              s.symbol.toUpperCase().includes(ticker) ||
+              s.name.toUpperCase().includes(ticker),
+          )
+        : res.stocks;
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                source: 'CoinGecko Analyst API (Tokenized Stocks on Solana)',
+                apiTier: res.apiTier,
+                count: Math.min(limit, filtered.length),
+                stocks: filtered.slice(0, limit),
+                updatedAt: new Date(res.updatedAt).toISOString(),
               },
               null,
               2,

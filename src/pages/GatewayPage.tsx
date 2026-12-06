@@ -16,6 +16,8 @@ interface CatalogEndpoint {
 
 const TESTABLE_ENDPOINTS = [
   { label: 'POST /api/mcp · tools/list', path: '/api/mcp', method: 'POST' as const, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } },
+  { label: 'GET /api/coingecko/longtail', path: '/api/coingecko/longtail', method: 'GET' as const },
+  { label: 'GET /api/coingecko/stocks', path: '/api/coingecko/stocks', method: 'GET' as const },
   { label: 'GET /api/solana/perps', path: '/api/solana/perps', method: 'GET' as const },
   { label: 'GET /api/solana/predictions', path: '/api/solana/predictions', method: 'GET' as const },
   { label: 'GET /api/tokens-xyz/curated', path: '/api/tokens-xyz/curated', method: 'GET' as const },
@@ -24,6 +26,8 @@ const TESTABLE_ENDPOINTS = [
 ];
 
 const MCP_TOOLS = [
+  { name: 'coingecko_longtail_megafilter', provider: 'CoinGecko', desc: 'Screen Solana long-tail trending & new DEX pools via CoinGecko Analyst API.', args: { mode: 'all', minLiquidityUsd: 10000, limit: 6 } },
+  { name: 'coingecko_tokenized_stocks', provider: 'CoinGecko', desc: 'Live CoinGecko Analyst market & Solana xStocks telemetry (NVDAx, TSLAx, AAPLx, SPYx).', args: { limit: 10 } },
   { name: 'solana_perps_markets', provider: 'Drift Protocol', desc: 'Live Drift & Jupiter Solana Perps funding rates, mark prices & open interest.', args: {} },
   { name: 'tokens_xyz_audit', provider: 'Tokens.xyz', desc: 'Solana token metadata, 0-100 risk score, and canonical SPL mints.', args: { symbolOrMint: 'SOL' } },
   { name: 'solana_prediction_markets', provider: 'Jupiter Predict', desc: 'Live Solana binary event markets, Yes/No odds & volume.', args: {} },
