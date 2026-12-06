@@ -110,8 +110,10 @@ export function TokenDetailModal({ symbol, initialData, onClose }: TokenDetailMo
   const [equityLoading, setEquityLoading] = useState(false);
   const [equityError, setEquityError] = useState<string | null>(null);
 
-  /** Is the open symbol a TradFi equity rather than a crypto token? */
-  const isStonk = symbol ? isEquitySymbol(symbol) : false;
+  /** Is the open symbol a TradFi equity rather than a crypto/tokenized-stock token? */
+  const isStonk = symbol
+    ? isEquitySymbol(symbol) && !initialData?.coingeckoId && !initialData?.mint
+    : false;
   const isSolanaMint = symbol ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(symbol.trim()) : false;
 
   /** Always default to the Price tab and reset stale detail when opening a new token. */
