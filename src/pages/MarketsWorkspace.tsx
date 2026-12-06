@@ -578,11 +578,13 @@ function Sparkline({
 export default function MarketsWorkspace() {
   const navigate = useNavigate();
   const { openTokenModal, closeTokenModal, tokenModalSymbol, tokenModalSeed } = useWorkspace();
-  const { snapshot, native, bySymbol, loading } = useMarketData();
+  const { snapshot, native, bySymbol, loading, refresh } = useMarketData();
 
   const [coinCategory, setCoinCategory] = useState<CoinCategory>('all');
   const [cgStocks, setCgStocks] = useState<MarketCoin[]>([]);
   const [cgHeatmapCoins, setCgHeatmapCoins] = useState<MarketCoin[]>([]);
+  const [liveEnabled, setLiveEnabled] = useState(true);
+  const [liveTicks, setLiveTicks] = useState<Record<string, number>>({});
 
   useEffect(() => {
     const loadHeatmap = () => {
@@ -786,8 +788,43 @@ export default function MarketsWorkspace() {
 
   const [matrixRef, matrixWidth] = useElementWidth<HTMLDivElement>();
 
-  /* ── The heatmap items (live CoinGecko Analyst /coins/markets) ── */
-  const heatmapSourceCoins = cgHeatmapCoins.length > 0 ? cgHeatmapCoins : coins;
+  /* ── The heatmap items (live CoinGecko Analyst + 1s SSE ticks) ── */
+  const baseHeatmapCoins = cgHeatmapCoins.length > 0 ? cgHeatmapCoins : coins;
+  const { heatmapSourceCoins, liveMarketCapDelta } = useMemo(() => {
+    let delta = 0;
+    const merged = baseHeatmapCoins.map((c) => {
+      const livePx = liveTicks[c.symbol.toUpperCase()];
+      if (!livePx || livePx <= 0 || c.price <= 0 || livePx === c.price) return c;
+      const ratio = livePx / c.price;
+      const nextCap = c.marketCap > 0 ? c.marketCap * ratio : c.marketCap;
+      if (c.marketCap > 0) delta += nextCap - c.marketCap;
+      const pctDelta = (ratio - 1) * 100;
+      return {
+        ...c,
+        price: livePx,
+        marketCap: nextCap,
+        change24h: c.change24h + pctDelta,
+        change1h: c.change1h + pctDelta,
+      };
+    });
+    return { heatmapSourceCoins: merged, liveMarketCapDelta: delta };
+  }, [baseHeatmapCoins, liveTicks]);
+
+  const liveSnapshot = useMemo(() => {
+    if (!snapshot) return null;
+    if (liveMarketCapDelta === 0) return snapshot;
+    const baseCap = snapshot.global.totalMarketCap || 1;
+    const nextCap = Math.max(0, baseCap + liveMarketCapDelta);
+    const capDeltaPct = (liveMarketCapDelta / baseCap) * 100;
+    return {
+      ...snapshot,
+      global: {
+        ...snapshot.global,
+        totalMarketCap: nextCap,
+        marketCapChange24h: snapshot.global.marketCapChange24h + capDeltaPct,
+      },
+    };
+  }, [snapshot, liveMarketCapDelta]);
 
   const treemapItems = useMemo<TreemapItem[]>(
     () =>
@@ -1030,13 +1067,82 @@ export default function MarketsWorkspace() {
     [allCoins, safePage],
   );
 
-  /* ── The clock in the subtitle ────────────────────────────── */
+  /* ── The clock & 1-second live SSE stream ─────────────────── */
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (!liveEnabled) return;
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
-  }, []);
+  }, [liveEnabled]);
+
+  useEffect(() => {
+    if (!liveEnabled || typeof EventSource === 'undefined') return;
+    const es = new EventSource('/api/markets/stream');
+    const applyFlowRows = (
+      rows?: Array<{
+        id: string;
+        tag: string;
+        symbol?: string;
+        icon?: string;
+        change?: number;
+        title: string;
+        clock: string;
+        at?: number;
+      }>,
+    ) => {
+      if (!Array.isArray(rows) || rows.length === 0) return;
+      setMoves(
+        rows.map((r) => ({
+          id: String(r.id),
+          clock: r.clock,
+          at: Number(r.at ?? Date.now()),
+          kind:
+            r.tag === 'OI'
+              ? 'OI'
+              : r.tag === 'Crypto Big Moves'
+                ? 'Crypto Big Moves'
+                : 'Price',
+          symbol: r.symbol ?? 'BTC',
+          change: Number(r.change ?? 0),
+          headline: r.title,
+          icon: r.icon,
+        })),
+      );
+    };
+
+    const handleStreamPayload = (raw: string) => {
+      try {
+        const data = JSON.parse(raw) as {
+          updatedAt?: number;
+          ticks?: Record<string, number>;
+          flow?: { rows?: Parameters<typeof applyFlowRows>[0] };
+        };
+        if (data.ticks && Object.keys(data.ticks).length > 0) {
+          setLiveTicks((prev) => ({ ...prev, ...data.ticks }));
+        }
+        if (data.flow?.rows) applyFlowRows(data.flow.rows);
+        if (data.updatedAt) setNow(data.updatedAt);
+      } catch {
+        // ignore malformed SSE frame
+      }
+    };
+
+    const onSnapshot = (e: MessageEvent) => handleStreamPayload(e.data);
+    const onTick = (e: MessageEvent) => handleStreamPayload(e.data);
+
+    es.addEventListener('snapshot', onSnapshot as EventListener);
+    es.addEventListener('tick', onTick as EventListener);
+
+    const liqTimer = window.setInterval(() => {
+      void refresh();
+    }, 3_000);
+
+    return () => {
+      es.close();
+      window.clearInterval(liqTimer);
+    };
+  }, [liveEnabled, refresh]);
 
   const updatedAt = snapshot?.updatedAt ?? now;
 
@@ -1088,19 +1194,25 @@ export default function MarketsWorkspace() {
               onChange={setExcludeStables}
               label="Exclude stables etc."
             />
-            <span
-              className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold"
+            <button
+              type="button"
+              onClick={() => setLiveEnabled((v) => !v)}
+              aria-pressed={liveEnabled}
+              title={liveEnabled ? 'Pause 1s live stream' : 'Resume 1s live stream'}
+              className="flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-opacity hover:opacity-85"
               style={{
-                background: 'color-mix(in srgb, var(--up) 12%, var(--surface-card))',
-                color: 'var(--up)',
+                background: liveEnabled
+                  ? 'color-mix(in srgb, var(--up) 12%, var(--surface-card))'
+                  : 'var(--surface-sunken)',
+                color: liveEnabled ? 'var(--up)' : 'var(--text-tertiary)',
               }}
             >
               <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ background: 'var(--up)' }}
+                className={`h-1.5 w-1.5 rounded-full ${liveEnabled ? 'animate-pulse' : ''}`}
+                style={{ background: liveEnabled ? 'var(--up)' : 'var(--text-quaternary)' }}
               />
-              Live
-            </span>
+              {liveEnabled ? 'Live' : 'Paused'}
+            </button>
           </div>
         </header>
 
@@ -1113,18 +1225,18 @@ export default function MarketsWorkspace() {
         */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1fr_0.84fr] lg:items-stretch">
           <MarketCapCard
-            snapshot={snapshot}
+            snapshot={liveSnapshot ?? snapshot}
             mode={capMode}
             onMode={setCapMode}
             onOpenHistory={() => openHistory('marketCap')}
           />
           <FearGreedCard
-            snapshot={snapshot}
+            snapshot={liveSnapshot ?? snapshot}
             history={fngHistory}
             onOpenHistory={() => openHistory('fearGreed')}
           />
           <LiquidationsCard
-            snapshot={snapshot}
+            snapshot={liveSnapshot ?? snapshot}
             history={liqHistory}
             onOpenHistory={() => openHistory('liquidations')}
           />
@@ -1214,7 +1326,7 @@ export default function MarketsWorkspace() {
               />
               <div className="flex min-h-0 flex-1 flex-col">
                 <LiquidationsPanel
-                  snapshot={snapshot}
+                  snapshot={liveSnapshot ?? snapshot}
                   liqWindow={liqWindow}
                   onOpen={openTokenModal}
                 />

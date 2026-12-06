@@ -292,6 +292,20 @@ function Tile({
   const up = node.change > 0;
   const down = node.change < 0;
 
+  const prevPriceRef = useRef(node.price);
+  const [tickFlash, setTickFlash] = useState<'up' | 'down' | null>(null);
+
+  useEffect(() => {
+    const prev = prevPriceRef.current;
+    if (prev > 0 && node.price > 0 && node.price !== prev) {
+      setTickFlash(node.price > prev ? 'up' : 'down');
+      prevPriceRef.current = node.price;
+      const timer = window.setTimeout(() => setTickFlash(null), 300);
+      return () => window.clearTimeout(timer);
+    }
+    prevPriceRef.current = node.price;
+  }, [node.price]);
+
   /**
    * The tile's background.
    *
@@ -427,12 +441,22 @@ function Tile({
   const showName =
     showPrice && innerH - finalSymbolSize * 1.12 - changeH - priceH > captionSize * 1.6;
 
+  const flashShadow =
+    tickFlash === 'up'
+      ? 'inset 0 0 0 2px rgba(16, 185, 129, 0.85), inset 0 0 24px rgba(16, 185, 129, 0.25)'
+      : tickFlash === 'down'
+        ? 'inset 0 0 0 2px rgba(239, 68, 68, 0.85), inset 0 0 24px rgba(239, 68, 68, 0.25)'
+        : 'inset 0 0 0 0.5px var(--bg-surface)';
+
   return (
     <button
       type="button"
+      data-symbol={node.symbol}
+      data-price={node.price}
+      data-flash={tickFlash ?? undefined}
       onClick={() => onOpen(node.symbol)}
       title={`${node.name} · ${formatMatrixPrice(node.price)} · ${node.change >= 0 ? '+' : ''}${node.change.toFixed(2)}%`}
-      className="absolute box-border flex flex-col items-start overflow-hidden text-left transition-[filter] hover:brightness-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--text-primary)]"
+      className="absolute box-border flex flex-col items-start overflow-hidden text-left transition-[filter,box-shadow] duration-300 hover:brightness-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--text-primary)]"
       style={{
         left: `${(node.x / layoutWidth) * 100}%`,
         top: `${(node.y / layoutHeight) * 100}%`,
@@ -443,7 +467,7 @@ function Tile({
         padding: pad,
         background,
         color: textColor,
-        boxShadow: 'inset 0 0 0 0.5px var(--bg-surface)',
+        boxShadow: flashShadow,
         gap: 0,
       }}
     >

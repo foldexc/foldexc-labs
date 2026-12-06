@@ -3126,6 +3126,133 @@ app.get('/api/coingecko/heatmap', async (_req, res) => {
   }
 });
 
+/**
+ * 1-second live spot/perp ticker aggregator (Hyperliquid allMids + Jupiter v2).
+ * Cached for 800ms so concurrent SSE clients share one upstream burst per second.
+ */
+let liveTicksCache: { at: number; ticks: Record<string, number> } | null = null;
+const JUPITER_STREAM_MINTS: Record<string, string> = {
+  SOL: 'So11111111111111111111111111111111111111112',
+  JUP: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+  BONK: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+  WIF: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+  PYTH: 'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3',
+  RENDER: 'rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof',
+};
+
+async function fetchLiveSpotTicks(): Promise<Record<string, number>> {
+  const now = Date.now();
+  if (liveTicksCache && now - liveTicksCache.at < 800) {
+    return liveTicksCache.ticks;
+  }
+
+  const ticks: Record<string, number> = {};
+  const [hlRes, jupRes] = await Promise.allSettled([
+    fetch('https://api.hyperliquid.xyz/info', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'allMids' }),
+      signal: AbortSignal.timeout(1200),
+    }).then((r) => (r.ok ? (r.json() as Promise<Record<string, string>>) : null)),
+    fetch(`https://api.jup.ag/price/v2?ids=${Object.values(JUPITER_STREAM_MINTS).join(',')}`, {
+      signal: AbortSignal.timeout(1200),
+    }).then((r) =>
+      r.ok
+        ? (r.json() as Promise<{ data?: Record<string, { price?: string | number }> }>)
+        : null,
+    ),
+  ]);
+
+  if (hlRes.status === 'fulfilled' && hlRes.value && typeof hlRes.value === 'object') {
+    for (const [sym, rawPx] of Object.entries(hlRes.value)) {
+      if (sym.startsWith('@')) continue;
+      const px = Number(rawPx);
+      if (Number.isFinite(px) && px > 0) {
+        const cleanSym = sym.replace(/^k/, '').toUpperCase();
+        ticks[cleanSym] = px;
+      }
+    }
+  }
+
+  if (jupRes.status === 'fulfilled' && jupRes.value?.data) {
+    for (const [sym, mint] of Object.entries(JUPITER_STREAM_MINTS)) {
+      const px = Number(jupRes.value.data[mint]?.price);
+      if (Number.isFinite(px) && px > 0) {
+        ticks[sym] = px;
+      }
+    }
+  }
+
+  if (Object.keys(ticks).length > 0) {
+    liveTicksCache = { at: now, ticks };
+  }
+  return liveTicksCache?.ticks ?? ticks;
+}
+
+/**
+ * GET /api/markets/stream — 1-second Server-Sent Events stream of live
+ * CoinGecko Analyst heatmap + Hyperliquid/Jupiter spot/perp ticks + flow/liquidations.
+ */
+app.get('/api/markets/stream', async (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  let closed = false;
+  req.on('close', () => {
+    closed = true;
+  });
+
+  const sendEvent = (event: string, data: unknown) => {
+    if (closed || res.writableEnded) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  try {
+    const [heatmap, ticks] = await Promise.all([
+      fetchCoinGeckoHeatmap().catch(() => null),
+      fetchLiveSpotTicks().catch(() => ({})),
+    ]);
+    sendEvent('snapshot', {
+      updatedAt: Date.now(),
+      coins: heatmap?.coins ?? [],
+      ticks,
+      flow: flowCache?.payload ?? null,
+    });
+  } catch {
+    sendEvent('tick', { updatedAt: Date.now(), ticks: {} });
+  }
+
+  let count = 0;
+  const maxTicks = 24;
+  const interval = setInterval(async () => {
+    if (closed || res.writableEnded) {
+      clearInterval(interval);
+      return;
+    }
+    count += 1;
+    try {
+      const ticks = await fetchLiveSpotTicks();
+      const payload: Record<string, unknown> = {
+        updatedAt: Date.now(),
+        ticks,
+      };
+      if (count % 4 === 0 && flowCache?.payload) {
+        payload.flow = flowCache.payload;
+      }
+      sendEvent('tick', payload);
+    } catch {
+      sendEvent('tick', { updatedAt: Date.now(), ticks: {} });
+    }
+    if (count >= maxTicks) {
+      clearInterval(interval);
+      if (!res.writableEnded) res.end();
+    }
+  }, 1000);
+});
+
 app.get('/api/coingecko/battles', async (_req, res) => {
   try {
     const payload = await fetchCoinGeckoCrossAssetBattles();
