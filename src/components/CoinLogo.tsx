@@ -442,7 +442,7 @@ function normalizeIpfsUrls(rawUrl: string): string[] {
       cidPath = `${subMatch[1]}${subMatch[2] ?? ''}`;
     } else {
       const pathMatch = url.match(/^(?:https?:\/\/[^/]+)?\/ipfs\/(.+)$/i);
-      if (pathMatch && (/ipfs\.io|cf-ipfs\.com|cloudflare-ipfs\.com|nftstorage/i.test(url) || url.startsWith('/ipfs/'))) {
+      if (pathMatch && (/ipfs\.io|cf-ipfs\.com|cloudflare-ipfs\.com|nftstorage|dweb\.link/i.test(url) || url.startsWith('/ipfs/'))) {
         cidPath = pathMatch[1];
       }
     }
