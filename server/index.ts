@@ -72,7 +72,9 @@ import {
   fetchCoinGeckoCrossAssetBattles,
   fetchCoinGeckoLongTailPools,
   fetchCoinGeckoPoolOhlcv,
+  fetchCoinGeckoTokenDetailFallback,
   fetchCoinGeckoTokenizedStocks,
+  fetchCoinGeckoTokenOhlcvByMint,
   getCoinGeckoTier,
   runCoinGeckoAlphaHunter,
 } from './coingeckoService';
@@ -2499,6 +2501,38 @@ app.get('/api/token/:symbol', async (req, res) => {
 
   try {
     const detail = await loadTokenDetail(symbol, timeframe);
+    const needsCoinGecko =
+      !detail ||
+      detail.series.length < 2 ||
+      (detail.coin.price <= 0 && detail.coin.volume24h <= 0);
+    if (needsCoinGecko) {
+      const cgDetail = await fetchCoinGeckoTokenDetailFallback(symbol, timeframe).catch(() => null);
+      if (cgDetail) {
+        if (!detail) {
+          return res.json({ source: 'CoinGecko Analyst', ...cgDetail });
+        }
+        return res.json({
+          source: detail.series.length >= 2 ? 'eqn.news + Binance' : 'CoinGecko Analyst',
+          ...detail,
+          coin: {
+            ...detail.coin,
+            price: detail.coin.price > 0 ? detail.coin.price : cgDetail.coin.price,
+            marketCap: detail.coin.marketCap > 0 ? detail.coin.marketCap : cgDetail.coin.marketCap,
+            fdv: detail.coin.fdv > 0 ? detail.coin.fdv : cgDetail.coin.fdv,
+            volume24h: detail.coin.volume24h > 0 ? detail.coin.volume24h : cgDetail.coin.volume24h,
+            change1h: detail.coin.change1h !== 0 ? detail.coin.change1h : cgDetail.coin.change1h,
+            change24h: detail.coin.change24h !== 0 ? detail.coin.change24h : cgDetail.coin.change24h,
+            change7d: detail.coin.change7d !== 0 ? detail.coin.change7d : cgDetail.coin.change7d,
+            circulating: detail.coin.circulating > 0 ? detail.coin.circulating : cgDetail.coin.circulating,
+            low7d: detail.coin.low7d > 0 ? detail.coin.low7d : cgDetail.coin.low7d,
+            high7d: detail.coin.high7d > 0 ? detail.coin.high7d : cgDetail.coin.high7d,
+            icon: detail.coin.icon || cgDetail.coin.icon,
+          },
+          series: detail.series.length >= 2 ? detail.series : cgDetail.series,
+          chartSource: detail.series.length >= 2 ? detail.chartSource : cgDetail.chartSource,
+        });
+      }
+    }
     if (!detail) {
       return res.status(404).json({ error: 'token_not_found', symbol });
     }
@@ -3045,20 +3079,23 @@ app.get('/api/coingecko/stocks', async (_req, res) => {
 
 app.get('/api/coingecko/ohlcv', async (req, res) => {
   const pairAddress = String(req.query.pair ?? req.query.pool ?? req.query.pairAddress ?? '').trim();
-  if (!pairAddress) {
-    res.status(400).json({ error: 'missing_pair', message: 'Query parameter `pair` is required.' });
+  const mint = String(req.query.mint ?? '').trim();
+  if (!pairAddress && !mint) {
+    res.status(400).json({ error: 'missing_pair', message: 'Query parameter `pair` or `mint` is required.' });
     return;
   }
   const rawTf = String(req.query.tf ?? req.query.timeframe ?? '1h').trim().toLowerCase();
   const tf: '15m' | '1h' | '4h' | '1d' =
     rawTf === '15m' || rawTf === '1h' || rawTf === '4h' || rawTf === '1d' ? rawTf : '1h';
   try {
-    const payload = await fetchCoinGeckoPoolOhlcv(pairAddress, tf);
+    const payload = pairAddress
+      ? await fetchCoinGeckoPoolOhlcv(pairAddress, tf)
+      : await fetchCoinGeckoTokenOhlcvByMint(mint, tf);
     res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=20');
     res.json(payload);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'coingecko_ohlcv_unavailable';
-    res.status(502).json({ error: 'coingecko_ohlcv_unavailable', message, pairAddress, timeframe: tf, series: [] });
+    res.status(502).json({ error: 'coingecko_ohlcv_unavailable', message, pairAddress, mint, timeframe: tf, series: [] });
   }
 });
 
@@ -3133,28 +3170,31 @@ app.post('/api/coingecko/basket', async (req, res) => {
 
 app.get('/api/explore/ohlcv', async (req, res) => {
   const pairAddress = String(req.query.pair ?? req.query.pairAddress ?? '').trim();
-  if (!pairAddress) {
-    res.status(400).json({ error: 'missing_pair', message: 'Query parameter `pair` is required.' });
+  const mint = String(req.query.mint ?? '').trim();
+  if (!pairAddress && !mint) {
+    res.status(400).json({ error: 'missing_pair', message: 'Query parameter `pair` or `mint` is required.' });
     return;
   }
   const rawTf = String(req.query.tf ?? req.query.timeframe ?? '1h').trim().toLowerCase();
   const tf: '15m' | '1h' | '4h' | '1d' =
     rawTf === '15m' || rawTf === '1h' || rawTf === '4h' || rawTf === '1d' ? rawTf : '1h';
   try {
-    if (getCoinGeckoTier() === 'coingecko-analyst-pro') {
-      const cgPayload = await fetchCoinGeckoPoolOhlcv(pairAddress, tf);
-      if (cgPayload.series.length >= 2) {
-        res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=20');
-        res.json(cgPayload);
-        return;
-      }
+    const cgPayload = pairAddress
+      ? await fetchCoinGeckoPoolOhlcv(pairAddress, tf)
+      : await fetchCoinGeckoTokenOhlcvByMint(mint, tf);
+    if (cgPayload.series.length >= 2) {
+      res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=20');
+      res.json(cgPayload);
+      return;
     }
-    const payload = await fetchSolanaPoolOhlcv(pairAddress, tf);
+    const payload = pairAddress
+      ? await fetchSolanaPoolOhlcv(pairAddress, tf)
+      : cgPayload;
     res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=20');
     res.json(payload);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'ohlcv_unavailable';
-    res.status(502).json({ error: 'ohlcv_unavailable', message, pairAddress, timeframe: tf, series: [] });
+    res.status(502).json({ error: 'ohlcv_unavailable', message, pairAddress, mint, timeframe: tf, series: [] });
   }
 });
 

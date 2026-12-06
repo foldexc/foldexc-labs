@@ -177,10 +177,10 @@ export function SolanaTokenModal({
     setOhlcvLoading(true);
   }, [mint]);
 
-  /* ── Fast parallel OHLCV fetch via cached /api/explore/ohlcv (2.5s cap) ── */
+  /* ── Fast parallel OHLCV fetch via cached /api/coingecko/ohlcv (2.5s cap) ── */
   const resolvedPairAddress = data?.pair.pairAddress || initialData?.pairAddress || '';
   useEffect(() => {
-    if (!resolvedPairAddress) {
+    if (!resolvedPairAddress && !mint) {
       setOhlcvLoading(false);
       return;
     }
@@ -192,8 +192,11 @@ export function SolanaTokenModal({
     }, 2_500);
 
     setOhlcvLoading(true);
+    const queryParam = resolvedPairAddress
+      ? `pair=${encodeURIComponent(resolvedPairAddress)}`
+      : `mint=${encodeURIComponent(mint)}`;
     fetch(
-      `/api/explore/ohlcv?pair=${encodeURIComponent(resolvedPairAddress)}&tf=${timeframe}`,
+      `/api/coingecko/ohlcv?${queryParam}&tf=${timeframe}`,
       { signal: controller.signal },
     )
       .then((r) => (r.ok ? r.json() : null))
@@ -218,7 +221,7 @@ export function SolanaTokenModal({
       window.clearTimeout(hardTimer);
       controller.abort();
     };
-  }, [resolvedPairAddress, timeframe]);
+  }, [resolvedPairAddress, mint, timeframe]);
 
   useEffect(() => {
     const reqId = ++requestIdRef.current;

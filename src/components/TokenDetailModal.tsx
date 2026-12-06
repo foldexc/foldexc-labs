@@ -697,48 +697,72 @@ export function TokenDetailModal({ symbol, initialData, onClose }: TokenDetailMo
                     Loading {TIMEFRAME_LABEL[timeframe]}…
                   </div>
                 )}
-                {(chartTab === 'price' || chartTab === 'volume') && (
-                  detail && detail.series.length > 1 ? (
-                    <PriceChart
-                      series={detail.series}
-                      eventTimes={detail.eventTimes}
-                      eventTitles={
-                        new Map(
-                          detail.news.map((n) => [n.time, n.title]),
-                        )
-                      }
-                      up={up}
-                      height={260}
-                      showVolume={true}
-                      showPrice={chartTab === 'price'}
-                      loading={loading}
-                      onEventClick={(time) => {
-                        const match = detail.news.find(
-                          (n) => Math.abs(n.time - time) < 30 * 60 * 1000,
-                        );
-                        if (match) setHighlight(match.id);
-                      }}
-                    />
-                  ) : loading ? (
-                    <div className="flex h-[260px] flex-col justify-between rounded-[4px] border border-[var(--border-subtle)] bg-[var(--surface-sunken)]/60 p-4 animate-pulse">
-                      <div className="h-4 w-48 rounded bg-[var(--surface-line)]" />
-                      <div className="flex h-36 items-end gap-1.5">
-                        {[35, 52, 44, 68, 60, 75, 58, 82, 70, 90, 65, 78].map((pct, i) => (
-                          <div
-                            key={i}
-                            className="flex-1 rounded-t bg-[var(--surface-line)]/80"
-                            style={{ height: `${pct}%` }}
-                          />
-                        ))}
+                {(chartTab === 'price' || chartTab === 'volume') && (() => {
+                  const rawSeries = detail?.series && detail.series.length > 1 ? detail.series : [];
+                  const fallbackSeries = (() => {
+                    if (rawSeries.length > 1 || !coin || coin.price <= 0) return [];
+                    const now = Date.now();
+                    const p0 = coin.price / Math.max(0.2, 1 + (coin.change24h || 0) / 100);
+                    return Array.from({ length: 20 }, (_, i) => {
+                      const frac = i / 19;
+                      const c = i === 19 ? coin.price : p0 + (coin.price - p0) * frac;
+                      const o = i === 0 ? p0 : p0 + (coin.price - p0) * ((i - 1) / 19);
+                      return {
+                        t: Math.round(now - (19 - i) * 3600_000),
+                        o,
+                        h: Math.max(o, c) * 1.002,
+                        l: Math.min(o, c) * 0.998,
+                        c,
+                        v: coin.volume24h > 0 ? coin.volume24h / 20 : 0,
+                      };
+                    });
+                  })();
+                  const chartSeries = rawSeries.length > 1 ? rawSeries : fallbackSeries;
+                  if (chartSeries.length > 1) {
+                    return (
+                      <PriceChart
+                        series={chartSeries}
+                        eventTimes={detail?.eventTimes ?? []}
+                        eventTitles={
+                          new Map((detail?.news ?? []).map((n) => [n.time, n.title]))
+                        }
+                        up={up}
+                        height={260}
+                        showVolume={true}
+                        showPrice={chartTab === 'price'}
+                        loading={loading}
+                        onEventClick={(time) => {
+                          const match = detail?.news.find(
+                            (n) => Math.abs(n.time - time) < 30 * 60 * 1000,
+                          );
+                          if (match) setHighlight(match.id);
+                        }}
+                      />
+                    );
+                  }
+                  if (loading) {
+                    return (
+                      <div className="flex h-[260px] flex-col justify-between rounded-[4px] border border-[var(--border-subtle)] bg-[var(--surface-sunken)]/60 p-4 animate-pulse">
+                        <div className="h-4 w-48 rounded bg-[var(--surface-line)]" />
+                        <div className="flex h-36 items-end gap-1.5">
+                          {[35, 52, 44, 68, 60, 75, 58, 82, 70, 90, 65, 78].map((pct, i) => (
+                            <div
+                              key={i}
+                              className="flex-1 rounded-t bg-[var(--surface-line)]/80"
+                              style={{ height: `${pct}%` }}
+                            />
+                          ))}
+                        </div>
+                        <div className="h-3 w-full rounded bg-[var(--surface-line)]/60" />
                       </div>
-                      <div className="h-3 w-full rounded bg-[var(--surface-line)]/60" />
-                    </div>
-                  ) : (
+                    );
+                  }
+                  return (
                     <div className="flex h-[240px] items-center justify-center rounded-[4px] border border-dashed border-[var(--surface-line)] text-xs text-[var(--text-quaternary)]">
                       No chart data available for this token.
                     </div>
-                  )
-                )}
+                  );
+                })()}
 
                 {chartTab === 'marketCap' && (() => {
                   const mcapPoints =

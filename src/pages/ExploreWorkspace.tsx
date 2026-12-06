@@ -43,6 +43,8 @@ interface SolanaDiscoveryPair {
   boostAmount: number;
   url: string;
   quoteSymbol?: string;
+  sourceTag?: 'CG Pro' | 'Onchain';
+  assetCategory?: 'crypto' | 'stonk';
 }
 
 interface DexScreenerResponse {
@@ -56,11 +58,8 @@ type FilterMode =
   | 'all'
   | 'cg_longtail'
   | 'cg_stocks'
-  | 'boosted'
   | 'trending1h'
   | 'highVol'
-  | 'txz_trending'
-  | 'txz_stocks'
   | 'txz_rwas'
   | 'txz_lsts'
   | 'txz_etfs'
@@ -131,11 +130,8 @@ const FILTERS: Array<{ id: FilterMode; label: string; curatedKey?: string }> = [
   { id: 'all', label: 'All Solana' },
   { id: 'cg_longtail', label: 'Long-Tail Pools' },
   { id: 'cg_stocks', label: 'Tokenized Stocks' },
-  { id: 'boosted', label: 'Top Boosted' },
   { id: 'trending1h', label: 'Trending 1H' },
   { id: 'highVol', label: 'High Volume' },
-  { id: 'txz_trending', label: 'Trending', curatedKey: 'trending' },
-  { id: 'txz_stocks', label: 'Stocks', curatedKey: 'stocks' },
   { id: 'txz_rwas', label: 'RWAs', curatedKey: 'rwas' },
   { id: 'txz_lsts', label: 'LSTs', curatedKey: 'lsts' },
   { id: 'txz_etfs', label: 'ETFs', curatedKey: 'etfs' },
@@ -295,7 +291,79 @@ export function ExploreWorkspace() {
     }
   };
 
-  const allPairs = data?.pairs ?? [];
+  const allPairs = useMemo<SolanaDiscoveryPair[]>(() => {
+    const byKey = new Map<string, SolanaDiscoveryPair>();
+
+    for (const p of data?.pairs ?? []) {
+      const k = (p.mint || p.symbol).toUpperCase();
+      byKey.set(k, p);
+    }
+
+    // Merge CoinGecko Analyst Solana Long-Tail Pools
+    for (const p of cgPools) {
+      const k = (p.baseMint || p.symbol).toUpperCase();
+      const existing = byKey.get(k);
+      if (existing) {
+        if (!existing.sourceTag) existing.sourceTag = 'Onchain';
+        continue;
+      }
+      byKey.set(k, {
+        mint: p.baseMint || p.poolAddress,
+        symbol: p.symbol,
+        name: p.name,
+        icon: p.icon,
+        dexId: p.dexId,
+        pairAddress: p.poolAddress,
+        quoteSymbol: p.quoteSymbol,
+        priceUsd: p.priceUsd,
+        priceChange: p.priceChange,
+        volume24h: p.volume.h24,
+        liquidityUsd: p.liquidityUsd,
+        fdv: p.fdvUsd,
+        marketCap: p.marketCapUsd,
+        buys24h: p.txns24h.buys,
+        sells24h: p.txns24h.sells,
+        txns24h: p.txns24h.buys + p.txns24h.sells,
+        pairCreatedAt: p.poolCreatedAt,
+        boostAmount: p.poolCategory === 'trending' ? 10 : 0,
+        url: p.coingeckoUrl,
+        sourceTag: 'Onchain',
+        assetCategory: 'crypto',
+      });
+    }
+
+    // Merge CoinGecko Analyst Tokenized Stocks on Solana
+    for (const s of cgStocks) {
+      if (s.priceUsd <= 0) continue;
+      const k = (s.mint || s.symbol).toUpperCase();
+      if (byKey.has(k) || byKey.has(s.symbol.toUpperCase())) continue;
+      byKey.set(k, {
+        mint: s.mint || s.symbol,
+        symbol: s.symbol,
+        name: s.name,
+        icon: s.image,
+        dexId: 'xstocks',
+        pairAddress: '',
+        quoteSymbol: 'USDC',
+        priceUsd: s.priceUsd,
+        priceChange: { m5: 0, h1: s.change1h, h6: 0, h24: s.change24h },
+        volume24h: s.volume24h,
+        liquidityUsd: s.marketCap > 0 ? Math.min(s.marketCap * 0.05, 5_000_000) : 0,
+        fdv: s.marketCap,
+        marketCap: s.marketCap,
+        buys24h: 0,
+        sells24h: 0,
+        txns24h: 0,
+        pairCreatedAt: null,
+        boostAmount: 0,
+        url: '',
+        sourceTag: 'CG Pro',
+        assetCategory: 'stonk',
+      });
+    }
+
+    return Array.from(byKey.values());
+  }, [data?.pairs, cgPools, cgStocks]);
 
   const summary = useMemo(() => {
     const totalVolume24h = allPairs.reduce((s, p) => s + p.volume24h, 0);
@@ -312,7 +380,6 @@ export function ExploreWorkspace() {
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     const filtered = allPairs.filter((p) => {
-      if (filter === 'boosted' && p.boostAmount <= 0) return false;
       if (filter === 'trending1h' && p.priceChange.h1 <= 0) return false;
       if (filter === 'highVol' && p.volume24h < 100_000) return false;
       if (!q) return true;
@@ -769,6 +836,10 @@ export function ExploreWorkspace() {
                               logo: item.imageUrl,
                               price: item.price,
                               change24h: item.change24h,
+                              volume24h: item.volume24h,
+                              liquidity: item.liquidity,
+                              marketCap: item.marketCap,
+                              fdv: item.marketCap,
                               mint: item.mint,
                             })
                           }
@@ -976,7 +1047,13 @@ export function ExploreWorkspace() {
                       >
                         <td className="px-4 py-2.5">
                           <div className="flex items-center gap-2.5">
-                            <CoinLogo src={p.icon} symbol={p.symbol} mint={p.mint} size={24} />
+                            <CoinLogo
+                              src={p.icon}
+                              symbol={p.symbol}
+                              mint={p.mint}
+                              category={p.assetCategory ?? 'crypto'}
+                              size={24}
+                            />
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-mono text-[13px] font-bold text-[var(--text-primary)]">
@@ -985,6 +1062,11 @@ export function ExploreWorkspace() {
                                 <span className="rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1 py-[1px] font-mono text-[9.5px] font-semibold uppercase text-[var(--text-tertiary)]">
                                   {formatDexLabel(p.dexId)}
                                 </span>
+                                {p.sourceTag && (
+                                  <span className="rounded-[3px] border border-[#1B4D2E]/30 bg-[#E2E6DC] px-1 py-[1px] font-mono text-[9px] font-bold uppercase text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#1D2620] dark:text-[#86EFAC]">
+                                    {p.sourceTag}
+                                  </span>
+                                )}
                                 {p.boostAmount > 0 && (
                                   <span className="inline-flex items-center gap-0.5 rounded-[3px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-1 py-[1px] font-mono text-[9.5px] font-bold text-[#D97706]">
                                     <Zap className="h-2.5 w-2.5" aria-hidden="true" />
