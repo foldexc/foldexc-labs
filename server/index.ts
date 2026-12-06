@@ -5129,7 +5129,10 @@ app.get('/api/ipfs/*', async (req, res) => {
       // try next IPFS gateway
     }
   }
-  res.status(404).json({ error: 'ipfs_icon_not_found' });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="16" fill="#E2E6DC"/><circle cx="16" cy="16" r="15" fill="none" stroke="#1B4D2E" stroke-opacity="0.25"/><path d="M10 16h12M16 10v12" stroke="#1B4D2E" stroke-width="2" stroke-linecap="round"/></svg>`;
+  res.setHeader('content-type', 'image/svg+xml');
+  res.setHeader('cache-control', 'public, max-age=3600');
+  res.status(200).send(svg);
 });
 
 /**
