@@ -1069,14 +1069,14 @@ export async function fetchCoinGeckoCrossAssetBattles(): Promise<{
   ];
 
   // Ensure xStocks/ETFs (especially sp500-xstock which may sit outside category=tokenized-stock) have live CoinGecko Analyst data.
-  const missingCgIds = targets
-    .filter(
-      (t) =>
-        !stocksRes.stocks.some(
-          (s) => s.baseTicker.toUpperCase() === t.base || s.symbol.toUpperCase().startsWith(t.base),
-        ),
-    )
-    .map((t) => t.cgId);
+  const findLiveStockMatch = (base: string) =>
+    stocksRes.stocks.find(
+      (s) =>
+        s.priceUsd > 0 &&
+        (s.baseTicker.toUpperCase() === base || s.symbol.toUpperCase().startsWith(base)),
+    );
+
+  const missingCgIds = targets.filter((t) => !findLiveStockMatch(t.base)).map((t) => t.cgId);
 
   const directMarketById = new Map<string, { priceUsd: number; change24h: number; volume24h: number; symbol: string }>();
   if (missingCgIds.length > 0) {
@@ -1112,9 +1112,7 @@ export async function fetchCoinGeckoCrossAssetBattles(): Promise<{
   const tomorrowIso = new Date(Date.now() + 24 * 3600_000).toISOString().slice(0, 10);
 
   const battles: CrossAssetBattleMarket[] = targets.map((t, idx) => {
-    const match = stocksRes.stocks.find(
-      (s) => s.baseTicker.toUpperCase() === t.base || s.symbol.toUpperCase().startsWith(t.base),
-    );
+    const match = findLiveStockMatch(t.base);
     const direct = directMarketById.get(t.cgId);
     const stockChange24h = Number((match?.change24h ?? direct?.change24h ?? 0).toFixed(2));
     const stockPriceUsd = match?.priceUsd ?? direct?.priceUsd ?? 0;
