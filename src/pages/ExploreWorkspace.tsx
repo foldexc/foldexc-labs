@@ -1026,13 +1026,16 @@ export function ExploreWorkspace() {
                         key={p.mint}
                         onMouseEnter={() =>
                           scheduleHoverPrefetch(() => {
-                            prefetchCoinGeckoOhlcv({
-                              pairAddress: p.pairAddress,
-                              mint: p.mint,
-                              coingeckoId: p.coingeckoId,
-                            });
-                            if (!p.coingeckoId) {
+                            const isMint = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(p.mint);
+                            if (isMint) {
+                              prefetchCoinGeckoOhlcv({
+                                pairAddress: p.pairAddress,
+                                mint: p.mint,
+                                coingeckoId: p.coingeckoId,
+                              });
                               prefetchSolanaToken(p.mint);
+                            } else {
+                              void fetchTokenDetail(p.mint, '1h', p.coingeckoId);
                             }
                           })
                         }
