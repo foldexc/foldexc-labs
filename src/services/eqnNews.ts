@@ -320,6 +320,7 @@ export async function fetchChannelCounts(): Promise<ChannelCounts> {
  */
 export function coinIconUrl(filename: string | undefined): string | undefined {
   if (!filename) return undefined;
+  if (/^(https?:\/\/|\/)/i.test(filename)) return filename;
   return `${GATEWAY}/eqn/icon/${encodeURIComponent(filename)}`;
 }
 

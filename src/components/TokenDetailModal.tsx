@@ -178,28 +178,30 @@ export function TokenDetailModal({ symbol, initialData, onClose }: TokenDetailMo
     }
 
     fetchTokenDetail(symbol, timeframe, initialData?.coingeckoId)
-      .then(async (d) => {
+      .then((d) => {
         if (cancelled || reqId !== requestIdRef.current) return;
+        setDetail(d);
+        setLoading(false);
         if (d.news.length === 0) {
-          try {
-            const nr = await fetch('/api/news?channel=all&limit=60');
-            if (nr.ok) {
-              const nj = (await nr.json()) as {
-                items?: Array<{
-                  id?: string;
-                  no?: string;
-                  time?: number;
-                  published_ts?: number;
-                  title?: string;
-                  en?: string;
-                  source?: string;
-                  channel?: string;
-                  channelLabel?: string;
-                  coins?: unknown[];
-                  url?: string;
-                  summary?: string;
-                }>;
-              };
+          void fetch('/api/news?channel=all&limit=60')
+            .then((nr) => (nr.ok ? nr.json() : null))
+            .then((nj: {
+              items?: Array<{
+                id?: string;
+                no?: string;
+                time?: number;
+                published_ts?: number;
+                title?: string;
+                en?: string;
+                source?: string;
+                channel?: string;
+                channelLabel?: string;
+                coins?: unknown[];
+                url?: string;
+                summary?: string;
+              }>;
+            } | null) => {
+              if (!nj || cancelled || reqId !== requestIdRef.current) return;
               const symUpper = (d.coin?.symbol || symbol).toUpperCase();
               const nameUpper = (d.coin?.name || '').trim().toUpperCase();
               const symRegex = new RegExp(`\\b${symUpper.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
@@ -227,25 +229,24 @@ export function TokenDetailModal({ symbol, initialData, onClose }: TokenDetailMo
                   url: String(row.url ?? ''),
                   summary: String(row.summary ?? ''),
                 }));
-              if (matched.length > 0 && !cancelled) {
-                d = {
-                  ...d,
-                  news: matched,
-                  eventTimes: matched.map((m) => m.time),
-                };
+              if (matched.length > 0 && !cancelled && reqId === requestIdRef.current) {
+                setDetail((prev) =>
+                  prev
+                    ? { ...prev, news: matched, eventTimes: matched.map((m) => m.time) }
+                    : { ...d, news: matched, eventTimes: matched.map((m) => m.time) },
+                );
               }
-            }
-          } catch {
-            // keep empty fallback
-          }
+            })
+            .catch(() => {
+              // keep empty fallback
+            });
         }
-        if (!cancelled && reqId === requestIdRef.current) setDetail(d);
       })
       .catch((e: Error) => {
-        if (!cancelled && reqId === requestIdRef.current) setError(e.message);
-      })
-      .finally(() => {
-        if (!cancelled && reqId === requestIdRef.current) setLoading(false);
+        if (!cancelled && reqId === requestIdRef.current) {
+          setError(e.message);
+          setLoading(false);
+        }
       });
 
     return () => {
@@ -370,7 +371,7 @@ export function TokenDetailModal({ symbol, initialData, onClose }: TokenDetailMo
   } | null>(null);
 
   useEffect(() => {
-    if (!symbol) {
+    if (!symbol || isStonk || (initialData?.coingeckoId && !isSolanaMint)) {
       setTxzMeta(null);
       return;
     }
