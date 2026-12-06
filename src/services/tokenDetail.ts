@@ -50,6 +50,7 @@ export interface TokenSeedData {
   dexId?: string;
   pairAddress?: string;
   quoteSymbol?: string;
+  coingeckoId?: string;
   pairCreatedAt?: number | null;
   mint?: string;
   url?: string;
@@ -118,9 +119,12 @@ export interface TokenDetail {
 async function fetchTokenDetailRaw(
   symbol: string,
   timeframe: Timeframe,
+  coingeckoId?: string,
 ): Promise<TokenDetail> {
+  const qs = new URLSearchParams({ timeframe });
+  if (coingeckoId) qs.set('id', coingeckoId);
   const res = await fetch(
-    `${GATEWAY}/token/${encodeURIComponent(symbol)}?timeframe=${timeframe}`,
+    `${GATEWAY}/token/${encodeURIComponent(symbol)}?${qs.toString()}`,
     { cache: 'no-store' },
   );
   if (!res.ok) {
@@ -139,12 +143,16 @@ export function getCachedTokenDetail(
 }
 
 /** Prefetch all remaining timeframes for a symbol in parallel in the background. */
-export function prefetchTokenTimeframes(symbol: string, activeTimeframe: Timeframe): void {
+export function prefetchTokenTimeframes(
+  symbol: string,
+  activeTimeframe: Timeframe,
+  coingeckoId?: string,
+): void {
   prefetchOtherTimeframes(
     TIMEFRAMES,
     activeTimeframe,
     (tf) => makeOhlcvKey('token', symbol, tf),
-    (tf) => fetchTokenDetailRaw(symbol, tf),
+    (tf) => fetchTokenDetailRaw(symbol, tf, coingeckoId),
   );
 }
 
@@ -152,20 +160,47 @@ export function prefetchTokenTimeframes(symbol: string, activeTimeframe: Timefra
 export async function fetchTokenDetail(
   symbol: string,
   timeframe: Timeframe = '1h',
+  coingeckoId?: string,
 ): Promise<TokenDetail> {
   const key = makeOhlcvKey('token', symbol, timeframe);
   const cached = getCachedOhlcv<TokenDetail>(key);
   if (cached) {
     if (cached.stale) {
-      void fetchAndCacheOhlcv(key, () => fetchTokenDetailRaw(symbol, timeframe));
+      void fetchAndCacheOhlcv(key, () => fetchTokenDetailRaw(symbol, timeframe, coingeckoId));
     }
-    prefetchTokenTimeframes(symbol, timeframe);
+    prefetchTokenTimeframes(symbol, timeframe, coingeckoId);
     return cached.data;
   }
 
-  const fresh = await fetchAndCacheOhlcv(key, () => fetchTokenDetailRaw(symbol, timeframe));
-  prefetchTokenTimeframes(symbol, timeframe);
+  const fresh = await fetchAndCacheOhlcv(key, () => fetchTokenDetailRaw(symbol, timeframe, coingeckoId));
+  prefetchTokenTimeframes(symbol, timeframe, coingeckoId);
   return fresh;
+}
+
+/** Pre-warm CoinGecko OHLCV cache on row hover so modal opens in <300ms. */
+export function prefetchCoinGeckoOhlcv(opts: {
+  pairAddress?: string;
+  mint?: string;
+  coingeckoId?: string;
+  timeframe?: Timeframe;
+}): void {
+  const tf = opts.timeframe ?? '1h';
+  const param = opts.pairAddress
+    ? `pair=${encodeURIComponent(opts.pairAddress)}`
+    : opts.coingeckoId
+      ? `id=${encodeURIComponent(opts.coingeckoId)}`
+      : opts.mint
+        ? `mint=${encodeURIComponent(opts.mint)}`
+        : '';
+  if (!param) return;
+  const key = makeOhlcvKey('cg-ohlcv', param, tf);
+  const cached = getCachedOhlcv<unknown>(key);
+  if (cached && !cached.stale) return;
+  void fetchAndCacheOhlcv(key, async () => {
+    const res = await fetch(`${GATEWAY}/coingecko/ohlcv?${param}&tf=${tf}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  });
 }
 
 /** Warm the Solana token detail cache on row hover before click. */

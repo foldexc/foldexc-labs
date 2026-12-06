@@ -582,6 +582,69 @@ export default function MarketsWorkspace() {
 
   const [coinCategory, setCoinCategory] = useState<CoinCategory>('all');
   const [cgStocks, setCgStocks] = useState<MarketCoin[]>([]);
+  const [cgHeatmapCoins, setCgHeatmapCoins] = useState<MarketCoin[]>([]);
+
+  useEffect(() => {
+    const loadHeatmap = () => {
+      fetch('/api/coingecko/heatmap')
+        .then((r) => (r.ok ? r.json() : null))
+        .then(
+          (
+            j: {
+              coins?: Array<{
+                id: string;
+                symbol: string;
+                name: string;
+                rank: number;
+                price: number;
+                marketCap: number;
+                volume24h: number;
+                change1h: number;
+                change24h: number;
+                change7d: number;
+                low7d: number;
+                high7d: number;
+                circulating: number;
+                maxSupply: number;
+                icon: string;
+              }>;
+            } | null,
+          ) => {
+            if (!Array.isArray(j?.coins) || j.coins.length === 0) return;
+            setCgHeatmapCoins(
+              j.coins.map((c) => ({
+                id: c.id,
+                symbol: c.symbol,
+                name: c.name,
+                rank: c.rank,
+                price: c.price,
+                marketCap: c.marketCap,
+                volume24h: c.volume24h,
+                change1h: c.change1h,
+                change24h: c.change24h,
+                change7d: c.change7d,
+                low7d: c.low7d,
+                high7d: c.high7d,
+                circulating: c.circulating,
+                maxSupply: c.maxSupply,
+                spark: [],
+                icon: c.icon,
+                pair: `${c.symbol}/USD`,
+                onBinance: false,
+                group: 0,
+                assetType: 'crypto',
+                instrument: '',
+                underlying: c.symbol,
+              })),
+            );
+          },
+        )
+        .catch(() => undefined);
+    };
+    loadHeatmap();
+    const t = window.setInterval(loadHeatmap, 30_000);
+    return () => window.clearInterval(t);
+  }, []);
 
   useEffect(() => {
     fetch('/api/coingecko/stocks')
@@ -723,11 +786,12 @@ export default function MarketsWorkspace() {
 
   const [matrixRef, matrixWidth] = useElementWidth<HTMLDivElement>();
 
-  /* ── The heatmap items ────────────────────────────────────── */
+  /* ── The heatmap items (live CoinGecko Analyst /coins/markets) ── */
+  const heatmapSourceCoins = cgHeatmapCoins.length > 0 ? cgHeatmapCoins : coins;
 
   const treemapItems = useMemo<TreemapItem[]>(
     () =>
-      coins.slice(0, heatmapSize).map((c) => ({
+      heatmapSourceCoins.slice(0, heatmapSize).map((c) => ({
         id: c.id,
         value: Math.max(1, c.marketCap),
         change: changeOf(c),
@@ -737,7 +801,7 @@ export default function MarketsWorkspace() {
         icon: c.icon,
         marketCap: c.marketCap,
       })),
-    [coins, heatmapSize, changeOf],
+    [heatmapSourceCoins, heatmapSize, changeOf],
   );
 
   /* ── The live market-moves feed (/api/markets/flow, 4s poll) ─ */
@@ -1135,7 +1199,7 @@ export default function MarketsWorkspace() {
                   </div>
                 </div>
                 <p className="text-[12px]" style={{ color: 'var(--text-quaternary)' }}>
-                  {heatmapSummary(coins, heatmapSize, changeOf)}
+                  {heatmapSummary(heatmapSourceCoins, heatmapSize, changeOf)}
                 </p>
               </div>
             </Card>

@@ -13,7 +13,11 @@ import { useWorkspace } from '../context/WorkspaceProvider';
 import { CoinLogo } from '../components/CoinLogo';
 import { CustomBasketModal } from '../components/CustomBasketModal';
 import { formatUsdCompact } from '../services/eqnNews';
-import { fetchTokenDetail, prefetchSolanaToken } from '../services/tokenDetail';
+import {
+  fetchTokenDetail,
+  prefetchCoinGeckoOhlcv,
+  prefetchSolanaToken,
+} from '../services/tokenDetail';
 
 /**
  * Explore Workspace — 100% Real-Data Solana DexScreener Discovery Terminal.
@@ -43,6 +47,7 @@ interface SolanaDiscoveryPair {
   boostAmount: number;
   url: string;
   quoteSymbol?: string;
+  coingeckoId?: string;
   sourceTag?: 'CG Pro' | 'Onchain';
   assetCategory?: 'crypto' | 'stonk';
 }
@@ -357,6 +362,7 @@ export function ExploreWorkspace() {
         pairCreatedAt: null,
         boostAmount: 0,
         url: '',
+        coingeckoId: s.id,
         sourceTag: 'CG Pro',
         assetCategory: 'stonk',
       });
@@ -1019,7 +1025,16 @@ export function ExploreWorkspace() {
                       <tr
                         key={p.mint}
                         onMouseEnter={() =>
-                          scheduleHoverPrefetch(() => prefetchSolanaToken(p.mint))
+                          scheduleHoverPrefetch(() => {
+                            prefetchCoinGeckoOhlcv({
+                              pairAddress: p.pairAddress,
+                              mint: p.mint,
+                              coingeckoId: p.coingeckoId,
+                            });
+                            if (!p.coingeckoId) {
+                              prefetchSolanaToken(p.mint);
+                            }
+                          })
                         }
                         onMouseLeave={cancelHoverPrefetch}
                         onClick={() =>
@@ -1037,6 +1052,7 @@ export function ExploreWorkspace() {
                             dexId: p.dexId,
                             pairAddress: p.pairAddress,
                             quoteSymbol: p.quoteSymbol,
+                            coingeckoId: p.coingeckoId,
                             pairCreatedAt: p.pairCreatedAt,
                             txns24h: { buys: p.buys24h, sells: p.sells24h },
                             mint: p.mint,

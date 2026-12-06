@@ -139,7 +139,7 @@ let stocksInFlight: Promise<{
   apiTier: 'coingecko-analyst-pro' | 'coingecko-public-fallback';
 }> | null = null;
 
-const OHLCV_TTL_MS = 10_000;
+const OHLCV_TTL_MS = 30_000;
 const ohlcvCache = new Map<
   string,
   {
@@ -582,12 +582,223 @@ export async function fetchCoinGeckoTokenOhlcvByMint(
 }
 
 /**
+ * Single-hop CoinGecko OHLC (/coins/{id}/ohlc) + volume merge for tokenized stocks & majors.
+ * Cached for 30s in memory for sub-300ms modal rendering.
+ */
+export async function fetchCoinGeckoCoinOhlc(
+  coinId: string,
+  timeframe: '15m' | '1h' | '4h' | '1d' = '1h',
+): Promise<{
+  coinId: string;
+  timeframe: '15m' | '1h' | '4h' | '1d';
+  source: string;
+  apiTier: 'coingecko-analyst-pro' | 'coingecko-public-fallback';
+  series: CoinGeckoOhlcvBar[];
+  updatedAt: number;
+}> {
+  const cleanId = coinId.trim().toLowerCase();
+  const key = `coin:${cleanId}:${timeframe}`;
+  const cached = ohlcvCache.get(key);
+  if (cached && Date.now() - cached.at < OHLCV_TTL_MS) {
+    return {
+      coinId: cleanId,
+      timeframe,
+      source: cached.series.length >= 2 ? cached.apiTier : 'empty',
+      apiTier: cached.apiTier,
+      series: cached.series,
+      updatedAt: cached.at,
+    };
+  }
+
+  const days = timeframe === '1d' ? 30 : timeframe === '4h' ? 14 : timeframe === '1h' ? 7 : 1;
+  let series: CoinGeckoOhlcvBar[] = [];
+  let apiTier = getCoinGeckoTier();
+
+  if (cleanId) {
+    const [ohlcRes, volRes] = await Promise.allSettled([
+      cgFetchJson<Array<[number, number, number, number, number]>>(
+        `/coins/${encodeURIComponent(cleanId)}/ohlc?vs_currency=usd&days=${days}`,
+        `${CG_PUBLIC_BASE}/coins/${encodeURIComponent(cleanId)}/ohlc?vs_currency=usd&days=${days}`,
+        2_500,
+      ),
+      cgFetchJson<{ total_volumes?: Array<[number, number]> }>(
+        `/coins/${encodeURIComponent(cleanId)}/market_chart?vs_currency=usd&days=${days}`,
+        `${CG_PUBLIC_BASE}/coins/${encodeURIComponent(cleanId)}/market_chart?vs_currency=usd&days=${days}`,
+        2_500,
+      ),
+    ]);
+
+    if (ohlcRes.status === 'fulfilled' && Array.isArray(ohlcRes.value.data)) {
+      apiTier = ohlcRes.value.apiTier;
+      const vols =
+        volRes.status === 'fulfilled' && Array.isArray(volRes.value.data?.total_volumes)
+          ? volRes.value.data.total_volumes
+          : [];
+      const findVol = (t: number) => {
+        if (vols.length === 0) return 0;
+        let best = vols[0];
+        let bestDist = Math.abs((best?.[0] ?? 0) - t);
+        for (const v of vols) {
+          const d = Math.abs((v?.[0] ?? 0) - t);
+          if (d < bestDist) {
+            best = v;
+            bestDist = d;
+          }
+        }
+        return num(best?.[1]);
+      };
+
+      series = ohlcRes.value.data
+        .map((row) => ({
+          t: Number(row[0]),
+          o: Number(row[1]),
+          h: Number(row[2]),
+          l: Number(row[3]),
+          c: Number(row[4]),
+          v: findVol(Number(row[0])),
+        }))
+        .filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0)
+        .sort((a, b) => a.t - b.t);
+    }
+  }
+
+  ohlcvCache.set(key, { at: Date.now(), series, apiTier });
+  return {
+    coinId: cleanId,
+    timeframe,
+    source: series.length >= 2 ? apiTier : 'empty',
+    apiTier,
+    series,
+    updatedAt: Date.now(),
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   Live Market-Cap Heatmap (/api/coingecko/heatmap)
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+export interface CoinGeckoHeatmapCoin {
+  id: string;
+  symbol: string;
+  name: string;
+  rank: number;
+  price: number;
+  marketCap: number;
+  volume24h: number;
+  change1h: number;
+  change24h: number;
+  change7d: number;
+  low7d: number;
+  high7d: number;
+  circulating: number;
+  maxSupply: number;
+  icon: string;
+}
+
+const HEATMAP_TTL_MS = 30_000;
+let heatmapCache: {
+  at: number;
+  coins: CoinGeckoHeatmapCoin[];
+  totalMarketCap: number;
+  upCount: number;
+  downCount: number;
+  apiTier: 'coingecko-analyst-pro' | 'coingecko-public-fallback';
+} | null = null;
+let heatmapInFlight: Promise<{
+  coins: CoinGeckoHeatmapCoin[];
+  totalMarketCap: number;
+  upCount: number;
+  downCount: number;
+  apiTier: 'coingecko-analyst-pro' | 'coingecko-public-fallback';
+  updatedAt: number;
+}> | null = null;
+
+export async function fetchCoinGeckoHeatmap(): Promise<{
+  coins: CoinGeckoHeatmapCoin[];
+  totalMarketCap: number;
+  upCount: number;
+  downCount: number;
+  apiTier: 'coingecko-analyst-pro' | 'coingecko-public-fallback';
+  updatedAt: number;
+}> {
+  if (heatmapCache && Date.now() - heatmapCache.at < HEATMAP_TTL_MS) {
+    return { ...heatmapCache, updatedAt: heatmapCache.at };
+  }
+  if (heatmapInFlight) return heatmapInFlight;
+
+  heatmapInFlight = (async () => {
+    try {
+      const path =
+        '/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=200&page=1&sparkline=false&price_change_percentage=1h,24h,7d';
+      const { data: rows, apiTier } = await cgFetchJson<Array<Record<string, unknown>>>(
+        path,
+        `${CG_PUBLIC_BASE}${path}`,
+        4_500,
+      );
+
+      const coins: CoinGeckoHeatmapCoin[] = (Array.isArray(rows) ? rows : [])
+        .map((r, idx) => {
+          const price = num(r.current_price);
+          const change24h = num(r.price_change_percentage_24h_in_currency ?? r.price_change_percentage_24h);
+          return {
+            id: String(r.id ?? ''),
+            symbol: String(r.symbol ?? '').trim().toUpperCase(),
+            name: String(r.name ?? ''),
+            rank: num(r.market_cap_rank) || idx + 1,
+            price,
+            marketCap: num(r.market_cap),
+            volume24h: num(r.total_volume),
+            change1h: num(r.price_change_percentage_1h_in_currency),
+            change24h,
+            change7d: num(r.price_change_percentage_7d_in_currency),
+            low7d: num(r.low_24h) || price * 0.95,
+            high7d: num(r.high_24h) || price * 1.05,
+            circulating: num(r.circulating_supply),
+            maxSupply: num(r.max_supply) || num(r.total_supply),
+            icon: String(r.image ?? ''),
+          };
+        })
+        .filter((c) => c.symbol && c.price > 0 && c.marketCap > 0);
+
+      const totalMarketCap = coins.reduce((s, c) => s + c.marketCap, 0);
+      const upCount = coins.filter((c) => c.change24h >= 0).length;
+      const downCount = coins.length - upCount;
+
+      if (coins.length > 0) {
+        heatmapCache = {
+          at: Date.now(),
+          coins,
+          totalMarketCap,
+          upCount,
+          downCount,
+          apiTier,
+        };
+      }
+
+      return {
+        coins: coins.length > 0 ? coins : (heatmapCache?.coins ?? []),
+        totalMarketCap: coins.length > 0 ? totalMarketCap : (heatmapCache?.totalMarketCap ?? 0),
+        upCount: coins.length > 0 ? upCount : (heatmapCache?.upCount ?? 0),
+        downCount: coins.length > 0 ? downCount : (heatmapCache?.downCount ?? 0),
+        apiTier,
+        updatedAt: Date.now(),
+      };
+    } finally {
+      heatmapInFlight = null;
+    }
+  })();
+
+  return heatmapInFlight;
+}
+
+/**
  * Resolve full TokenDetail-compatible stats + chart for any symbol (including
  * tokenized stocks/ETFs like SQQQ, SPY, NVDAx, TSLAx) via CoinGecko Analyst API.
  */
 export async function fetchCoinGeckoTokenDetailFallback(
   symbol: string,
   timeframe: '15m' | '1h' | '4h' | '1d' = '1h',
+  explicitCoingeckoId?: string,
 ): Promise<{
   coin: {
     id: string;
@@ -628,7 +839,12 @@ export async function fetchCoinGeckoTokenDetailFallback(
   );
 
   // Also check CoinGecko /search for any ETF/equity/token (e.g., SQQQ, QQQ, SPY)
-  let cgId = stockHit?.id || KNOWN_COINGECKO_COIN_IDS[clean] || KNOWN_COINGECKO_COIN_IDS[base] || '';
+  let cgId =
+    explicitCoingeckoId?.trim().toLowerCase() ||
+    stockHit?.id ||
+    KNOWN_COINGECKO_COIN_IDS[clean] ||
+    KNOWN_COINGECKO_COIN_IDS[base] ||
+    '';
   let cgName = stockHit?.name || clean;
   let cgImage = stockHit?.image || '';
 
@@ -667,8 +883,7 @@ export async function fetchCoinGeckoTokenDetailFallback(
   let series: CoinGeckoOhlcvBar[] = [];
 
   if (cgId) {
-    const days = timeframe === '1d' ? 30 : timeframe === '4h' ? 14 : 7;
-    const [coinRes, chartRes] = await Promise.allSettled([
+    const [coinRes, ohlcRes] = await Promise.allSettled([
       cgFetchJson<{
         name?: string;
         image?: { large?: string; small?: string };
@@ -688,11 +903,7 @@ export async function fetchCoinGeckoTokenDetailFallback(
         `${CG_PUBLIC_BASE}/coins/${encodeURIComponent(cgId)}?localization=false&tickers=false&community_data=false&developer_data=false`,
         3_000,
       ),
-      cgFetchJson<{ prices?: Array<[number, number]>; total_volumes?: Array<[number, number]> }>(
-        `/coins/${encodeURIComponent(cgId)}/market_chart?vs_currency=usd&days=${days}`,
-        `${CG_PUBLIC_BASE}/coins/${encodeURIComponent(cgId)}/market_chart?vs_currency=usd&days=${days}`,
-        3_000,
-      ),
+      fetchCoinGeckoCoinOhlc(cgId, timeframe),
     ]);
 
     if (coinRes.status === 'fulfilled') {
@@ -712,23 +923,8 @@ export async function fetchCoinGeckoTokenDetailFallback(
       cgImage = coinRes.value.data?.image?.large || coinRes.value.data?.image?.small || cgImage;
     }
 
-    if (chartRes.status === 'fulfilled') {
-      const prices = chartRes.value.data?.prices ?? [];
-      const vols = chartRes.value.data?.total_volumes ?? [];
-      for (let i = 0; i < prices.length; i++) {
-        const [t, c] = prices[i] ?? [];
-        if (!Number.isFinite(t) || !Number.isFinite(c) || c <= 0) continue;
-        const prev = i > 0 ? Number(prices[i - 1]?.[1] ?? c) : c;
-        const o = Number.isFinite(prev) && prev > 0 ? prev : c;
-        series.push({
-          t: Number(t),
-          o,
-          h: Math.max(o, c) * 1.002,
-          l: Math.min(o, c) * 0.998,
-          c: Number(c),
-          v: Number(vols[i]?.[1] ?? 0),
-        });
-      }
+    if (ohlcRes.status === 'fulfilled' && ohlcRes.value.series.length >= 2) {
+      series = ohlcRes.value.series;
     }
   }
 
@@ -773,31 +969,6 @@ export async function fetchCoinGeckoTokenDetailFallback(
         series = onchain.series;
         if (price <= 0) price = series[series.length - 1]?.c ?? 0;
       }
-    }
-  }
-
-  // Synthesize anchor candles from live price & 1h/24h/7d move when upstream history is sparse
-  if (series.length < 2 && price > 0) {
-    const now = Date.now();
-    const spanMs = timeframe === '1d' ? 30 * 86_400_000 : timeframe === '4h' ? 14 * 86_400_000 : 7 * 86_400_000;
-    const pStart = price / Math.max(0.2, 1 + (change7d || change24h || 0) / 100);
-    const count = 24;
-    let prev = pStart;
-    for (let i = 0; i < count; i++) {
-      const frac = i / (count - 1);
-      const t = Math.round(now - spanMs + spanMs * frac);
-      const wave = Math.sin(i * 0.7) * 0.004 * price;
-      const c = i === count - 1 ? price : Math.max(0.000001, pStart + (price - pStart) * frac + wave);
-      const o = prev;
-      series.push({
-        t,
-        o,
-        h: Math.max(o, c) * 1.003,
-        l: Math.min(o, c) * 0.997,
-        c,
-        v: volume24h > 0 ? volume24h / count : 0,
-      });
-      prev = c;
     }
   }
 

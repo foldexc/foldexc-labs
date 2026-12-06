@@ -69,7 +69,9 @@ import {
 } from './dexscreener';
 import {
   buildCoinGeckoCustomBasket,
+  fetchCoinGeckoCoinOhlc,
   fetchCoinGeckoCrossAssetBattles,
+  fetchCoinGeckoHeatmap,
   fetchCoinGeckoLongTailPools,
   fetchCoinGeckoPoolOhlcv,
   fetchCoinGeckoTokenDetailFallback,
@@ -2498,15 +2500,23 @@ app.get('/api/token/:symbol', async (req, res) => {
 
   const tfRaw = String(req.query.timeframe ?? req.query.tf ?? '1h').toLowerCase();
   const timeframe: Timeframe = isTimeframe(tfRaw) ? tfRaw : '1h';
+  const explicitId = String(req.query.id ?? req.query.coingeckoId ?? '').trim() || undefined;
 
   try {
+    if (explicitId) {
+      const cgDetail = await fetchCoinGeckoTokenDetailFallback(symbol, timeframe, explicitId).catch(() => null);
+      if (cgDetail) {
+        res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=30');
+        return res.json({ source: 'CoinGecko Analyst', ...cgDetail });
+      }
+    }
     const detail = await loadTokenDetail(symbol, timeframe);
     const needsCoinGecko =
       !detail ||
       detail.series.length < 2 ||
       (detail.coin.price <= 0 && detail.coin.volume24h <= 0);
     if (needsCoinGecko) {
-      const cgDetail = await fetchCoinGeckoTokenDetailFallback(symbol, timeframe).catch(() => null);
+      const cgDetail = await fetchCoinGeckoTokenDetailFallback(symbol, timeframe, explicitId).catch(() => null);
       if (cgDetail) {
         if (!detail) {
           return res.json({ source: 'CoinGecko Analyst', ...cgDetail });
@@ -3080,8 +3090,9 @@ app.get('/api/coingecko/stocks', async (_req, res) => {
 app.get('/api/coingecko/ohlcv', async (req, res) => {
   const pairAddress = String(req.query.pair ?? req.query.pool ?? req.query.pairAddress ?? '').trim();
   const mint = String(req.query.mint ?? '').trim();
-  if (!pairAddress && !mint) {
-    res.status(400).json({ error: 'missing_pair', message: 'Query parameter `pair` or `mint` is required.' });
+  const coinId = String(req.query.id ?? req.query.coingeckoId ?? '').trim();
+  if (!pairAddress && !mint && !coinId) {
+    res.status(400).json({ error: 'missing_pair', message: 'Query parameter `pair`, `mint`, or `id` is required.' });
     return;
   }
   const rawTf = String(req.query.tf ?? req.query.timeframe ?? '1h').trim().toLowerCase();
@@ -3090,12 +3101,28 @@ app.get('/api/coingecko/ohlcv', async (req, res) => {
   try {
     const payload = pairAddress
       ? await fetchCoinGeckoPoolOhlcv(pairAddress, tf)
-      : await fetchCoinGeckoTokenOhlcvByMint(mint, tf);
-    res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=20');
+      : coinId
+        ? await fetchCoinGeckoCoinOhlc(coinId, tf)
+        : await fetchCoinGeckoTokenOhlcvByMint(mint, tf);
+    res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=30');
     res.json(payload);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'coingecko_ohlcv_unavailable';
-    res.status(502).json({ error: 'coingecko_ohlcv_unavailable', message, pairAddress, mint, timeframe: tf, series: [] });
+    res.status(502).json({ error: 'coingecko_ohlcv_unavailable', message, pairAddress, mint, coinId, timeframe: tf, series: [] });
+  }
+});
+
+app.get('/api/coingecko/heatmap', async (_req, res) => {
+  try {
+    const payload = await fetchCoinGeckoHeatmap();
+    res.setHeader('Cache-Control', 'public, s-maxage=20, stale-while-revalidate=40');
+    res.json({
+      source: 'CoinGecko Analyst Pro (/coins/markets)',
+      ...payload,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'coingecko_heatmap_unavailable';
+    res.status(502).json({ error: 'coingecko_heatmap_unavailable', message, coins: [] });
   }
 });
 

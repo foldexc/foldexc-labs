@@ -103,50 +103,6 @@ function shortAddr(addr: string): string {
   return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
 }
 
-function buildSyntheticSeries(
-  priceUsd: number,
-  change: { m5: number; h1: number; h6: number; h24: number },
-  volume24h: number,
-): Array<{ t: number; o: number; h: number; l: number; c: number; v: number }> {
-  if (!Number.isFinite(priceUsd) || priceUsd <= 0) return [];
-  const now = Date.now();
-  const safeAnchor = (pct: number) => {
-    const denom = 1 + (Number.isFinite(pct) ? pct : 0) / 100;
-    return denom > 0.05 ? priceUsd / denom : priceUsd;
-  };
-  const p24 = safeAnchor(change.h24);
-  const p6 = safeAnchor(change.h6);
-  const p1 = safeAnchor(change.h1);
-  const p5 = safeAnchor(change.m5);
-  const anchors = [
-    { t: now - 24 * 3600_000, p: p24 },
-    { t: now - 6 * 3600_000, p: p6 },
-    { t: now - 3600_000, p: p1 },
-    { t: now - 5 * 60_000, p: p5 },
-    { t: now, p: priceUsd },
-  ];
-  const points = 32;
-  const out: Array<{ t: number; o: number; h: number; l: number; c: number; v: number }> = [];
-  const startT = anchors[0].t;
-  const span = now - startT;
-  let prev = p24;
-  for (let i = 0; i < points; i++) {
-    const t = Math.round(startT + (span * i) / (points - 1));
-    let segIdx = 0;
-    while (segIdx < anchors.length - 2 && t > anchors[segIdx + 1].t) segIdx++;
-    const a = anchors[segIdx];
-    const b = anchors[segIdx + 1];
-    const frac = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 1;
-    const c = i === points - 1 ? priceUsd : a.p + (b.p - a.p) * frac;
-    const o = prev;
-    const hi = Math.max(o, c) * 1.004;
-    const lo = Math.min(o, c) * 0.996;
-    out.push({ t, o, h: hi, l: lo, c, v: volume24h > 0 ? volume24h / points : 0 });
-    prev = c;
-  }
-  return out;
-}
-
 export function SolanaTokenModal({
   mint,
   initialData,
@@ -177,13 +133,28 @@ export function SolanaTokenModal({
     setOhlcvLoading(true);
   }, [mint]);
 
-  /* ── Fast parallel OHLCV fetch via cached /api/coingecko/ohlcv (2.5s cap) ── */
+  /* ── Fast single-hop CoinGecko OHLCV fetch (30s cached, hover-prefetched) ── */
   const resolvedPairAddress = data?.pair.pairAddress || initialData?.pairAddress || '';
+  const resolvedCgId = initialData?.coingeckoId || '';
   useEffect(() => {
-    if (!resolvedPairAddress && !mint) {
+    if (!resolvedPairAddress && !resolvedCgId && !mint) {
       setOhlcvLoading(false);
       return;
     }
+    const queryParam = resolvedPairAddress
+      ? `pair=${encodeURIComponent(resolvedPairAddress)}`
+      : resolvedCgId
+        ? `id=${encodeURIComponent(resolvedCgId)}`
+        : `mint=${encodeURIComponent(mint)}`;
+
+    const cacheKey = makeOhlcvKey('cg-ohlcv', queryParam, timeframe);
+    const cachedOhlcv = getCachedOhlcv<{ series?: SolanaTokenDetailPayload['series'] }>(cacheKey);
+    if (cachedOhlcv?.data?.series && cachedOhlcv.data.series.length >= 2) {
+      setFastSeries(cachedOhlcv.data.series);
+      setOhlcvLoading(false);
+      if (!cachedOhlcv.stale) return;
+    }
+
     let cancelled = false;
     const controller = new AbortController();
     const hardTimer = window.setTimeout(() => {
@@ -191,16 +162,15 @@ export function SolanaTokenModal({
       if (!cancelled) setOhlcvLoading(false);
     }, 2_500);
 
-    setOhlcvLoading(true);
-    const queryParam = resolvedPairAddress
-      ? `pair=${encodeURIComponent(resolvedPairAddress)}`
-      : `mint=${encodeURIComponent(mint)}`;
-    fetch(
-      `/api/coingecko/ohlcv?${queryParam}&tf=${timeframe}`,
-      { signal: controller.signal },
-    )
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j: { series?: SolanaTokenDetailPayload['series'] } | null) => {
+    if (!cachedOhlcv) setOhlcvLoading(true);
+    fetchAndCacheOhlcv<{ series?: SolanaTokenDetailPayload['series'] }>(cacheKey, async () => {
+      const r = await fetch(`/api/coingecko/ohlcv?${queryParam}&tf=${timeframe}`, {
+        signal: controller.signal,
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
+      .then((j) => {
         if (cancelled) return;
         if (Array.isArray(j?.series) && j.series.length >= 2) {
           setFastSeries(j.series);
@@ -221,7 +191,7 @@ export function SolanaTokenModal({
       window.clearTimeout(hardTimer);
       controller.abort();
     };
-  }, [resolvedPairAddress, mint, timeframe]);
+  }, [resolvedPairAddress, resolvedCgId, mint, timeframe]);
 
   useEffect(() => {
     const reqId = ++requestIdRef.current;
@@ -336,11 +306,6 @@ export function SolanaTokenModal({
     if (data?.series && data.series.length >= 2) return data.series;
     return [];
   }, [fastSeries, data?.series]);
-
-  const syntheticFallbackSeries = useMemo(() => {
-    if (!pair) return [];
-    return buildSyntheticSeries(pair.priceUsd, pair.priceChange, pair.volume.h24);
-  }, [pair]);
 
   const chartStillLoading = ohlcvLoading && liveSeries.length < 2 && (!data || loading);
   const useDexScreenerEmbed = !chartStillLoading && liveSeries.length < 2 && Boolean(pair?.pairAddress);
@@ -636,9 +601,9 @@ export function SolanaTokenModal({
                         loading="eager"
                       />
                     </div>
-                  ) : (
+                  ) : liveSeries.length >= 2 ? (
                     <PriceChart
-                      series={liveSeries.length >= 2 ? liveSeries : syntheticFallbackSeries}
+                      series={liveSeries}
                       eventTimes={[]}
                       up={up}
                       height={260}
@@ -646,6 +611,10 @@ export function SolanaTokenModal({
                       showPrice={true}
                       loading={false}
                     />
+                  ) : (
+                    <div className="flex h-[260px] items-center justify-center rounded-[4px] border border-dashed border-[var(--border-subtle)] font-mono text-[12px] text-[var(--text-tertiary)]">
+                      No live OHLCV candles returned yet for this pool.
+                    </div>
                   )}
                 </div>
               ) : (

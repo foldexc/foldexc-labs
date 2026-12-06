@@ -175,7 +175,7 @@ export function TokenDetailModal({ symbol, initialData, onClose }: TokenDetailMo
       setLoading(true);
     }
 
-    fetchTokenDetail(symbol, timeframe)
+    fetchTokenDetail(symbol, timeframe, initialData?.coingeckoId)
       .then(async (d) => {
         if (cancelled || reqId !== requestIdRef.current) return;
         if (d.news.length === 0) {
@@ -698,26 +698,7 @@ export function TokenDetailModal({ symbol, initialData, onClose }: TokenDetailMo
                   </div>
                 )}
                 {(chartTab === 'price' || chartTab === 'volume') && (() => {
-                  const rawSeries = detail?.series && detail.series.length > 1 ? detail.series : [];
-                  const fallbackSeries = (() => {
-                    if (rawSeries.length > 1 || !coin || coin.price <= 0) return [];
-                    const now = Date.now();
-                    const p0 = coin.price / Math.max(0.2, 1 + (coin.change24h || 0) / 100);
-                    return Array.from({ length: 20 }, (_, i) => {
-                      const frac = i / 19;
-                      const c = i === 19 ? coin.price : p0 + (coin.price - p0) * frac;
-                      const o = i === 0 ? p0 : p0 + (coin.price - p0) * ((i - 1) / 19);
-                      return {
-                        t: Math.round(now - (19 - i) * 3600_000),
-                        o,
-                        h: Math.max(o, c) * 1.002,
-                        l: Math.min(o, c) * 0.998,
-                        c,
-                        v: coin.volume24h > 0 ? coin.volume24h / 20 : 0,
-                      };
-                    });
-                  })();
-                  const chartSeries = rawSeries.length > 1 ? rawSeries : fallbackSeries;
+                  const chartSeries = detail?.series && detail.series.length > 1 ? detail.series : [];
                   if (chartSeries.length > 1) {
                     return (
                       <PriceChart
