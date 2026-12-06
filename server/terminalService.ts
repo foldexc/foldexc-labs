@@ -27,6 +27,10 @@ import {
   type TerminalAsset,
 } from '../src/data/terminalAssets';
 import { loadPerpCandles, loadPerpContext, resolveHip3Coin } from './hyperliquidService';
+import {
+  fetchCoinGeckoTokenDetailFallback,
+  fetchCoinGeckoTokenOhlcvByMint,
+} from './coingeckoService';
 
 /** In-memory registry for dynamically discovered Hyperliquid & Jupiter pairs. */
 const dynamicAssetRegistry = new Map<string, TerminalAsset>();
@@ -658,10 +662,13 @@ function toStats(asset: TerminalAsset, token: JupiterToken | null): TokenStats {
 
 /** Resolve an asset from static registry, dynamic registry, or live Jupiter mint lookup. */
 export async function resolveOrLookupAsset(symbolOrMint: string): Promise<TerminalAsset | undefined> {
-  const known = assetBySymbol(symbolOrMint) ?? resolveDynamicAsset(symbolOrMint);
+  const clean = symbolOrMint.trim();
+  const known =
+    assetBySymbol(clean) ??
+    resolveDynamicAsset(clean) ??
+    (/x$/i.test(clean) && clean.length > 2 ? assetBySymbol(clean.slice(0, -1)) : undefined);
   if (known) return known;
 
-  const clean = symbolOrMint.trim();
   if (clean.length >= 32 && clean.length <= 48 && !clean.includes(':')) {
     try {
       const token = await fetchJupiterToken(clean);
@@ -1179,8 +1186,11 @@ export function applyCandleChanges(stats: TokenStats, candles: Candle[]): void {
 export async function loadTerminalMarket(
   symbol: string,
   timeframe: TerminalTimeframe = '1h',
+  explicitMint?: string,
 ): Promise<TerminalMarket | null> {
-  const asset = await resolveOrLookupAsset(symbol);
+  const asset =
+    (await resolveOrLookupAsset(symbol)) ??
+    (explicitMint ? await resolveOrLookupAsset(explicitMint) : undefined);
   if (!asset) return null;
 
   const isStonk = asset.category === 'stonk' || Boolean(asset.perpCoin?.includes(':'));
@@ -1229,15 +1239,47 @@ export async function loadTerminalMarket(
     if (candles.length > 0) candleSource = `OKX Spot (${asset.symbol}-USDT)`;
   }
 
-  // 6. CoinGecko /ohlc fallback (when GeckoTerminal rate-limits or Binance is geo-blocked)
-  if (!isStonk && candles.length === 0) {
-    const cgCandles = await loadCoinGeckoCandles(
-      asset.symbol,
-      timeframe,
-      stats.volume24h,
-    ).catch(() => [] as Candle[]);
-    candles = filterCandlesByMark(cgCandles, mid);
-    if (candles.length > 0) candleSource = `CoinGecko (${asset.symbol}/USD)`;
+  // 6. CoinGecko Analyst Pro OHLCV fallback (Solana mint on-chain pools + tokenized stocks/majors)
+  if (candles.length === 0) {
+    if (asset.mint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(asset.mint)) {
+      const cgMint = await fetchCoinGeckoTokenOhlcvByMint(asset.mint, timeframe).catch(() => null);
+      if (cgMint && cgMint.series.length > 0) {
+        candles = cgMint.series.map((p) => ({
+          t: p.t,
+          o: p.o,
+          h: p.h,
+          l: p.l,
+          c: p.c,
+          v: p.v,
+        }));
+        candleSource = `CoinGecko Analyst Onchain (${asset.symbol})`;
+      }
+    }
+    if (candles.length === 0) {
+      const cgFallback = await fetchCoinGeckoTokenDetailFallback(asset.symbol, timeframe).catch(
+        () => null,
+      );
+      if (cgFallback && cgFallback.series.length > 0) {
+        candles = cgFallback.series.map((p) => ({
+          t: p.t,
+          o: p.o ?? p.c ?? p.v ?? 0,
+          h: p.h ?? p.c ?? p.v ?? 0,
+          l: p.l ?? p.c ?? p.v ?? 0,
+          c: p.c ?? p.v ?? 0,
+          v: p.v ?? 0,
+        }));
+        candleSource = `CoinGecko Analyst Pro (${asset.symbol})`;
+      }
+    }
+    if (!isStonk && candles.length === 0) {
+      const cgCandles = await loadCoinGeckoCandles(
+        asset.symbol,
+        timeframe,
+        stats.volume24h,
+      ).catch(() => [] as Candle[]);
+      candles = filterCandlesByMark(cgCandles, mid);
+      if (candles.length > 0) candleSource = `CoinGecko (${asset.symbol}/USD)`;
+    }
   }
 
   applyCandleChanges(stats, candles);

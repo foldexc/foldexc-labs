@@ -450,8 +450,7 @@ function normalizeIpfsUrls(rawUrl: string): string[] {
 
   if (cidPath) {
     return [
-      `https://dweb.link/ipfs/${cidPath}`,
-      `https://gateway.pinata.cloud/ipfs/${cidPath}`,
+      `/api/ipfs/${cidPath}`,
     ];
   }
   return [url];

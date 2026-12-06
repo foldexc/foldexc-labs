@@ -394,9 +394,17 @@ export default function TradeWorkspace() {
 
   /* ── Load the active pair ───────────────────────────────────── */
   const loadMarket = useCallback(
-    async (pair: string, tf: TerminalTimeframe, signal?: AbortSignal, seq?: number) => {
+    async (
+      pair: string,
+      tf: TerminalTimeframe,
+      signal?: AbortSignal,
+      seq?: number,
+      assetMeta?: { mint?: string; coingeckoId?: string; poolAddress?: string; fallbackPrice?: number },
+    ) => {
       const key = makeOhlcvKey('terminal', pair, tf);
-      const data = await fetchAndCacheOhlcv(key, () => fetchTerminalMarket(pair, tf, signal));
+      const data = await fetchAndCacheOhlcv(key, () =>
+        fetchTerminalMarket(pair, tf, signal, assetMeta),
+      );
       if (signal?.aborted || (seq !== undefined && seq !== marketSeqRef.current)) return;
       if (data) {
         setMarket(data);
@@ -405,7 +413,7 @@ export default function TradeWorkspace() {
           TERMINAL_TIMEFRAMES,
           tf,
           (otherTf) => makeOhlcvKey('terminal', pair, otherTf),
-          (otherTf) => fetchTerminalMarket(pair, otherTf),
+          (otherTf) => fetchTerminalMarket(pair, otherTf, undefined, assetMeta),
         );
       }
       setLoading(false);
@@ -477,14 +485,21 @@ export default function TradeWorkspace() {
       setLoading(true);
     }
 
+    const assetMeta = {
+      mint: asset.mint,
+      coingeckoId: asset.coingeckoId,
+      poolAddress: asset.poolAddress,
+      fallbackPrice: asset.fallbackPrice,
+    };
+
     if (!cachedMarket || cachedMarket.stale) {
-      void loadMarket(symbol, timeframe, ac.signal, seq);
+      void loadMarket(symbol, timeframe, ac.signal, seq, assetMeta);
     } else {
       prefetchOtherTimeframes(
         TERMINAL_TIMEFRAMES,
         timeframe,
         (otherTf) => makeOhlcvKey('terminal', symbol, otherTf),
-        (otherTf) => fetchTerminalMarket(symbol, otherTf),
+        (otherTf) => fetchTerminalMarket(symbol, otherTf, undefined, assetMeta),
       );
     }
 

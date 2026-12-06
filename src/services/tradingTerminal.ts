@@ -180,18 +180,101 @@ export async function fetchTerminalStats(symbol: string): Promise<TokenStats | n
 }
 
 /** Load the full terminal payload for one pair. */
+async function fetchCoinGeckoTerminalCandles(
+  symbol: string,
+  timeframe: TerminalTimeframe,
+  opts?: { mint?: string; coingeckoId?: string; poolAddress?: string },
+  signal?: AbortSignal,
+): Promise<Candle[]> {
+  try {
+    const qs = new URLSearchParams({ tf: timeframe });
+    if (opts?.poolAddress) qs.set('pair', opts.poolAddress);
+    else if (opts?.mint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(opts.mint)) qs.set('mint', opts.mint);
+    else if (opts?.coingeckoId) qs.set('id', opts.coingeckoId);
+    else qs.set('id', symbol.toLowerCase());
+
+    const res = await fetch(`${GATEWAY}/coingecko/ohlcv?${qs.toString()}`, { signal });
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      series?: Array<{ t: number; o?: number; h?: number; l?: number; c?: number; v?: number; vol?: number }>;
+    };
+    if (!Array.isArray(json.series) || json.series.length === 0) return [];
+    return json.series.map((p) => ({
+      t: p.t,
+      o: p.o ?? p.c ?? p.v ?? 0,
+      h: p.h ?? p.c ?? p.v ?? 0,
+      l: p.l ?? p.c ?? p.v ?? 0,
+      c: p.c ?? p.v ?? 0,
+      v: p.vol ?? 0,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchTerminalMarket(
   symbol: string,
   timeframe: TerminalTimeframe = '1h',
   signal?: AbortSignal,
+  opts?: { mint?: string; coingeckoId?: string; poolAddress?: string; fallbackPrice?: number },
 ): Promise<TerminalMarket | null> {
   try {
+    const qs = new URLSearchParams({ tf: timeframe });
+    if (opts?.mint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(opts.mint)) {
+      qs.set('mint', opts.mint);
+    }
     const res = await fetch(
-      `${GATEWAY}/terminal/market/${encodeURIComponent(symbol)}?tf=${timeframe}`,
+      `${GATEWAY}/terminal/market/${encodeURIComponent(symbol)}?${qs.toString()}`,
       { signal },
     );
-    if (!res.ok) throw new Error(`gateway ${res.status}`);
-    const data = (await res.json()) as TerminalMarket;
+    let data: TerminalMarket | null = null;
+    if (res.ok) {
+      data = (await res.json()) as TerminalMarket;
+    }
+
+    if (!data || !Array.isArray(data.candles) || data.candles.length === 0) {
+      const cgCandles = await fetchCoinGeckoTerminalCandles(symbol, timeframe, opts, signal);
+      if (cgCandles.length > 0) {
+        const lastPx = cgCandles[cgCandles.length - 1]?.c || opts?.fallbackPrice || 0;
+        if (data) {
+          data = { ...data, candles: cgCandles, candleSource: 'CoinGecko Analyst Pro' };
+        } else {
+          data = {
+            timeframe,
+            updatedAt: Date.now(),
+            candleSource: 'CoinGecko Analyst Pro',
+            stats: {
+              symbol,
+              mint: opts?.mint ?? '',
+              price: lastPx,
+              change1h: 0,
+              change24h: 0,
+              volume24h: 0,
+              marketCap: 0,
+              fdv: 0,
+              liquidity: 0,
+              name: symbol,
+              audit: {
+                organicScore: 0,
+                organicScoreLabel: 'unknown',
+                mintAuthorityDisabled: false,
+                freezeAuthorityDisabled: false,
+                topHoldersPercentage: 0,
+                isVerified: false,
+                tags: [],
+              },
+              source: 'live',
+              updatedAt: Date.now(),
+            },
+            candles: cgCandles,
+            book: { asks: [], bids: [], mid: lastPx, spread: 0, spreadPct: 0, source: 'simulated', updatedAt: Date.now() },
+            tape: { fills: [], updatedAt: Date.now() },
+          };
+        }
+      }
+    }
+
+    if (!data) throw new Error(`gateway ${res.status}`);
     return {
       ...data,
       timeframe,

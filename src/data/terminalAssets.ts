@@ -77,6 +77,10 @@ export interface TerminalAsset {
   category: AssetCategory;
   /** Coin logo URL served by Jupiter's token list. */
   logoUri?: string;
+  /** Optional CoinGecko coin ID for single-hop OHLCV fallback. */
+  coingeckoId?: string;
+  /** Optional Solana pool address for single-hop on-chain OHLCV fallback. */
+  poolAddress?: string;
   /** Fallback USD price when the price feed is offline. */
   fallbackPrice: number;
   /** Whether the pair is in the user's watchlist by default. */

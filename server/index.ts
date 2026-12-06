@@ -3826,7 +3826,8 @@ app.get('/api/terminal/market/:symbol', async (req, res) => {
   }
 
   try {
-    const market = await loadTerminalMarket(symbol, timeframe);
+    const explicitMint = String(req.query.mint ?? '').trim() || undefined;
+    const market = await loadTerminalMarket(symbol, timeframe, explicitMint);
     if (!market) return res.status(404).json({ error: 'asset_not_found', symbol });
     res.json({ source: 'Jupiter + Binance', timeframe, ...market });
   } catch (err) {
@@ -5095,6 +5096,40 @@ app.get('/api/eqn/icon/:name', async (req, res) => {
   } catch {
     res.status(502).json({ error: 'upstream_unreachable' });
   }
+});
+
+/**
+ * GET /api/ipfs/* — same-origin proxy for IPFS token logos so browsers never
+ * hit ERR_BLOCKED_BY_RESPONSE.NotSameOrigin from dweb.link.
+ */
+app.get('/api/ipfs/*', async (req, res) => {
+  const cidPath = req.path.replace(/^\/api\/ipfs\/+/, '');
+  if (!cidPath || cidPath.includes('..') || !/^[a-zA-Z0-9/_.-]+$/.test(cidPath)) {
+    return res.status(400).json({ error: 'invalid_ipfs_path' });
+  }
+  const gateways = [
+    `https://gateway.pinata.cloud/ipfs/${cidPath}`,
+    `https://ipfs.io/ipfs/${cidPath}`,
+    `https://dweb.link/ipfs/${cidPath}`,
+  ];
+  for (const url of gateways) {
+    try {
+      const upstream = await fetch(url, {
+        signal: AbortSignal.timeout(4_500),
+        headers: { accept: 'image/*' },
+      });
+      if (!upstream.ok) continue;
+      const contentType = upstream.headers.get('content-type') || 'image/png';
+      if (!contentType.startsWith('image/')) continue;
+      res.setHeader('content-type', contentType);
+      res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+      res.send(Buffer.from(await upstream.arrayBuffer()));
+      return;
+    } catch {
+      // try next IPFS gateway
+    }
+  }
+  res.status(404).json({ error: 'ipfs_icon_not_found' });
 });
 
 /**
