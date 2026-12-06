@@ -68,10 +68,13 @@ import {
   type DexChain,
 } from './dexscreener';
 import {
+  buildCoinGeckoCustomBasket,
+  fetchCoinGeckoCrossAssetBattles,
   fetchCoinGeckoLongTailPools,
   fetchCoinGeckoPoolOhlcv,
   fetchCoinGeckoTokenizedStocks,
   getCoinGeckoTier,
+  runCoinGeckoAlphaHunter,
 } from './coingeckoService';
 import {
   buildRelatedTokens,
@@ -3059,6 +3062,75 @@ app.get('/api/coingecko/ohlcv', async (req, res) => {
   }
 });
 
+app.get('/api/coingecko/battles', async (_req, res) => {
+  try {
+    const payload = await fetchCoinGeckoCrossAssetBattles();
+    res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=30');
+    res.json({
+      source: 'CoinGecko Analyst API (Wall Street vs. Trenches)',
+      ...payload,
+      total: payload.battles.length,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'coingecko_battles_unavailable';
+    res.status(502).json({ error: 'coingecko_battles_unavailable', message, battles: [] });
+  }
+});
+
+app.post('/api/coingecko/hunter', async (req, res) => {
+  const wallet = String(req.body?.wallet ?? DEMO_WALLET_ADDRESS).trim() || DEMO_WALLET_ADDRESS;
+  const t0 = Date.now();
+  try {
+    const result = await runCoinGeckoAlphaHunter();
+    const bal = getBalance(wallet);
+    const charge = result.x402Payment.amountUsdc;
+    if (bal.usdc >= charge) {
+      bal.usdc = Number((bal.usdc - charge).toFixed(6));
+      bal.spentUsdc = Number((bal.spentUsdc + charge).toFixed(6));
+      bal.updatedAt = new Date().toISOString();
+    }
+    receipts.unshift({
+      id: result.x402Payment.receiptId,
+      wallet,
+      provider: 'coingecko/alpha-hunter',
+      providerTitle: 'CoinGecko x402 Alpha Hunter',
+      endpoint: '/onchain/networks/solana/pools/ohlcv',
+      amountUsdc: charge,
+      baseUsdc: 0.004,
+      feeUsdc: 0.001,
+      protocol: 'x402',
+      scheme: 'exact',
+      network: NETWORK,
+      signature: result.x402Payment.receiptId,
+      settledAt: new Date().toISOString(),
+      elapsedMs: Date.now() - t0,
+      status: 'settled',
+      prompt: `Autonomous Alpha Hunter scan → ${result.topPick.symbol}/${result.topPick.quoteSymbol} (${result.topPick.convictionScore}/100)`,
+    });
+    receipts.splice(100);
+    res.json({
+      ...result,
+      walletBalanceUsdc: bal.usdc,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'coingecko_hunter_failed';
+    res.status(502).json({ error: 'coingecko_hunter_failed', message });
+  }
+});
+
+app.post('/api/coingecko/basket', async (req, res) => {
+  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  const rawDays = Number(req.body?.days ?? 7);
+  const days: 7 | 30 = rawDays === 30 ? 30 : 7;
+  try {
+    const backtest = await buildCoinGeckoCustomBasket(items, days);
+    res.json(backtest);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'coingecko_basket_failed';
+    res.status(400).json({ error: 'coingecko_basket_failed', message });
+  }
+});
+
 app.get('/api/explore/ohlcv', async (req, res) => {
   const pairAddress = String(req.query.pair ?? req.query.pairAddress ?? '').trim();
   if (!pairAddress) {
@@ -5425,6 +5497,45 @@ const MCP_TOOLS = [
       required: [],
     },
   },
+  {
+    name: 'coingecko_cross_asset_battles',
+    description:
+      'Fetch live "Wall Street vs. Trenches" head-to-head prediction markets comparing Solana tokenized equities (NVDAx, TSLAx, AAPLx, SPYx) against the Solana top trending long-tail pool basket.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'coingecko_x402_alpha_hunter',
+    description:
+      'Run the Autonomous x402 Alpha Hunter: scans CoinGecko Analyst Solana new/trending pools for volume spikes, executes a 0.005 USDC x402 micropayment to unlock Onchain OHLCV + RugCheck audit, and returns a 0-100 Alpha Conviction Score.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'coingecko_custom_basket',
+    description:
+      'Compute a real 7D or 30D historical backtest (return %, annualized volatility %, Sharpe estimate, and equity curve) for a weighted basket of Solana tokenized stocks and long-tail pools via CoinGecko Analyst.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        days: {
+          type: 'number',
+          description: 'Backtest window in days: 7 or 30 (default 7).',
+        },
+        items: {
+          type: 'array',
+          description: 'Array of { idOrSymbol, weightPct, poolAddress? }.',
+        },
+      },
+      required: [],
+    },
+  },
 ] as const;
 
 const SOLANA_MAINNET_RPC =
@@ -5680,6 +5791,62 @@ async function executeMcpToolCall(
               null,
               2,
             ),
+          },
+        ],
+      };
+    }
+
+    if (name === 'coingecko_cross_asset_battles') {
+      const res = await fetchCoinGeckoCrossAssetBattles();
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                source: 'CoinGecko Analyst API (Wall Street vs. Trenches)',
+                apiTier: res.apiTier,
+                trenchesAvg24h: res.trenchesAvg24h,
+                count: res.battles.length,
+                battles: res.battles,
+                updatedAt: new Date(res.updatedAt).toISOString(),
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    }
+
+    if (name === 'coingecko_x402_alpha_hunter') {
+      const res = await runCoinGeckoAlphaHunter();
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(res, null, 2),
+          },
+        ],
+      };
+    }
+
+    if (name === 'coingecko_custom_basket') {
+      const rawDays = Number(args.days ?? 7);
+      const days: 7 | 30 = rawDays === 30 ? 30 : 7;
+      const items = Array.isArray(args.items) && args.items.length > 0
+        ? (args.items as Array<{ idOrSymbol: string; weightPct: number; poolAddress?: string }>)
+        : [
+            { idOrSymbol: 'NVDAx', weightPct: 50 },
+            { idOrSymbol: 'JUP', weightPct: 30 },
+            { idOrSymbol: 'SOL', weightPct: 20 },
+          ];
+      const backtest = await buildCoinGeckoCustomBasket(items, days);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(backtest, null, 2),
           },
         ],
       };

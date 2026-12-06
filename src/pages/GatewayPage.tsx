@@ -28,6 +28,9 @@ const TESTABLE_ENDPOINTS = [
 const MCP_TOOLS = [
   { name: 'coingecko_longtail_megafilter', provider: 'CoinGecko', desc: 'Screen Solana long-tail trending & new DEX pools via CoinGecko Analyst API.', args: { mode: 'all', minLiquidityUsd: 10000, limit: 6 } },
   { name: 'coingecko_tokenized_stocks', provider: 'CoinGecko', desc: 'Live CoinGecko Analyst market & Solana xStocks telemetry (NVDAx, TSLAx, AAPLx, SPYx).', args: { limit: 10 } },
+  { name: 'coingecko_cross_asset_battles', provider: 'CoinGecko', desc: 'Wall Street vs. Trenches head-to-head 24h performance battles (NVDAx/TSLAx vs Solana long-tail).', args: {} },
+  { name: 'coingecko_x402_alpha_hunter', provider: 'CoinGecko', desc: 'Autonomous x402 Alpha Hunter: pool spike scan + OHLCV + RugCheck conviction score.', args: {} },
+  { name: 'coingecko_custom_basket', provider: 'CoinGecko', desc: '7D/30D CoinGecko Analyst historical backtest for weighted tokenized stock + Solana baskets.', args: { days: 7 } },
   { name: 'solana_perps_markets', provider: 'Drift Protocol', desc: 'Live Drift & Jupiter Solana Perps funding rates, mark prices & open interest.', args: {} },
   { name: 'tokens_xyz_audit', provider: 'Tokens.xyz', desc: 'Solana token metadata, 0-100 risk score, and canonical SPL mints.', args: { symbolOrMint: 'SOL' } },
   { name: 'solana_prediction_markets', provider: 'Jupiter Predict', desc: 'Live Solana binary event markets, Yes/No odds & volume.', args: {} },

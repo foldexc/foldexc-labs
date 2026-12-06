@@ -40,6 +40,7 @@ import { fetchTradeHistory } from '../services/workspaceApi';
 import { AssetList } from '../components/terminal/AssetList';
 import { ChartPanel, type TerminalNewsEvent } from '../components/terminal/ChartPanel';
 import { ExecutionPanel, type TradeRecord } from '../components/terminal/ExecutionPanel';
+import { CustomBasketModal } from '../components/CustomBasketModal';
 import {
   LedgerDrawer,
   type Holding,
@@ -113,6 +114,7 @@ export default function TradeWorkspace() {
   /* ── Execution venue ────────────────────────────────────────── */
   const [mode, setMode] = useState<ExecutionMode>('spot');
   const [mobileTab, setMobileTab] = useState<'chart' | 'book' | 'trades' | 'positions' | 'markets'>('chart');
+  const [basketOpen, setBasketOpen] = useState(false);
   const [mobileTicketOpen, setMobileTicketOpen] = useState(false);
 
   /* ── Asset list ─────────────────────────────────────────────── */
@@ -1236,24 +1238,38 @@ export default function TradeWorkspace() {
           />
         </div>
 
-        {/* Zone 4 — execution ticket */}
-        <ExecutionPanel
-          asset={asset}
-          quoteAsset={quoteAsset}
-          livePrice={livePrice}
-          usdcBalance={usdcBalance}
-          tokenBalance={tokenBalances[asset.symbol] ?? 0}
-          mode={mode}
-          onModeChange={setMode}
-          perpContext={perp?.context ?? null}
-          perpAvailable={perpAvailable}
-          limitPrice={limitPrice}
-          onLimitPriceChange={setLimitPrice}
-          onExecuted={handleExecuted}
-          riskScore={riskScore}
-          audit={tokenAudit}
-          riskBlocked={riskBlocked}
-        />
+        {/* Zone 4 — execution ticket + 1-Click Custom Basket */}
+        <div className="flex flex-col">
+          <div className="flex items-center justify-between border-b border-l px-3 py-1.5 [background:var(--term-panel)] [border-color:var(--term-line)]">
+            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider [color:var(--term-fg-3)]">
+              Order Ticket
+            </span>
+            <button
+              type="button"
+              onClick={() => setBasketOpen(true)}
+              className="rounded-md border border-[#1B4D2E]/40 bg-[#E2E6DC] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#1B4D2E] hover:border-[#1B4D2E] dark:border-[#4ADE80]/40 dark:bg-[#1D2620] dark:text-[#86EFAC]"
+            >
+              Custom Basket
+            </button>
+          </div>
+          <ExecutionPanel
+            asset={asset}
+            quoteAsset={quoteAsset}
+            livePrice={livePrice}
+            usdcBalance={usdcBalance}
+            tokenBalance={tokenBalances[asset.symbol] ?? 0}
+            mode={mode}
+            onModeChange={setMode}
+            perpContext={perp?.context ?? null}
+            perpAvailable={perpAvailable}
+            limitPrice={limitPrice}
+            onLimitPriceChange={setLimitPrice}
+            onExecuted={handleExecuted}
+            riskScore={riskScore}
+            audit={tokenAudit}
+            riskBlocked={riskBlocked}
+          />
+        </div>
       </div>
 
       {/* ── Mobile & Tablet Terminal (< 1024px) ──────────────────── */}
@@ -1433,6 +1449,7 @@ export default function TradeWorkspace() {
           </div>
         </div>
       )}
+      <CustomBasketModal open={basketOpen} onClose={() => setBasketOpen(false)} />
     </div>
   );
 }

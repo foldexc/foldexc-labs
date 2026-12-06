@@ -25,6 +25,7 @@ import { ProviderLogo } from '../components/ProviderLogo';
 
 type CategoryFilter =
   | 'All Markets'
+  | 'Wall Street vs. Trenches'
   | 'Trending'
   | 'Solana Ecosystem'
   | 'Crypto Prices'
@@ -52,8 +53,8 @@ interface PredictionEvent {
   id: string;
   symbol: string;
   question: string;
-  category: 'Solana Ecosystem' | 'Crypto Prices' | 'Macro & Fed' | 'DeFi & Perps';
-  source: 'Drift BET' | 'Jupiter Predict' | 'Triad · Solana';
+  category: 'Wall Street vs. Trenches' | 'Solana Ecosystem' | 'Crypto Prices' | 'Macro & Fed' | 'DeFi & Perps';
+  source: 'CoinGecko Analyst' | 'Drift BET' | 'Jupiter Predict' | 'Triad · Solana';
   yesPrice: number;
   noPrice: number;
   volumeUsd: number;
@@ -64,6 +65,7 @@ interface PredictionEvent {
   trending: boolean;
   oracleSource: string;
   resolutionRules: string;
+  spreadBadge?: string;
 }
 
 interface RecentTrade {
@@ -79,6 +81,7 @@ interface RecentTrade {
 
 const CATEGORIES: CategoryFilter[] = [
   'All Markets',
+  'Wall Street vs. Trenches',
   'Trending',
   'Solana Ecosystem',
   'Crypto Prices',
@@ -113,6 +116,10 @@ function formatCompactUsd(n: number): string {
 
 function resolvePredictionCoinSymbol(symbol: string): string | null {
   const s = symbol.trim().toUpperCase();
+  if (s.startsWith('NVDA')) return 'NVDA';
+  if (s.startsWith('TSLA')) return 'TSLA';
+  if (s.startsWith('AAPL')) return 'AAPL';
+  if (s.startsWith('SPY')) return 'SPY';
   if (s.startsWith('BTC')) return 'BTC';
   if (s.startsWith('ETH')) return 'ETH';
   if (s.startsWith('SOL') || s === 'FIREDANCER') return 'SOL';
@@ -319,7 +326,50 @@ export default function PredictionsWorkspace() {
 
   const loadEvents = useCallback(async () => {
     try {
-      const res = await fetch('/api/solana/predictions');
+      const [res, battlesRes] = await Promise.all([
+        fetch('/api/solana/predictions'),
+        fetch('/api/coingecko/battles').catch(() => null),
+      ]);
+      const merged: PredictionEvent[] = [];
+      if (battlesRes && battlesRes.ok) {
+        const bJson = (await battlesRes.json()) as {
+          battles?: Array<{
+            id: string;
+            symbol: string;
+            question: string;
+            yesPrice: number;
+            noPrice: number;
+            volumeUsd: number;
+            liquidityUsd: number;
+            change24hPct: number;
+            endDate: string;
+            resolutionRule: string;
+            stockSymbol: string;
+            stockChange24h: number;
+            trenchesChange24h: number;
+          }>;
+        };
+        for (const b of bJson.battles ?? []) {
+          merged.push({
+            id: b.id,
+            symbol: b.symbol,
+            question: b.question,
+            category: 'Wall Street vs. Trenches',
+            source: 'CoinGecko Analyst',
+            yesPrice: b.yesPrice,
+            noPrice: b.noPrice,
+            volumeUsd: b.volumeUsd,
+            liquidityUsd: b.liquidityUsd,
+            change24hPct: b.change24hPct,
+            endDate: b.endDate,
+            createdAt: Date.now(),
+            trending: true,
+            oracleSource: 'CoinGecko Analyst API (24h Spread)',
+            resolutionRules: b.resolutionRule,
+            spreadBadge: `${b.stockSymbol} ${b.stockChange24h >= 0 ? '+' : ''}${b.stockChange24h}% vs Trenches ${b.trenchesChange24h >= 0 ? '+' : ''}${b.trenchesChange24h}%`,
+          });
+        }
+      }
       if (res.ok) {
         const json = (await res.json()) as {
           source?: string;
@@ -327,10 +377,13 @@ export default function PredictionsWorkspace() {
           events?: PredictionEvent[];
         };
         if (Array.isArray(json.events) && json.events.length > 0) {
-          setEvents(json.events);
+          merged.push(...json.events);
           setSourceLabel(json.source ?? 'Drift BET · Jupiter Predict · Pyth');
           setIsLive(Boolean(json.live));
         }
+      }
+      if (merged.length > 0) {
+        setEvents(merged);
       }
     } catch {
       // Keep existing state
@@ -774,6 +827,13 @@ export default function PredictionsWorkspace() {
                           <span>{ev.source}</span>
                         </span>
                       </div>
+
+                      {ev.spreadBadge && (
+                        <div className="mt-2 inline-flex items-center gap-1.5 rounded border border-[#1B4D2E]/30 bg-[#E2E6DC]/70 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#1D2620] dark:text-[#86EFAC]">
+                          <span>24H Spread:</span>
+                          <span>{ev.spreadBadge}</span>
+                        </div>
+                      )}
 
                       <div className="mt-3.5">
                         <div className="flex items-baseline justify-between">

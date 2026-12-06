@@ -4,12 +4,14 @@ import {
   ArrowDownUp,
   ArrowUpRight,
   ExternalLink,
+  Layers,
   RefreshCw,
   Search,
   Zap,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceProvider';
 import { CoinLogo } from '../components/CoinLogo';
+import { CustomBasketModal } from '../components/CustomBasketModal';
 import { formatUsdCompact } from '../services/eqnNews';
 import { fetchTokenDetail, prefetchSolanaToken } from '../services/tokenDetail';
 
@@ -174,6 +176,7 @@ export function ExploreWorkspace() {
   const [cgPoolsTier, setCgPoolsTier] = useState<string>('');
   const [cgStocks, setCgStocks] = useState<CoinGeckoTokenizedStock[]>([]);
   const [cgLoading, setCgLoading] = useState(false);
+  const [basketOpen, setBasketOpen] = useState(false);
   const [curatedByCat, setCuratedByCat] = useState<Record<string, TokensXyzCuratedItem[]>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -352,18 +355,28 @@ export function ExploreWorkspace() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => void fetchDiscovery(true)}
-            disabled={refreshing}
-            className="os-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            Refresh
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBasketOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1B4D2E] bg-[#1B4D2E] px-3 py-1.5 text-[12px] font-semibold text-[#F3EFE6] hover:opacity-90 dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161513]"
+            >
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              Custom Basket
+            </button>
+            <button
+              type="button"
+              onClick={() => void fetchDiscovery(true)}
+              disabled={refreshing}
+              className="os-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              Refresh
+            </button>
+          </div>
         </div>
 
         {/* ── Top Summary Strip (Computed Strictly From Live Pairs) ── */}
@@ -1074,6 +1087,7 @@ export function ExploreWorkspace() {
         </div>
         )}
       </div>
+      <CustomBasketModal open={basketOpen} onClose={() => setBasketOpen(false)} />
     </div>
   );
 }

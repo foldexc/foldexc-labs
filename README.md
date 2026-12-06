@@ -14,14 +14,14 @@ This repository includes a dedicated, cleanly separated **CoinGecko Analyst API*
 - **Isolated Service & Routes:** CoinGecko Analyst logic lives in `server/coingeckoService.ts` with dedicated cached endpoints (`GET /api/coingecko/longtail`, `GET /api/coingecko/stocks`, `GET /api/coingecko/ohlcv`) separate from the base `DexScreener` / `Hyperliquid` / `Drift` terminal services.
 
 ### CoinGecko Analyst Integrations Built
-1. **Solana Long-Tail Pools (`/explore` → `Long-Tail Pools`):**
-   - Powered by `GET /onchain/networks/solana/trending_pools` and `GET /onchain/networks/solana/new_pools` (`include=base_token,quote_token,dex`), surfacing real-time 5m/1h/24h volume, liquidity, pool age, and buy/sell transaction pressure.
-   - **Sub-500ms Onchain OHLCV (`/api/coingecko/ohlcv` & `/api/explore/ohlcv`):** Queries `/onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` with 10s server-side caching so newly launched PumpSwap and Raydium pools render candlestick charts without skeleton stalls.
-2. **Tokenized Stocks & RWA on Solana (`/markets` & `/explore` → `Tokenized Stocks`):**
-   - Powered by `GET /coins/markets?vs_currency=usd&category=tokenized-stock` merged with canonical Solana xStocks mints (`NVDAx`, `TSLAx`, `AAPLx`, `COINx`, `SPYx`, etc.), offering 1-click routing into `/trade` and `/chat`.
-3. **New MCP JSON-RPC 2.0 Tools & Agent Skills (`/api/mcp`, `/skills`, `/gateway`):**
-   - `coingecko_longtail_megafilter` (`/megafilter`): Screens Solana long-tail DEX pools by liquidity, 24h volume, age, and buy/sell pressure.
-   - `coingecko_tokenized_stocks` (`/stocks`): Returns live CoinGecko Analyst market & Solana pool telemetry for tokenized equities, callable in `/chat` and via x402 SPL USDC micropayments.
+1. **Feature A — "Wall Street vs. Trenches" Cross-Asset Prediction Arena (`/predictions` & `GET /api/coingecko/battles`):**
+   - Compares Solana tokenized equities (`NVDAx`, `TSLAx`, `AAPLx`, `SPYx` via `GET /coins/markets?category=tokenized-stock`) against the Solana top trending long-tail pool basket (`GET /onchain/networks/solana/trending_pools`) with live 24H % spread pricing and persistent `Buy Yes` / `Buy No` execution.
+2. **Feature B — "Autonomous x402 Alpha Hunter" Agent (`/chat`, `/skills` `/hunter`, & `POST /api/coingecko/hunter`):**
+   - Scans `/onchain/networks/solana/new_pools` & `trending_pools` for anomalous volume/liquidity spikes, autonomously settles an HTTP **`x402` micropayment (`0.005 USDC`)** on the Devnet Sandbox ledger, unlocks deep CoinGecko Onchain OHLCV (`/onchain/networks/solana/pools/{pool}/ohlcv/hour`) + RugCheck audit, and computes a **0–100 Alpha Conviction Score**.
+3. **Feature C — "1-Click Long-Tail & Tokenized Stock Basket Builder" (`/trade`, `/explore`, & `POST /api/coingecko/basket`):**
+   - Lets users compose 3–5 asset weighted baskets across tokenized equities and Solana long-tail DEX pools, computes real **7D / 30D historical return, annualized volatility & Sharpe estimate** via CoinGecko Analyst `/coins/{id}/market_chart` and `/onchain/networks/solana/pools/{pool}/ohlcv/{tf}`, and executes a single batched Devnet Sandbox order.
+4. **Explore Long-Tail Pools, Tokenized Stocks & 5 Live MCP Tools (`/api/mcp`, `/skills`, `/gateway`):**
+   - Dedicated `Long-Tail Pools` & `Tokenized Stocks` lenses in `/explore` and `/markets`, sub-500ms cached Onchain OHLCV (`/api/coingecko/ohlcv`), and 5 CoinGecko MCP JSON-RPC 2.0 tools: `coingecko_longtail_megafilter`, `coingecko_tokenized_stocks`, `coingecko_cross_asset_battles`, `coingecko_x402_alpha_hunter`, and `coingecko_custom_basket`.
 
 ---
 

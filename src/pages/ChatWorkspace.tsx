@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, FileText, Newspaper, StickyNote } from 'lucide-react';
+import { ArrowUpRight, FileText, Newspaper, Radar, ShieldCheck, StickyNote, Zap } from 'lucide-react';
 import { useWalletModal } from '@solana/wallet-adapter-react-ui';
 import { Composer } from '../components/Composer';
 import { ChatSidebar } from '../components/ChatSidebar';
@@ -11,7 +11,39 @@ import { CoinLogo } from '../components/CoinLogo';
 import { useWorkspace } from '../context/WorkspaceProvider';
 import { useMarketData } from '../context/MarketDataProvider';
 import { useFoldexcWallet } from '../context/WalletProvider';
+import { useBalance } from '../context/BalanceProvider';
 import { useChatSession } from '../context/ChatSessionProvider';
+
+interface AlphaHunterPayload {
+  apiTier: string;
+  scannedPools: number;
+  spikesDetected: number;
+  walletBalanceUsdc?: number;
+  x402Payment: {
+    protocol: string;
+    amountUsdc: number;
+    receiptId: string;
+    unlockedEndpoints: string[];
+  };
+  topPick: {
+    poolAddress: string;
+    symbol: string;
+    quoteSymbol: string;
+    baseMint: string;
+    dexId: string;
+    priceUsd: number;
+    priceChange1h: number;
+    volume24hUsd: number;
+    liquidityUsd: number;
+    volumeToLiquidity: number;
+    buyPressurePct: number;
+    convictionScore: number;
+    convictionGrade: string;
+    ohlcvBarsUnlocked: number;
+    rugCheck: { score: number | null; riskLevel: string };
+    rationale: string;
+  };
+}
 
 export default function ChatWorkspace() {
   const navigate = useNavigate();
@@ -19,8 +51,32 @@ export default function ChatWorkspace() {
   const consumedQueryRef = useRef<string | null>(null);
   const { setVisible: openWalletModal } = useWalletModal();
   const { bySymbol } = useMarketData();
-  const { handoffPrompt, clearHandoff, pushRecent, tokenModalSymbol } = useWorkspace();
+  const { handoffPrompt, clearHandoff, pushRecent, tokenModalSymbol, sendToTrade } = useWorkspace();
   const { address, state, connectDemo } = useFoldexcWallet();
+  const { refresh: refreshBalance } = useBalance();
+  const [hunterBusy, setHunterBusy] = useState(false);
+  const [hunterResult, setHunterResult] = useState<AlphaHunterPayload | null>(null);
+  const [hunterError, setHunterError] = useState<string | null>(null);
+
+  const runAlphaHunter = async () => {
+    setHunterBusy(true);
+    setHunterError(null);
+    try {
+      const res = await fetch('/api/coingecko/hunter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ wallet: address }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as AlphaHunterPayload;
+      setHunterResult(json);
+      void refreshBalance();
+    } catch (err) {
+      setHunterError(err instanceof Error ? err.message : 'Alpha Hunter scan failed');
+    } finally {
+      setHunterBusy(false);
+    }
+  };
   const {
     messages,
     sessions,
@@ -171,6 +227,15 @@ export default function ChatWorkspace() {
 
               {/* Landing-synced slash command chips (horizontally swipeable on mobile) */}
               <div className="no-scrollbar mt-5 flex w-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center">
+                <button
+                  type="button"
+                  disabled={hunterBusy}
+                  onClick={() => void runAlphaHunter()}
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#1B4D2E] bg-[#1B4D2E] px-3 py-1 text-[11.5px] font-semibold text-[#F3EFE6] transition-opacity hover:opacity-90 disabled:opacity-60 dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161513]"
+                >
+                  <Radar className={`h-3.5 w-3.5 ${hunterBusy ? 'animate-spin' : ''}`} />
+                  <span>{hunterBusy ? 'Scanning x402…' : '/hunter Alpha Hunter (0.005 USDC)'}</span>
+                </button>
                 {[
                   { cmd: '/wallet', hint: 'Portfolio & flows', template: '/wallet ' },
                   { cmd: '/whales', hint: 'Smart money', template: 'Track recent whale flows on Solana via Helius & Solscan' },
@@ -198,6 +263,86 @@ export default function ChatWorkspace() {
                   </button>
                 ))}
               </div>
+
+              {(hunterResult || hunterError) && (
+                <div className="mt-5 w-full rounded-2xl border border-[#1B4D2E]/40 bg-[#EBE6DA] p-4 text-left shadow-sm dark:border-[#4ADE80]/30 dark:bg-[#1E1D1A]">
+                  {hunterError ? (
+                    <div className="font-mono text-[12px] text-[#B91C1C] dark:text-[#F87171]">
+                      Alpha Hunter error: {hunterError}
+                    </div>
+                  ) : hunterResult ? (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
+                          <Radar className="h-3.5 w-3.5" />
+                          <span>Autonomous x402 Alpha Hunter · {hunterResult.scannedPools} Pools Scanned</span>
+                        </div>
+                        <span className="rounded-full bg-[#161513] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#4ADE80]">
+                          x402 Paid {hunterResult.x402Payment.amountUsdc} USDC · {hunterResult.x402Payment.receiptId}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCD6C8] bg-[#F3EFE6] p-3.5 dark:border-[#2A2926] dark:bg-[#161513]">
+                        <div className="flex items-center gap-3">
+                          <CoinLogo
+                            symbol={hunterResult.topPick.symbol}
+                            mint={hunterResult.topPick.baseMint}
+                            size={28}
+                          />
+                          <div>
+                            <div className="flex items-center gap-2 text-[14px] font-bold">
+                              <span>
+                                {hunterResult.topPick.symbol}/{hunterResult.topPick.quoteSymbol}
+                              </span>
+                              <span className="rounded bg-[#1B4D2E]/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#1B4D2E] dark:text-[#4ADE80]">
+                                {hunterResult.topPick.dexId}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px] text-[#5C5951] dark:text-[#A39E93]">
+                              Vol/Liq {hunterResult.topPick.volumeToLiquidity}x · Buy{' '}
+                              {hunterResult.topPick.buyPressurePct}% · OHLCV{' '}
+                              {hunterResult.topPick.ohlcvBarsUnlocked} bars
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <div className="text-right">
+                            <div className="font-mono text-[10px] uppercase text-[#6E6A61] dark:text-[#A39E93]">
+                              Conviction Score
+                            </div>
+                            <div className="font-mono text-[18px] font-bold text-[#1B4D2E] dark:text-[#4ADE80]">
+                              {hunterResult.topPick.convictionScore}/100
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              sendToTrade(hunterResult.topPick.symbol, hunterResult.topPick.baseMint)
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4D2E] px-3 py-2 font-mono text-[11.5px] font-semibold text-[#F3EFE6] hover:opacity-90 dark:bg-[#4ADE80] dark:text-[#161513]"
+                          >
+                            <Zap className="h-3.5 w-3.5" />
+                            <span>1-Click Trade</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="text-[12.5px] leading-relaxed text-[#4A4842] dark:text-[#B8B4AC]">
+                        {hunterResult.topPick.rationale}
+                      </p>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] text-[#6E6A61] dark:text-[#A39E93]">
+                        <span className="inline-flex items-center gap-1">
+                          <ShieldCheck className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" />
+                          RugCheck: {hunterResult.topPick.rugCheck.riskLevel}
+                        </span>
+                        <span>Unlocked: {hunterResult.x402Payment.unlockedEndpoints.join(' + ')}</span>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              )}
             </div>
           ) : (
           /* ── Conversation ─────────────────────────────────────── */

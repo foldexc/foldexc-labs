@@ -105,6 +105,28 @@ const SKILLS: SkillItem[] = [
     mcpTool: 'coingecko_tokenized_stocks',
     mcpArgs: { limit: 10 },
   },
+  {
+    id: 'hunter',
+    cmd: '/hunter',
+    title: 'Autonomous x402 Alpha Hunter',
+    category: 'Wallets & Flows',
+    provider: 'CoinGecko + x402',
+    description: 'Scan CoinGecko Analyst Solana new/trending pools, settle 0.005 USDC via x402 for OHLCV + RugCheck, and score Alpha Conviction (0-100).',
+    prompt: 'Run Autonomous x402 Alpha Hunter across Solana new & trending pools',
+    mcpTool: 'coingecko_x402_alpha_hunter',
+    mcpArgs: {},
+  },
+  {
+    id: 'basket',
+    cmd: '/basket',
+    title: 'Long-Tail & xStocks Basket Backtest',
+    category: 'Solana Perps',
+    provider: 'CoinGecko Analyst',
+    description: 'Backtest a weighted 3-5 asset portfolio (e.g. 50% NVDAx + 30% JUP + 20% SOL) using CoinGecko Analyst 7D/30D market charts.',
+    prompt: 'Backtest a 50% NVDAx + 30% JUP + 20% SOL Solana basket over 7 days',
+    mcpTool: 'coingecko_custom_basket',
+    mcpArgs: { days: 7, items: [{ idOrSymbol: 'NVDAx', weightPct: 50 }, { idOrSymbol: 'JUP', weightPct: 30 }, { idOrSymbol: 'SOL', weightPct: 20 }] },
+  },
 ];
 
 function buildMcpCurlCommand(skill: SkillItem): string {
