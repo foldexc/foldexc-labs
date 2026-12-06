@@ -1061,12 +1061,53 @@ export async function fetchCoinGeckoCrossAssetBattles(): Promise<{
   const trenchesVol = topPools.reduce((sum, p) => sum + p.volume.h24, 0);
   const trenchesLiq = topPools.reduce((sum, p) => sum + p.liquidityUsd, 0);
 
-  const targets: Array<{ base: string; label: string; symbol: string; name: string }> = [
-    { base: 'NVDA', label: 'NVDAx (Tokenized Nvidia)', symbol: 'NVDA-TRENCHES', name: 'NVDAx' },
-    { base: 'TSLA', label: 'TSLAx (Tokenized Tesla)', symbol: 'TSLA-TRENCHES', name: 'TSLAx' },
-    { base: 'AAPL', label: 'AAPLx (Tokenized Apple)', symbol: 'AAPL-TRENCHES', name: 'AAPLx' },
-    { base: 'SPY', label: 'SPYx (Tokenized S&P 500)', symbol: 'SPY-TRENCHES', name: 'SPYx' },
+  const targets: Array<{ base: string; cgId: string; label: string; symbol: string; name: string }> = [
+    { base: 'NVDA', cgId: 'nvidia-xstock', label: 'NVDAx (Tokenized Nvidia)', symbol: 'NVDA-TRENCHES', name: 'NVDAx' },
+    { base: 'TSLA', cgId: 'tesla-xstock', label: 'TSLAx (Tokenized Tesla)', symbol: 'TSLA-TRENCHES', name: 'TSLAx' },
+    { base: 'AAPL', cgId: 'apple-xstock', label: 'AAPLx (Tokenized Apple)', symbol: 'AAPL-TRENCHES', name: 'AAPLx' },
+    { base: 'SPY', cgId: 'sp500-xstock', label: 'SPYx (Tokenized S&P 500)', symbol: 'SPY-TRENCHES', name: 'SPYx' },
   ];
+
+  // Ensure xStocks/ETFs (especially sp500-xstock which may sit outside category=tokenized-stock) have live CoinGecko Analyst data.
+  const missingCgIds = targets
+    .filter(
+      (t) =>
+        !stocksRes.stocks.some(
+          (s) => s.baseTicker.toUpperCase() === t.base || s.symbol.toUpperCase().startsWith(t.base),
+        ),
+    )
+    .map((t) => t.cgId);
+
+  const directMarketById = new Map<string, { priceUsd: number; change24h: number; volume24h: number; symbol: string }>();
+  if (missingCgIds.length > 0) {
+    try {
+      const { data: directRows } = await cgFetchJson<
+        Array<{
+          id?: string;
+          symbol?: string;
+          current_price?: number;
+          price_change_percentage_24h?: number;
+          total_volume?: number;
+        }>
+      >(
+        `/coins/markets?vs_currency=usd&ids=${encodeURIComponent(missingCgIds.join(','))}&price_change_percentage=24h`,
+        `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${encodeURIComponent(missingCgIds.join(','))}&price_change_percentage=24h`,
+      );
+      if (Array.isArray(directRows)) {
+        for (const r of directRows) {
+          if (!r.id) continue;
+          directMarketById.set(r.id, {
+            symbol: (r.symbol || '').toUpperCase(),
+            priceUsd: Number(r.current_price ?? 0),
+            change24h: Number(r.price_change_percentage_24h ?? 0),
+            volume24h: Number(r.total_volume ?? 0),
+          });
+        }
+      }
+    } catch {
+      // keep best-effort fallback
+    }
+  }
 
   const tomorrowIso = new Date(Date.now() + 24 * 3600_000).toISOString().slice(0, 10);
 
@@ -1074,7 +1115,10 @@ export async function fetchCoinGeckoCrossAssetBattles(): Promise<{
     const match = stocksRes.stocks.find(
       (s) => s.baseTicker.toUpperCase() === t.base || s.symbol.toUpperCase().startsWith(t.base),
     );
-    const stockChange24h = Number((match?.change24h ?? 0).toFixed(2));
+    const direct = directMarketById.get(t.cgId);
+    const stockChange24h = Number((match?.change24h ?? direct?.change24h ?? 0).toFixed(2));
+    const stockPriceUsd = match?.priceUsd ?? direct?.priceUsd ?? 0;
+    const stockVol24h = match?.volume24h ?? direct?.volume24h ?? 250_000;
     const spreadPct = Number((stockChange24h - trenchesAvg24h).toFixed(2));
     // Logistic-like odds mapping around 50c based on live 24h spread
     const rawYes = 0.5 + Math.tanh(spreadPct / 15) * 0.34;
@@ -1090,12 +1134,12 @@ export async function fetchCoinGeckoCrossAssetBattles(): Promise<{
       yesPrice,
       noPrice,
       change24hPct: spreadPct,
-      volumeUsd: Math.round((match?.volume24h ?? 250_000) + trenchesVol * (0.18 - idx * 0.02)),
+      volumeUsd: Math.round(stockVol24h + trenchesVol * (0.18 - idx * 0.02)),
       liquidityUsd: Math.round(Math.max(85_000, trenchesLiq * 0.25)),
       endDate: tomorrowIso,
       resolutionRule: `Settles YES if CoinGecko Analyst 24h % change of ${t.name} exceeds the equal-weighted top-6 Solana trending long-tail pool basket (${trenchesAvg24h >= 0 ? '+' : ''}${trenchesAvg24h}%).`,
-      stockSymbol: match?.symbol ?? t.name,
-      stockPriceUsd: match?.priceUsd ?? 0,
+      stockSymbol: match?.symbol ?? direct?.symbol ?? t.name,
+      stockPriceUsd,
       stockChange24h,
       trenchesBenchmark: 'Top-6 Solana Trending Pools',
       trenchesChange24h: trenchesAvg24h,

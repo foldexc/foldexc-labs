@@ -1241,13 +1241,13 @@ export default function TradeWorkspace() {
         {/* Zone 4 — execution ticket + 1-Click Custom Basket */}
         <div className="flex flex-col">
           <div className="flex items-center justify-between border-b border-l px-3 py-1.5 [background:var(--term-panel)] [border-color:var(--term-line)]">
-            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider [color:var(--term-fg-3)]">
+            <span className="font-sans text-[11.5px] font-semibold tracking-[0.01em] [color:var(--term-fg-3)]">
               Order Ticket
             </span>
             <button
               type="button"
               onClick={() => setBasketOpen(true)}
-              className="rounded-md border border-[#1B4D2E]/40 bg-[#E2E6DC] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#1B4D2E] hover:border-[#1B4D2E] dark:border-[#4ADE80]/40 dark:bg-[#1D2620] dark:text-[#86EFAC]"
+              className="rounded-md border border-[#1B4D2E]/40 bg-[#E2E6DC] px-2 py-0.5 font-sans text-[11px] font-semibold text-[#1B4D2E] hover:border-[#1B4D2E] dark:border-[#4ADE80]/40 dark:bg-[#1D2620] dark:text-[#86EFAC]"
             >
               Custom Basket
             </button>

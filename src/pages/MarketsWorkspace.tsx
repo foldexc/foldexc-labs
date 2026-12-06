@@ -2188,18 +2188,18 @@ function LiquidationsPanel({
                 className="cursor-pointer border-b transition-colors hover:bg-[var(--surface-sunken)]"
                 style={{ borderColor: 'var(--surface-line)' }}
               >
-                <Td className="pl-0 pr-1 font-mono text-[11.5px] font-semibold">{i + 1}</Td>
+                <Td className="pl-0 pr-1 font-sans text-[12px] font-medium tabular-nums">{i + 1}</Td>
                 <Td className="pr-1">
                   <span className="flex min-w-0 items-center gap-1.5">
                     <CoinLogo hash={r.icon} symbol={r.symbol} size={15} />
-                    <span className="truncate font-mono text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    <span className="truncate font-sans text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                       {r.symbol}
                     </span>
                   </span>
                 </Td>
-                <Td className="px-1 text-right font-mono text-[11.5px] tabular-nums">{usd(r.longUsd)}</Td>
-                <Td className="px-1 text-right font-mono text-[11.5px] tabular-nums">{usd(r.shortUsd)}</Td>
-                <Td className="pl-1 pr-0 text-right font-mono text-[11.5px] font-semibold tabular-nums">
+                <Td className="px-1 text-right font-sans text-[12px] font-medium tabular-nums">{usd(r.longUsd)}</Td>
+                <Td className="px-1 text-right font-sans text-[12px] font-medium tabular-nums">{usd(r.shortUsd)}</Td>
+                <Td className="pl-1 pr-0 text-right font-sans text-[12px] font-semibold tabular-nums">
                   <span style={{ color: 'var(--text-primary)' }}>{usd(r.totalUsd)}</span>
                 </Td>
               </tr>
@@ -2336,13 +2336,13 @@ function MoveRow({
     >
       <div className="w-[68px] shrink-0">
         <div
-          className="font-mono text-[12.5px] font-semibold tabular-nums"
+          className="font-sans text-[12.5px] font-semibold tabular-nums"
           style={{ color: 'var(--text-primary)' }}
         >
           {item.clock}
         </div>
         <div
-          className="mt-0.5 font-mono text-[11px] tabular-nums"
+          className="mt-0.5 font-sans text-[11px] font-medium tabular-nums"
           style={{ color: 'var(--text-quaternary)' }}
         >
           {formatElapsedMove(now - item.at)}
@@ -2352,7 +2352,7 @@ function MoveRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <span
-            className="rounded-[3px] border px-1.5 py-[1px] font-mono text-[10.5px] font-bold"
+            className="rounded-[4px] border px-1.5 py-[1px] font-sans text-[11px] font-semibold"
             style={{
               borderColor: badgeColor,
               background: `color-mix(in srgb, ${badgeColor} 12%, var(--surface-card))`,
@@ -2368,12 +2368,12 @@ function MoveRow({
                 e.stopPropagation();
                 onOpenToken(item.symbol);
               }}
-              className="inline-flex items-center gap-1 rounded-[3px] border border-[var(--ink-border)] bg-[var(--surface-card)] px-1.5 py-[1px] text-[11px] hover:bg-[var(--surface-sunken)]"
+              className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--ink-border)] bg-[var(--surface-card)] px-1.5 py-[1px] text-[11.5px] hover:bg-[var(--surface-sunken)]"
             >
               <CoinLogo hash={item.icon} symbol={item.symbol} size={13} />
-              <span className="font-mono font-bold text-[var(--text-primary)]">{item.symbol}</span>
+              <span className="font-sans font-semibold text-[var(--text-primary)]">{item.symbol}</span>
               <span
-                className="font-mono font-semibold tabular-nums"
+                className="font-sans font-semibold tabular-nums"
                 style={{ color: up ? 'var(--up)' : 'var(--down)' }}
               >
                 {up ? '▲' : '▼'}

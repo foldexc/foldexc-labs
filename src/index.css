@@ -1499,9 +1499,9 @@ html.dark ::-webkit-scrollbar-thumb:hover {
     --term-line: #ddd7c9;
     --term-line-strong: #c5bfb2;
 
-    --term-fg: #181816;
-    --term-fg-2: #4b4943;
-    --term-fg-3: #6e6b63;
+    --term-fg: #141A15;
+    --term-fg-2: #364039;
+    --term-fg-3: #525E56;
 
     /* ── Terminal direction ────────────────────────────────────── */
     --term-up: #1b4d2e;
@@ -1525,8 +1525,7 @@ html.dark ::-webkit-scrollbar-thumb:hover {
     --term-ledger-h: 190px;
 
     /* ── Terminal type ─────────────────────────────────────────── */
-    --term-font-data: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas,
-      monospace;
+    --term-font-data: 'Inter', var(--font-sans), system-ui, -apple-system, sans-serif;
   }
 
   html.dark {
@@ -1615,9 +1614,9 @@ html.dark ::-webkit-scrollbar-thumb:hover {
     color: var(--term-fg);
   }
 
-  /* A section label: uppercase, wide-tracked, tertiary. */
+  /* A section label: clean Inter weight 600, secondary contrast. */
   .term-label {
-    @apply text-[10px] font-semibold uppercase tracking-[0.12em];
+    @apply text-[11px] font-semibold tracking-[0.02em];
     color: var(--term-fg-3);
   }
 
@@ -1625,7 +1624,7 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   .term-num {
     font-family: var(--term-font-data);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.005em;
   }
 
   /* A segmented control — the BUY/SELL toggle and the order-type tabs. */

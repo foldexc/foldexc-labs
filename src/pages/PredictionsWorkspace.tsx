@@ -616,10 +616,10 @@ export default function PredictionsWorkspace() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[#F3EFE6] text-[#141413] dark:bg-[#161513] dark:text-[#F2EFE9]">
+    <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden bg-[#F3EFE6] text-[#141413] dark:bg-[#161513] dark:text-[#F2EFE9]">
       {/* ── Top Header & Category Filters ── */}
-      <div className="border-b border-[#DDD7C9] bg-[#F3EFE6] px-4 py-4 sm:px-6 dark:border-[#2A2926] dark:bg-[#161513]">
-        <div className="mx-auto max-w-[1440px]">
+      <div className="border-b border-[#DDD7C9] bg-[#F3EFE6] py-4 dark:border-[#2A2926] dark:bg-[#161513]">
+        <div className="mx-auto max-w-[1600px] px-6">
           <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
             <div>
               <div className="flex items-center gap-2.5">
@@ -710,8 +710,8 @@ export default function PredictionsWorkspace() {
       </div>
 
       {/* ── Event Cards Grid ── */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div className="mx-auto max-w-[1440px]">
+      <div className="min-h-0 flex-1 overflow-y-auto py-5">
+        <div className="mx-auto max-w-[1600px] px-6">
           {myPositions.length > 0 && (
             <div className="mb-5 rounded-xl border border-[#DDD7C9] bg-[#EBE6DA] p-4 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
               <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
