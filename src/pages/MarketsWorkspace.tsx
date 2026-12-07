@@ -2456,13 +2456,13 @@ function MoverColumn({
                 className="cursor-pointer border-b transition-colors hover:bg-[var(--surface-sunken)]"
                 style={{ borderColor: 'var(--surface-line)' }}
               >
-                <Td className="pl-0 pr-2 font-mono font-semibold tabular-nums">
+                <Td className="pl-0 pr-2 font-sans font-semibold tabular-nums">
                   {i + 1}
                 </Td>
                 <Td className="pr-2">
                   <span className="flex items-center gap-1.5 min-w-0">
                     <CoinLogo hash={c.icon} symbol={c.symbol} size={16} />
-                    <span className="font-mono text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    <span className="font-sans text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                       {c.symbol}
                     </span>
                     {c.onBinance && <BinanceBadge />}
@@ -2471,9 +2471,9 @@ function MoverColumn({
                     </span>
                   </span>
                 </Td>
-                <Td className="whitespace-nowrap pl-2 text-right font-mono tabular-nums">{px(c.price)}</Td>
+                <Td className="whitespace-nowrap pl-2 text-right font-sans font-semibold tabular-nums text-[var(--text-primary)]">{px(c.price)}</Td>
                 <Td className="text-right">
-                  <span className="inline-flex items-center justify-end gap-2 font-mono tabular-nums">
+                  <span className="inline-flex items-center justify-end gap-2 font-sans tabular-nums">
                     <MiniBar value={change} max={max} />
                     <span
                       className="font-semibold"
@@ -2484,11 +2484,11 @@ function MoverColumn({
                   </span>
                 </Td>
                 <Td className="pr-0 text-right">
-                  <span className="inline-flex items-center justify-end gap-1.5 font-mono tabular-nums">
-                    <span className="text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+                  <span className="inline-flex items-center justify-end gap-1.5 font-sans tabular-nums">
+                    <span className="text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                       {c.marketCap > 0 ? usd(c.marketCap) : '—'}
                     </span>
-                    <small className="text-[11.5px]" style={{ color: 'var(--text-quaternary)' }}>
+                    <small className="text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
                       #{rankOf.get(c.symbol) ?? c.rank}
                     </small>
                   </span>
@@ -2625,13 +2625,13 @@ function CoinTable({
                 className="cursor-pointer border-b transition-colors hover:bg-[var(--surface-sunken)]"
                 style={{ borderColor: 'var(--surface-line)' }}
               >
-                <Td className="pl-0 pr-2 font-mono tabular-nums">
+                <Td className="pl-0 pr-2 font-sans tabular-nums text-[var(--text-tertiary)]">
                   {c.rank > 0 ? c.rank : startIndex + i + 1}
                 </Td>
                 <Td className="sticky left-0 z-10 bg-[var(--mkt-card-bg)]">
                   <span className="flex items-center gap-1.5 min-w-0">
                     <CoinLogo hash={c.icon} symbol={c.symbol} size={18} />
-                    <span className="font-mono text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    <span className="font-sans text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                       {c.symbol}
                     </span>
                     {c.onBinance && <BinanceBadge />}
@@ -2640,22 +2640,22 @@ function CoinTable({
                     </span>
                   </span>
                 </Td>
-                <Td className="text-right font-mono tabular-nums">{px(c.price)}</Td>
+                <Td className="text-right font-sans font-semibold tabular-nums text-[var(--text-primary)]">{px(c.price)}</Td>
                 <ChangeCell value={c.change1h} />
                 <ChangeCell value={c.change24h} />
                 <ChangeCell value={c.change7d} />
-                <Td className="text-right font-mono tabular-nums">
+                <Td className="text-right font-sans font-semibold tabular-nums text-[var(--text-primary)]">
                   {c.marketCap > 0 ? usd(c.marketCap) : '—'}
                 </Td>
-                <Td className="text-right font-mono tabular-nums">
+                <Td className="text-right font-sans font-semibold tabular-nums text-[var(--text-primary)]">
                   {c.volume24h > 0 ? usd(c.volume24h) : '—'}
                 </Td>
-                <Td className="text-right font-mono tabular-nums">
+                <Td className="text-right font-sans tabular-nums">
                   {c.circulating > 0 ? (
                     <div className="inline-flex flex-col items-end gap-1">
-                      <span className="text-[12px]">
+                      <span className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                         {supplyCompact(c.circulating)}{' '}
-                        <span className="text-[10.5px]" style={{ color: 'var(--text-quaternary)' }}>
+                        <span className="text-[10.5px] font-normal" style={{ color: 'var(--text-tertiary)' }}>
                           {c.symbol}
                         </span>
                       </span>
@@ -2815,7 +2815,7 @@ function PaginationBar({
 function ChangeCell({ value }: { value: number }) {
   const up = value >= 0;
   return (
-    <Td className="text-right font-mono tabular-nums">
+    <Td className="text-right font-sans font-semibold tabular-nums">
       <span style={{ color: up ? 'var(--up)' : 'var(--down)' }}>
         {pct(value)}
       </span>

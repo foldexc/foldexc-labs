@@ -502,10 +502,10 @@ function Tile({
             fontSize: changeSize,
             color:
               step === 's-u3' || step === 's-u4' || step === 's-d3' || step === 's-d4'
-                ? '#F8FAF8'
+                ? '#FFFFFF'
                 : up
-                  ? 'var(--up)'
-                  : 'var(--down)',
+                  ? '#073B1C'
+                  : '#6E1010',
             maxWidth: innerW,
             overflow: 'hidden',
             whiteSpace: 'nowrap',
