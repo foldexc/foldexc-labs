@@ -9,19 +9,49 @@
 
 This repository includes a dedicated, cleanly separated **CoinGecko Analyst API** feature suite (`server/coingeckoService.ts` + `/api/coingecko/*`) built specifically for the **CoinGecko API × Superteam Long Tail Solana Hackathon (Dec 1–15, 2026)**.
 
+### What Was Built From 1 Dec Onwards (CoinGecko × Superteam Long Tail Hackathon)
+1. **Feature A — "Wall Street vs. Trenches" Cross-Asset Prediction Arena (`/predictions` & `GET /api/coingecko/battles`):**
+   - Compares Solana tokenized equities (`NVDAx`, `TSLAx`, `AAPLx`, `SPYx`) against the Solana top trending long-tail pool basket with live 24H % spread pricing, **Implied Odds %, Max Payout vs. Max Loss, Resolution Oracle Rules**, and persistent `Buy Yes` / `Buy No` Devnet execution.
+2. **Feature B — "Autonomous x402 Alpha Hunter" Agent (`/chat`, `/skills` `/hunter`, & `POST /api/coingecko/hunter`):**
+   - Scans Solana trending & new pools for anomalous volume/liquidity spikes, autonomously settles an HTTP **`x402` micropayment (`0.005 USDC`)** on the Devnet Sandbox ledger, unlocks deep CoinGecko Onchain OHLCV + RugCheck audit, and computes a **0–100 Alpha Conviction Score** with 1-Click Trade handoff.
+3. **Feature C — "1-Click Long-Tail & Tokenized Stock Basket Builder" (`/trade`, `/explore`, & `POST /api/coingecko/basket`):**
+   - Lets users compose 3–5 asset weighted baskets across tokenized equities and Solana long-tail DEX pools, computes real **7D / 30D historical return, Max Drawdown %, Annualized Volatility %, Estimated Slippage / Pool Depth, Sharpe Estimate**, and executes a single batched Devnet Sandbox order.
+4. **Live Market-Cap Heatmap, Long-Tail Pools, Tokenized Stocks & MCP Tools (`/markets`, `/explore`, `/api/mcp`):**
+   - Live 1-second SSE-streamed **CoinGecko Analyst Pro Top 200 Market-Cap Heatmap** (`/api/coingecko/heatmap`), `Long-Tail Pools` & `Tokenized Stocks` lenses in `/explore`, single-hop cached OHLCV (`/api/coingecko/ohlcv`), and 5 CoinGecko MCP JSON-RPC 2.0 tools (`coingecko_longtail_megafilter`, `coingecko_tokenized_stocks`, `coingecko_cross_asset_battles`, `coingecko_x402_alpha_hunter`, `coingecko_custom_basket`).
+
+### Live Product Screenshots
+
+| Wall Street vs. Trenches (`/predictions`) | Autonomous x402 Alpha Hunter (`/chat`) |
+| --- | --- |
+| ![Wall Street vs. Trenches](docs/screenshots/wall-street-vs-trenches.png) | ![Autonomous x402 Alpha Hunter](docs/screenshots/x402-alpha-hunter.png) |
+
+| 1-Click Custom Basket Builder (`/trade`) | CoinGecko Analyst Pro Heatmap (`/markets`) |
+| --- | --- |
+| ![1-Click Custom Basket Builder](docs/screenshots/custom-basket-builder.png) | ![CoinGecko Analyst Pro Heatmap](docs/screenshots/coingecko-markets-heatmap.png) |
+
+### How CoinGecko API Is Used
+- **Attribution:** Every view displaying CoinGecko data (`/predictions`, `/chat`, `/explore`, `/markets`, and `CustomBasketModal`) displays **`Data powered by CoinGecko`** linking to `https://www.coingecko.com?utm_source=foldexc&utm_medium=referral`.
+- **Server-Only Key Handling (`COINGECKO_API_KEY`):** `process.env.COINGECKO_API_KEY` is read strictly on the Node/Express/Vercel backend (`server/coingeckoService.ts`) and sent via `x-cg-pro-api-key` to `https://pro-api.coingecko.com/api/v3`. No CoinGecko key ever enters client bundles or `VITE_*` variables.
+- **Endpoints Used:**
+  - `/onchain/networks/solana/trending_pools` & `/new_pools` — Solana long-tail discovery & Alpha Hunter scanning
+  - `/onchain/networks/solana/pools/{poolAddress}/ohlcv/{timeframe}` & `/onchain/networks/solana/tokens/{mint}` — single-hop on-chain candles & pool metadata
+  - `/coins/markets` (`category=tokenized-stock` + Top 200 `market_cap_desc`) — Tokenized Stocks, `SPYx` battle pricing, and Market-Cap Heatmap
+  - `/coins/{id}` & `/coins/{id}/ohlc` + `/market_chart` — Token metadata (`X` / `Website` links, Market Cap, FDV) and 7D/30D Basket backtests
+
+### How Solana Is Used
+- **Non-Custodial Wallet & Devnet Sandbox Settlement:** Connects **Phantom** / **Solflare** wallets alongside a pre-funded **Devnet Sandbox** (`2,500.00 USDC` + `12.50 SOL`) with persistent local state across page reloads.
+- **Solana Execution & Telemetry:** Routes Spot swaps & tokenized xStocks (`NVDAx`, `TSLAx`, `AAPLx`, `SPYx`, Pre-IPO `ANT`/`SPCX`) via **Jupiter V1 / V2**, Perpetuals via **Drift Protocol / Hyperliquid**, Prediction Markets across **Drift BET / Jupiter Predict / Triad**, and agentic **`x402` SPL USDC micropayments** via `POST /api/mcp`.
+
+### Local Setup & `.env.example` Instructions
+1. Clone and install: `npm install`
+2. Copy the template: `cp .env.example .env` (`.env` is gitignored; zero API keys are committed to the repo).
+3. Set `COINGECKO_API_KEY=` in `.env` (server-only) and optionally `LLM_API_KEY=` / `LLM_BASE_URL=` / `LLM_MODEL=`.
+4. Run locally: `npm run dev` (Web UI at `http://localhost:5174`, API Gateway at `http://localhost:8787`).
+5. Verify production build & Node safety: `npm run build && npm run check:vercel` (`0` errors).
+
 ### Architecture Separation & Security Boundary
 - **Server-Only Key Handling:** `process.env.COINGECKO_API_KEY` is read strictly on the Node/Express/Vercel backend (`server/coingeckoService.ts`) and transmitted via the `x-cg-pro-api-key` header to `https://pro-api.coingecko.com/api/v3`. No CoinGecko key ever enters client bundles or `VITE_*` variables.
-- **Isolated Service & Routes:** CoinGecko Analyst logic lives in `server/coingeckoService.ts` with dedicated cached endpoints (`GET /api/coingecko/longtail`, `GET /api/coingecko/stocks`, `GET /api/coingecko/ohlcv`) separate from the base `DexScreener` / `Hyperliquid` / `Drift` terminal services.
-
-### CoinGecko Analyst Integrations Built
-1. **Feature A — "Wall Street vs. Trenches" Cross-Asset Prediction Arena (`/predictions` & `GET /api/coingecko/battles`):**
-   - Compares Solana tokenized equities (`NVDAx`, `TSLAx`, `AAPLx`, `SPYx` via `GET /coins/markets?category=tokenized-stock`) against the Solana top trending long-tail pool basket (`GET /onchain/networks/solana/trending_pools`) with live 24H % spread pricing and persistent `Buy Yes` / `Buy No` execution.
-2. **Feature B — "Autonomous x402 Alpha Hunter" Agent (`/chat`, `/skills` `/hunter`, & `POST /api/coingecko/hunter`):**
-   - Scans `/onchain/networks/solana/new_pools` & `trending_pools` for anomalous volume/liquidity spikes, autonomously settles an HTTP **`x402` micropayment (`0.005 USDC`)** on the Devnet Sandbox ledger, unlocks deep CoinGecko Onchain OHLCV (`/onchain/networks/solana/pools/{pool}/ohlcv/hour`) + RugCheck audit, and computes a **0–100 Alpha Conviction Score**.
-3. **Feature C — "1-Click Long-Tail & Tokenized Stock Basket Builder" (`/trade`, `/explore`, & `POST /api/coingecko/basket`):**
-   - Lets users compose 3–5 asset weighted baskets across tokenized equities and Solana long-tail DEX pools, computes real **7D / 30D historical return, annualized volatility & Sharpe estimate** via CoinGecko Analyst `/coins/{id}/market_chart` and `/onchain/networks/solana/pools/{pool}/ohlcv/{tf}`, and executes a single batched Devnet Sandbox order.
-4. **Explore Long-Tail Pools, Tokenized Stocks & 5 Live MCP Tools (`/api/mcp`, `/skills`, `/gateway`):**
-   - Dedicated `Long-Tail Pools` & `Tokenized Stocks` lenses in `/explore` and `/markets`, sub-500ms cached Onchain OHLCV (`/api/coingecko/ohlcv`), and 5 CoinGecko MCP JSON-RPC 2.0 tools: `coingecko_longtail_megafilter`, `coingecko_tokenized_stocks`, `coingecko_cross_asset_battles`, `coingecko_x402_alpha_hunter`, and `coingecko_custom_basket`.
+- **Isolated Service & Routes:** CoinGecko Analyst logic lives in `server/coingeckoService.ts` with dedicated cached endpoints (`GET /api/coingecko/longtail`, `GET /api/coingecko/stocks`, `GET /api/coingecko/ohlcv`, `GET /api/coingecko/heatmap`, `GET /api/coingecko/battles`, `POST /api/coingecko/hunter`, `POST /api/coingecko/basket`) separate from the base `DexScreener` / `Hyperliquid` / `Drift` terminal services.
 
 ---
 
