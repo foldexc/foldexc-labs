@@ -500,7 +500,12 @@ function Tile({
           style={{
             marginTop: changeGap,
             fontSize: changeSize,
-            color: up ? 'var(--up)' : 'var(--down)',
+            color:
+              step === 's-u3' || step === 's-u4' || step === 's-d3' || step === 's-d4'
+                ? '#F8FAF8'
+                : up
+                  ? 'var(--up)'
+                  : 'var(--down)',
             maxWidth: innerW,
             overflow: 'hidden',
             whiteSpace: 'nowrap',
@@ -583,7 +588,9 @@ function stepColor(step: string): string {
  * colour, so its label has to invert to stay legible.
  */
 function stepTextColor(step: string): string {
-  return step === 's-u4' || step === 's-d4' ? '#ffffff' : 'var(--text-primary)';
+  return step === 's-u3' || step === 's-u4' || step === 's-d3' || step === 's-d4'
+    ? '#FFFFFF'
+    : 'var(--text-primary)';
 }
 
 /** A price in the compact form the matrix uses. */

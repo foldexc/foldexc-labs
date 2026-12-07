@@ -3167,9 +3167,16 @@ async function fetchLiveSpotTicks(): Promise<Record<string, number>> {
     for (const [sym, rawPx] of Object.entries(hlRes.value)) {
       if (sym.startsWith('@')) continue;
       const px = Number(rawPx);
-      if (Number.isFinite(px) && px > 0) {
-        const cleanSym = sym.replace(/^k/, '').toUpperCase();
-        ticks[cleanSym] = px;
+      if (!Number.isFinite(px) || px <= 0) continue;
+      // Hyperliquid k-prefixed (kPEPE, kSHIB, kBONK, kFLOKI, kLUNC) and 1000-prefixed contracts trade at 1000x spot price.
+      if (sym.startsWith('k') && sym.length > 1) {
+        const baseSym = sym.slice(1).toUpperCase();
+        if (!(baseSym in ticks)) ticks[baseSym] = px / 1000;
+      } else if (/^1000/.test(sym) && sym.length > 4) {
+        const baseSym = sym.slice(4).toUpperCase();
+        if (!(baseSym in ticks)) ticks[baseSym] = px / 1000;
+      } else {
+        ticks[sym.toUpperCase()] = px;
       }
     }
   }

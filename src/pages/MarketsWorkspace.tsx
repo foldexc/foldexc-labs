@@ -796,9 +796,12 @@ export default function MarketsWorkspace() {
       const livePx = liveTicks[c.symbol.toUpperCase()];
       if (!livePx || livePx <= 0 || c.price <= 0 || livePx === c.price) return c;
       const ratio = livePx / c.price;
+      // Reject anomalous (>2.5x / <0.4x or >500% move) ticks from derivative/ticker mismatches so BTC stays #1.
+      if (!Number.isFinite(ratio) || ratio > 2.5 || ratio < 0.4) return c;
+      const pctDelta = (ratio - 1) * 100;
+      if (Math.abs(pctDelta) > 500) return c;
       const nextCap = c.marketCap > 0 ? c.marketCap * ratio : c.marketCap;
       if (c.marketCap > 0) delta += nextCap - c.marketCap;
-      const pctDelta = (ratio - 1) * 100;
       return {
         ...c,
         price: livePx,
