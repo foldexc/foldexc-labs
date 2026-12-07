@@ -623,78 +623,118 @@ export default function TradeWorkspace() {
       if (isSolanaMint(cleanMint) && mintLookupInFlightRef.current !== cleanMint) {
         mintLookupInFlightRef.current = cleanMint;
         let cancelled = false;
-        void fetch(`/api/token/${encodeURIComponent(cleanMint)}?timeframe=1h`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then(
-            (
-              j: {
-                coin?: {
+        void (async () => {
+          try {
+            const jupRes = await fetch(
+              `/api/jupiter/tokens/v2/search?query=${encodeURIComponent(cleanMint)}`,
+            );
+            const jupList = jupRes.ok
+              ? ((await jupRes.json()) as Array<{
+                  id?: string;
                   symbol?: string;
                   name?: string;
-                  price?: number;
-                  change1h?: number;
-                  change24h?: number;
-                  volume24h?: number;
-                  marketCap?: number;
-                  fdv?: number;
                   icon?: string;
-                  websites?: string[];
+                  decimals?: number;
+                  usdPrice?: number;
+                  mcap?: number;
+                  fdv?: number;
+                  liquidity?: number;
                   twitter?: string;
-                };
-              } | null,
-            ) => {
-              if (cancelled || !j?.coin) return;
-              const sym = (j.coin.symbol || cleanMint.slice(0, 6)).toUpperCase();
-              const resolvedAsset: TerminalAsset = {
+                  website?: string;
+                  stats1h?: { priceChange?: number };
+                  stats24h?: { priceChange?: number; buyVolume?: number; sellVolume?: number };
+                }>)
+              : [];
+            const jupHit = Array.isArray(jupList)
+              ? (jupList.find((t) => t?.id === cleanMint) ?? jupList[0] ?? null)
+              : null;
+
+            type TokCoinMeta = {
+              symbol?: string;
+              name?: string;
+              price?: number;
+              change1h?: number;
+              change24h?: number;
+              volume24h?: number;
+              marketCap?: number;
+              fdv?: number;
+              icon?: string;
+              websites?: string[];
+              twitter?: string;
+            };
+            let tokCoin: TokCoinMeta | null = null;
+
+            if (!jupHit) {
+              const tokRes = await fetch(`/api/token/${encodeURIComponent(cleanMint)}?timeframe=1h`);
+              if (tokRes.ok) {
+                const j = (await tokRes.json()) as { coin?: TokCoinMeta };
+                tokCoin = j?.coin ?? null;
+              }
+            }
+
+            if (cancelled || (!jupHit && !tokCoin)) return;
+            const sym = String(tokCoin?.symbol || jupHit?.symbol || cleanMint.slice(0, 6)).toUpperCase();
+            const name = tokCoin?.name || jupHit?.name || sym;
+            const logoUri = tokCoin?.icon || jupHit?.icon;
+            const price = Number(tokCoin?.price ?? jupHit?.usdPrice ?? 0);
+            const jupVol24h =
+              Number(jupHit?.stats24h?.buyVolume ?? 0) + Number(jupHit?.stats24h?.sellVolume ?? 0);
+            const websites = tokCoin?.websites?.length
+              ? tokCoin.websites
+              : jupHit?.website
+                ? [jupHit.website]
+                : undefined;
+            const twitter = tokCoin?.twitter || jupHit?.twitter || undefined;
+
+            const resolvedAsset: TerminalAsset = {
+              symbol: sym,
+              name,
+              underlying: name,
+              mint: cleanMint,
+              decimals: Number(jupHit?.decimals ?? 6),
+              venue: 'native',
+              category: 'crypto',
+              logoUri,
+              fallbackPrice: price,
+            };
+            setCustomAsset(resolvedAsset);
+            setActiveMint(cleanMint);
+            setSymbol(sym);
+            setStats((prev) => ({
+              ...prev,
+              [sym]: {
                 symbol: sym,
-                name: j.coin.name || sym,
-                underlying: j.coin.name || sym,
                 mint: cleanMint,
-                decimals: 6,
-                venue: 'native',
-                category: 'crypto',
-                logoUri: j.coin.icon,
-                fallbackPrice: Number(j.coin.price ?? 0),
-              };
-              setCustomAsset(resolvedAsset);
-              setActiveMint(cleanMint);
-              setSymbol(sym);
-              setStats((prev) => ({
-                ...prev,
-                [sym]: {
-                  symbol: sym,
-                  mint: cleanMint,
-                  price: Number(j.coin!.price ?? 0),
-                  change1h: Number(j.coin!.change1h ?? 0),
-                  change24h: Number(j.coin!.change24h ?? 0),
-                  volume24h: Number(j.coin!.volume24h ?? 0),
-                  marketCap: Number(j.coin!.marketCap ?? 0),
-                  fdv: Number(j.coin!.fdv ?? 0),
-                  liquidity: 0,
-                  logoUri: j.coin!.icon,
-                  name: j.coin!.name || sym,
-                  websites: j.coin!.websites,
-                  twitter: j.coin!.twitter,
-                  audit: {
-                    organicScore: 0,
-                    organicScoreLabel: 'unknown',
-                    mintAuthorityDisabled: false,
-                    freezeAuthorityDisabled: false,
-                    topHoldersPercentage: 0,
-                    isVerified: false,
-                    tags: [],
-                  },
-                  source: 'live',
-                  updatedAt: Date.now(),
+                price,
+                change1h: Number(tokCoin?.change1h ?? jupHit?.stats1h?.priceChange ?? 0),
+                change24h: Number(tokCoin?.change24h ?? jupHit?.stats24h?.priceChange ?? 0),
+                volume24h: Number(tokCoin?.volume24h ?? jupVol24h ?? 0),
+                marketCap: Number(tokCoin?.marketCap ?? jupHit?.mcap ?? 0),
+                fdv: Number(tokCoin?.fdv ?? jupHit?.fdv ?? 0),
+                liquidity: Number(jupHit?.liquidity ?? 0),
+                logoUri,
+                name,
+                websites,
+                twitter,
+                audit: {
+                  organicScore: 0,
+                  organicScoreLabel: 'unknown',
+                  mintAuthorityDisabled: false,
+                  freezeAuthorityDisabled: false,
+                  topHoldersPercentage: 0,
+                  isVerified: false,
+                  tags: [],
                 },
-              }));
-            },
-          )
-          .catch(() => {
+                source: 'live',
+                updatedAt: Date.now(),
+              },
+            }));
+          } catch {
             if (mintLookupInFlightRef.current === cleanMint) {
               mintLookupInFlightRef.current = '';
             }
-          });
+          }
+        })();
         return () => {
           cancelled = true;
         };
