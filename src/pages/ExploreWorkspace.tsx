@@ -543,7 +543,15 @@ export function ExploreWorkspace() {
                 )}
               </div>
               <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
-                5m / 1h / 24h Onchain Telemetry + Instant OHLCV
+                5m / 1h / 24h Onchain Telemetry + Instant OHLCV ·{' '}
+                <a
+                  href="https://www.coingecko.com?utm_source=foldexc&utm_medium=referral"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#127A3E] hover:underline dark:text-[#4ADE80]"
+                >
+                  Data powered by CoinGecko
+                </a>
               </span>
             </div>
             {cgLoading && cgPools.length === 0 ? (
@@ -682,7 +690,15 @@ export function ExploreWorkspace() {
                 CoinGecko Analyst · Tokenized Stocks &amp; Solana xStocks
               </span>
               <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
-                1-Click Route to /trade &amp; AI Chat
+                1-Click Route to /trade &amp; AI Chat ·{' '}
+                <a
+                  href="https://www.coingecko.com?utm_source=foldexc&utm_medium=referral"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#127A3E] hover:underline dark:text-[#4ADE80]"
+                >
+                  Data powered by CoinGecko
+                </a>
               </span>
             </div>
             <div className="overflow-x-auto">
@@ -916,6 +932,19 @@ export function ExploreWorkspace() {
           </div>
         ) : (
         <div className="os-card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2 text-[11px]">
+            <span className="font-medium text-[var(--text-secondary)]">
+              Solana Discovery · Merged Long-Tail Pools, Tokenized Stocks &amp; DEX Pairs
+            </span>
+            <a
+              href="https://www.coingecko.com?utm_source=foldexc&utm_medium=referral"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#127A3E] hover:underline dark:text-[#4ADE80]"
+            >
+              Data powered by CoinGecko
+            </a>
+          </div>
           {error && allPairs.length === 0 ? (
             <div className="px-6 py-12 text-center">
               <p className="text-[13px] text-[var(--text-secondary)]">{error}</p>

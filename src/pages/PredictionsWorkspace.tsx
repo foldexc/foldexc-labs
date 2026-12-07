@@ -829,9 +829,34 @@ export default function PredictionsWorkspace() {
                       </div>
 
                       {ev.spreadBadge && (
-                        <div className="mt-2 inline-flex items-center gap-1.5 rounded border border-[#1B4D2E]/30 bg-[#E2E6DC]/70 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#1D2620] dark:text-[#86EFAC]">
-                          <span>24H Spread:</span>
-                          <span>{ev.spreadBadge}</span>
+                        <div className="mt-2 space-y-1.5">
+                          <div className="inline-flex items-center gap-1.5 rounded border border-[#1B4D2E]/30 bg-[#E2E6DC]/70 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#1B4D2E] dark:border-[#4ADE80]/30 dark:bg-[#1D2620] dark:text-[#86EFAC]">
+                            <span>24H Spread:</span>
+                            <span>{ev.spreadBadge}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#DDD7C9] bg-[#F3EFE6]/70 px-2.5 py-1.5 text-[10.5px] text-[#525E56] tabular-nums dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#A39E93]">
+                            <span>
+                              Implied: <strong className="text-[#141A15] dark:text-[#F2EFE9]">{yesPct}% YES / {noPct}% NO</strong>
+                            </span>
+                            <span>
+                              Per $100: <strong className="text-[#127A3E] dark:text-[#4ADE80]">+${(100 / Math.max(0.01, ev.yesPrice) - 100).toFixed(0)} Max</strong> /{' '}
+                              <strong className="text-[#C82828] dark:text-[#F87171]">-$100 Loss</strong>
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-[10px] text-[#525E56] dark:text-[#A39E93]">
+                            <span className="truncate" title={ev.resolutionRules}>
+                              Oracle: {ev.oracleSource} · {ev.resolutionRules}
+                            </span>
+                            <a
+                              href="https://www.coingecko.com?utm_source=foldexc&utm_medium=referral"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0 font-semibold text-[#127A3E] hover:underline dark:text-[#4ADE80]"
+                            >
+                              Data powered by CoinGecko
+                            </a>
+                          </div>
                         </div>
                       )}
 

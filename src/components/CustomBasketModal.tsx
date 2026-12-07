@@ -277,7 +277,15 @@ export function CustomBasketModal({
                 1-Click Long-Tail &amp; xStocks Basket Builder
               </h2>
               <p className="font-mono text-[11px] text-[var(--text-tertiary)]">
-                Powered by CoinGecko Analyst Historical Market Charts &amp; Onchain OHLCV
+                Historical Market Charts &amp; Onchain OHLCV ·{' '}
+                <a
+                  href="https://www.coingecko.com?utm_source=foldexc&utm_medium=referral"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#127A3E] underline-offset-2 hover:underline dark:text-[#4ADE80]"
+                >
+                  Data powered by CoinGecko
+                </a>
               </p>
             </div>
           </div>
@@ -425,16 +433,32 @@ export function CustomBasketModal({
               </button>
             </div>
 
-            {backtest && (
+            {backtest && (() => {
+              const pts = backtest.series ?? [];
+              let peak = pts[0]?.value ?? 100;
+              let maxDrawdownPct = 0;
+              for (const p of pts) {
+                if (p.value > peak) peak = p.value;
+                const dd = peak > 0 ? ((peak - p.value) / peak) * 100 : 0;
+                if (dd > maxDrawdownPct) maxDrawdownPct = dd;
+              }
+              const allocNum = Math.max(10, Number(allocUsdc) || 100);
+              const poolDepthUsd = rows.reduce((sum, r) => {
+                const isMajorOrStock = r.kind === 'stock' || ['SOL', 'BTC', 'ETH', 'USDC', 'JUP'].includes(r.idOrSymbol);
+                return sum + (isMajorOrStock ? 2_500_000 : 250_000) * (r.weightPct / 100);
+              }, 0);
+              const estSlippagePct = Math.min(2.5, Math.max(0.05, (allocNum / Math.max(10_000, poolDepthUsd)) * 100));
+
+              return (
               <div className="mt-3 space-y-3">
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
                     <div className="font-mono text-[10px] uppercase text-[var(--text-tertiary)]">
                       {backtest.days}D Return
                     </div>
                     <div
                       className={`mt-0.5 font-mono text-[16px] font-bold tabular-nums ${
-                        positive ? 'text-[#1B4D2E] dark:text-[#4ADE80]' : 'text-[#DC2626]'
+                        positive ? 'text-[#127A3E] dark:text-[#4ADE80]' : 'text-[#C82828]'
                       }`}
                     >
                       {positive ? '+' : ''}
@@ -451,6 +475,14 @@ export function CustomBasketModal({
                   </div>
                   <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
                     <div className="font-mono text-[10px] uppercase text-[var(--text-tertiary)]">
+                      Max Drawdown
+                    </div>
+                    <div className="mt-0.5 font-mono text-[16px] font-bold tabular-nums text-[#C82828] dark:text-[#F87171]">
+                      -{maxDrawdownPct.toFixed(2)}%
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
+                    <div className="font-mono text-[10px] uppercase text-[var(--text-tertiary)]">
                       Sharpe Est.
                     </div>
                     <div className="mt-0.5 font-mono text-[16px] font-bold tabular-nums">
@@ -459,11 +491,21 @@ export function CustomBasketModal({
                   </div>
                 </div>
 
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px]">
+                  <span className="font-medium text-[var(--text-secondary)]">
+                    Est. Slippage: <strong className="text-[var(--text-primary)] tabular-nums">~{estSlippagePct.toFixed(2)}%</strong> · Pool Depth:{' '}
+                    <strong className="text-[var(--text-primary)] tabular-nums">${(poolDepthUsd / 1_000_000).toFixed(2)}M</strong>
+                  </span>
+                  <span className="text-[10.5px] text-[var(--text-tertiary)]">
+                    Non-custodial Devnet Sandbox · Subject to market volatility &amp; on-chain slippage
+                  </span>
+                </div>
+
                 {svgPoints && (
                   <svg viewBox="0 0 520 112" className="h-28 w-full overflow-visible">
                     <polyline
                       fill="none"
-                      stroke={positive ? '#1B4D3E' : '#DC2626'}
+                      stroke={positive ? '#127A3E' : '#C82828'}
                       strokeWidth="2.5"
                       strokeLinejoin="round"
                       strokeLinecap="round"
@@ -472,7 +514,8 @@ export function CustomBasketModal({
                   </svg>
                 )}
               </div>
-            )}
+              );
+            })()}
           </div>
 
           {error && (

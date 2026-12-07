@@ -338,6 +338,14 @@ export default function ChatWorkspace() {
                           RugCheck: {hunterResult.topPick.rugCheck.riskLevel}
                         </span>
                         <span>Unlocked: {hunterResult.x402Payment.unlockedEndpoints.join(' + ')}</span>
+                        <a
+                          href="https://www.coingecko.com?utm_source=foldexc&utm_medium=referral"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-[#127A3E] hover:underline dark:text-[#4ADE80]"
+                        >
+                          Data powered by CoinGecko
+                        </a>
                       </div>
                     </div>
                   ) : null}

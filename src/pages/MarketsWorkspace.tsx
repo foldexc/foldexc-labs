@@ -1314,7 +1314,16 @@ export default function MarketsWorkspace() {
                   </div>
                 </div>
                 <p className="text-[12px]" style={{ color: 'var(--text-quaternary)' }}>
-                  {heatmapSummary(heatmapSourceCoins, heatmapSize, changeOf)}
+                  {heatmapSummary(heatmapSourceCoins, heatmapSize, changeOf)} ·{' '}
+                  <a
+                    href="https://www.coingecko.com?utm_source=foldexc&utm_medium=referral"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold hover:underline"
+                    style={{ color: 'var(--up)' }}
+                  >
+                    Data powered by CoinGecko
+                  </a>
                 </p>
               </div>
             </Card>
