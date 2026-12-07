@@ -93,8 +93,11 @@ const ASSETS_REFRESH_MS = 3_000;
 /** How often the perp book and tape are refreshed — they move fast. */
 const PERP_REFRESH_MS = 6_000;
 
+const isSolanaMint = (v?: string | null): boolean =>
+  /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test((v ?? '').trim());
+
 export default function TradeWorkspace() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { handoffSymbol, clearSymbolHandoff, sendToChat } = useWorkspace();
   const {
     state: walletState,
@@ -109,6 +112,9 @@ export default function TradeWorkspace() {
 
   /* ── Pair ────────────────────────────────────────────────────── */
   const [symbol, setSymbol] = useState('SOL');
+  const [activeMint, setActiveMint] = useState<string>(() =>
+    typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('mint') ?? '') : '',
+  );
   const [timeframe, setTimeframe] = useState<TerminalTimeframe>('1h');
 
   /* ── Execution venue ────────────────────────────────────────── */
@@ -345,12 +351,13 @@ export default function TradeWorkspace() {
 
   const asset = useMemo(
     () =>
+      (activeMint ? allKnownAssets.find((a) => a.mint === activeMint) : undefined) ??
       allKnownAssets.find(
         (a) => a.symbol.toUpperCase() === symbol.toUpperCase() || a.mint === symbol,
       ) ??
       assetBySymbol(symbol) ??
       ALL_ASSETS[0],
-    [allKnownAssets, symbol],
+    [allKnownAssets, activeMint, symbol],
   );
   const quoteAsset = useMemo(() => USDC_ASSET, []);
 
@@ -588,20 +595,118 @@ export default function TradeWorkspace() {
     return () => window.clearInterval(timer);
   }, [loadLedger]);
 
-  /* ── A symbol handed from Markets / News / URL query lands in the terminal ─ */
+  /* ── A symbol or mint handed from Markets / News / URL query lands in the terminal ─ */
   const urlSymbol = searchParams.get('symbol') ?? searchParams.get('asset') ?? '';
   const urlMint = searchParams.get('mint') ?? '';
+  const mintLookupInFlightRef = useRef<string>('');
 
   useEffect(() => {
-    const rawTarget = (handoffSymbol || urlSymbol || urlMint).trim();
+    const cleanMint = urlMint.trim();
+    const rawTarget = (handoffSymbol || cleanMint || urlSymbol).trim();
     if (!rawTarget) return;
+
+    if (cleanMint && !handoffSymbol) {
+      const exactMintMatch = allKnownAssets.find(
+        (a) => a.mint.toLowerCase() === cleanMint.toLowerCase(),
+      );
+      if (exactMintMatch) {
+        if (activeMint !== exactMintMatch.mint) {
+          setActiveMint(exactMintMatch.mint);
+          setSymbol(exactMintMatch.symbol);
+          if (filter !== 'all' && filter !== exactMintMatch.category) {
+            setFilter('all');
+          }
+        }
+        return;
+      }
+
+      if (isSolanaMint(cleanMint) && mintLookupInFlightRef.current !== cleanMint) {
+        mintLookupInFlightRef.current = cleanMint;
+        let cancelled = false;
+        void fetch(`/api/token/${encodeURIComponent(cleanMint)}?timeframe=1h`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then(
+            (
+              j: {
+                coin?: {
+                  symbol?: string;
+                  name?: string;
+                  price?: number;
+                  change1h?: number;
+                  change24h?: number;
+                  volume24h?: number;
+                  marketCap?: number;
+                  fdv?: number;
+                  icon?: string;
+                  websites?: string[];
+                  twitter?: string;
+                };
+              } | null,
+            ) => {
+              if (cancelled || !j?.coin) return;
+              const sym = (j.coin.symbol || cleanMint.slice(0, 6)).toUpperCase();
+              const resolvedAsset: TerminalAsset = {
+                symbol: sym,
+                name: j.coin.name || sym,
+                underlying: j.coin.name || sym,
+                mint: cleanMint,
+                decimals: 6,
+                venue: 'native',
+                category: 'crypto',
+                logoUri: j.coin.icon,
+                fallbackPrice: Number(j.coin.price ?? 0),
+              };
+              setCustomAsset(resolvedAsset);
+              setActiveMint(cleanMint);
+              setSymbol(sym);
+              setStats((prev) => ({
+                ...prev,
+                [sym]: {
+                  symbol: sym,
+                  mint: cleanMint,
+                  price: Number(j.coin!.price ?? 0),
+                  change1h: Number(j.coin!.change1h ?? 0),
+                  change24h: Number(j.coin!.change24h ?? 0),
+                  volume24h: Number(j.coin!.volume24h ?? 0),
+                  marketCap: Number(j.coin!.marketCap ?? 0),
+                  fdv: Number(j.coin!.fdv ?? 0),
+                  liquidity: 0,
+                  logoUri: j.coin!.icon,
+                  name: j.coin!.name || sym,
+                  websites: j.coin!.websites,
+                  twitter: j.coin!.twitter,
+                  audit: {
+                    organicScore: 0,
+                    organicScoreLabel: 'unknown',
+                    mintAuthorityDisabled: false,
+                    freezeAuthorityDisabled: false,
+                    topHoldersPercentage: 0,
+                    isVerified: false,
+                    tags: [],
+                  },
+                  source: 'live',
+                  updatedAt: Date.now(),
+                },
+              }));
+            },
+          )
+          .catch(() => {
+            if (mintLookupInFlightRef.current === cleanMint) {
+              mintLookupInFlightRef.current = '';
+            }
+          });
+        return () => {
+          cancelled = true;
+        };
+      }
+      return;
+    }
 
     const upper = rawTarget.toUpperCase();
     const cleanRoot = upper.replace(/X$/i, '');
     const match =
       allKnownAssets.find(
         (a) =>
-          (urlMint && a.mint.toUpperCase() === urlMint.toUpperCase()) ||
           a.mint.toUpperCase() === upper ||
           a.symbol.toUpperCase() === upper ||
           a.symbol.toUpperCase() === `${cleanRoot}X` ||
@@ -609,6 +714,7 @@ export default function TradeWorkspace() {
       ) ?? assetBySymbol(rawTarget);
 
     if (match) {
+      setActiveMint(match.mint);
       setSymbol(match.symbol);
       if (filter !== 'all' && filter !== match.category) {
         setFilter('all');
@@ -1122,6 +1228,7 @@ export default function TradeWorkspace() {
 
   function handleSelect(next: TerminalAsset) {
     setCustomAsset(next);
+    setActiveMint(next.mint);
     setSymbol(next.symbol);
     setLimitPrice('');
     // A Hyperliquid-only perp switches to perps mode; a spot-only token switches to spot.
@@ -1130,6 +1237,10 @@ export default function TradeWorkspace() {
     } else if (!next.perpCoin) {
       setMode('spot');
     }
+    const nextParams: Record<string, string> = isSolanaMint(next.mint)
+      ? { mint: next.mint }
+      : { symbol: next.symbol };
+    setSearchParams(nextParams, { replace: true });
   }
 
   /**
