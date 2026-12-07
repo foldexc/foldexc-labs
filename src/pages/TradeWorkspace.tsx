@@ -665,10 +665,29 @@ export default function TradeWorkspace() {
             let tokCoin: TokCoinMeta | null = null;
 
             if (!jupHit) {
-              const tokRes = await fetch(`/api/token/${encodeURIComponent(cleanMint)}?timeframe=1h`);
-              if (tokRes.ok) {
-                const j = (await tokRes.json()) as { coin?: TokCoinMeta };
-                tokCoin = j?.coin ?? null;
+              const mktRes = await fetch(
+                `/api/terminal/market/${encodeURIComponent(cleanMint)}?tf=1h`,
+              );
+              if (mktRes.ok) {
+                const j = (await mktRes.json()) as {
+                  asset?: { symbol?: string; name?: string; logoUri?: string };
+                  stats?: TokCoinMeta;
+                };
+                if (j?.stats || j?.asset) {
+                  tokCoin = {
+                    symbol: j.stats?.symbol || j.asset?.symbol,
+                    name: j.stats?.name || j.asset?.name,
+                    icon: j.asset?.logoUri,
+                    price: j.stats?.price,
+                    change1h: j.stats?.change1h,
+                    change24h: j.stats?.change24h,
+                    volume24h: j.stats?.volume24h,
+                    marketCap: j.stats?.marketCap,
+                    fdv: j.stats?.fdv,
+                    websites: j.stats?.websites,
+                    twitter: j.stats?.twitter,
+                  };
+                }
               }
             }
 
