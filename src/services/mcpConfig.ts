@@ -12,10 +12,9 @@ export interface McpServerConfig {
   mcpServers: Record<string, unknown>;
 }
 
-export function buildMcpConfig(opts: { baseUrl?: string; receiver?: string; network?: string } = {}): McpServerConfig {
+export function buildMcpConfig(opts: { baseUrl?: string; receiver?: string } = {}): McpServerConfig {
   const endpoint = opts.baseUrl ?? 'https://foldexc.xyz/api/mcp';
   const receiver = opts.receiver ?? CONFIG.payshReceiver;
-  const network = opts.network ?? CONFIG.network;
 
   return {
     mcpServers: {
@@ -23,7 +22,6 @@ export function buildMcpConfig(opts: { baseUrl?: string; receiver?: string; netw
         command: 'npx',
         args: ['-y', 'mcp-remote', endpoint],
         env: {
-          SOLANA_NETWORK: network,
           PAYSH_RECEIVER: receiver,
           PAYSH_ASSET: 'USDC',
         },

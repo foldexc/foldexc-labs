@@ -636,7 +636,7 @@ export default function PredictionsWorkspace() {
                 </span>
               </div>
               <p className="mt-0.5 text-[13px] text-[#6E6A61] dark:text-[#A39E93]">
-                100% Solana-native binary markets across Drift BET, Jupiter Predict &amp; Triad — settled in SPL USDC.
+                100% Solana-native binary markets across Jupiter Predict, Triad &amp; CoinGecko Analyst — settled in Devnet SPL USDC.
               </p>
             </div>
 

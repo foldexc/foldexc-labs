@@ -15,7 +15,7 @@ const CLIENTS: Array<{ id: ClientId; label: string; providerKey: string; filenam
 
 export default function SdkPage() {
   const [client, setClient] = useState<ClientId>('claude');
-  const [network, setNetwork] = useState<'mainnet-beta' | 'devnet'>('mainnet-beta');
+  const [network, setNetwork] = useState<'mainnet-beta' | 'devnet'>('devnet');
   const [wallet, setWallet] = useState('');
   const [copiedConfig, setCopiedConfig] = useState(false);
   const [copiedCli, setCopiedCli] = useState(false);
@@ -27,25 +27,21 @@ export default function SdkPage() {
   const trimmedWallet = wallet.trim();
   const activeClient = CLIENTS.find((c) => c.id === client) ?? CLIENTS[0];
 
-  const envVars: Record<string, string> = {
-    SOLANA_NETWORK: network,
-    ...(trimmedWallet ? { X402_PAYER_WALLET: trimmedWallet } : {}),
-  };
+  const envVars: Record<string, string> = trimmedWallet
+    ? { X402_PAYER_WALLET: trimmedWallet }
+    : {};
 
   const generatedConfig = (() => {
     if (client === 'codex') {
-      const envLines = [
-        `SOLANA_NETWORK = "${network}"`,
-        ...(trimmedWallet ? [`X402_PAYER_WALLET = "${trimmedWallet.replace(/"/g, '')}"`] : []),
-      ];
-      return [
+      const lines = [
         '[mcp_servers.foldexc]',
         'command = "npx"',
         'args = ["-y", "mcp-remote", "https://foldexc.xyz/api/mcp"]',
-        '',
-        '[mcp_servers.foldexc.env]',
-        ...envLines,
-      ].join('\n');
+      ];
+      if (trimmedWallet) {
+        lines.push('', '[mcp_servers.foldexc.env]', `X402_PAYER_WALLET = "${trimmedWallet.replace(/"/g, '')}"`);
+      }
+      return lines.join('\n');
     }
 
     if (client === 'opencode') {
@@ -56,7 +52,7 @@ export default function SdkPage() {
             foldexc: {
               type: 'local',
               command: ['npx', '-y', 'mcp-remote', 'https://foldexc.xyz/api/mcp'],
-              env: envVars,
+              ...(Object.keys(envVars).length > 0 ? { env: envVars } : {}),
             },
           },
         },
@@ -72,7 +68,7 @@ export default function SdkPage() {
           foldexc: {
             command: 'npx',
             args: ['-y', 'mcp-remote', 'https://foldexc.xyz/api/mcp'],
-            env: envVars,
+            ...(Object.keys(envVars).length > 0 ? { env: envVars } : {}),
           },
         },
       },

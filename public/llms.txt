@@ -1,38 +1,39 @@
-# FOLDEXC -- Solana-Native x402 MCP Gateway & AI Financial Terminal
+# FOLDEXC -- CoinGecko-Powered Solana Terminal & Read-Only MCP Gateway
 
-> FOLDEXC is the Solana-native MCP router and trading terminal for AI agents, settled per call in SPL USDC via HTTP 402 (x402).
+> FOLDEXC is a cross-asset Solana & Tokenized Equities terminal with a read-only MCP gateway for AI agents, using Solana Devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) for sandboxed testing.
 
 ## Quickstart for AI Agents (Claude Code, Cursor, Codex, OpenCode)
 
-Connect your agent to 81+ Solana & financial endpoints using a single MCP gateway:
+Connect your agent to FOLDEXC's read-only MCP gateway:
 
 ```bash
 npx -y mcp-remote https://foldexc.xyz/api/mcp
 ```
 
-## Core Solana Stack
-- **DEX & Liquidity:** Jupiter Ultra Swap, Raydium CLMM, Orca Whirlpools, Meteora DLMM, Pump.fun
-- **Solana Perps:** Drift Protocol (`SOL-PERP`, `JUP-PERP`, `JTO-PERP`, `PYTH-PERP`, `WIF-PERP`, `BONK-PERP`, `RAY-PERP`), Jupiter Perps, Zeta Markets
-- **Prediction Markets:** Drift BET, Jupiter Predict, Triad - Solana (settled in SPL USDC)
-- **Oracles, RPC & Security:** Pyth Network (`hermes.pyth.network`), Helius DAS & Webhooks, Tokens API v1 (`tokens.xyz`), Birdeye, RugCheck, Jito Bundles
-- **Settlement:** Non-custodial Solana SPL USDC (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`), 0% protocol markup
+## Core Solana & Market Data Stack
+- **CoinGecko Analyst Pro:** Solana long-tail pools, tokenized equities (`NVDAx`, `TSLAx`, `AAPLx`, `SPYx`), Top 200 market-cap heatmap, and historical OHLCV backtests.
+- **DEX & Liquidity:** Jupiter Spot Swap, Raydium CLMM, Orca Whirlpools, Meteora DLMM, Pump.fun
+- **Prediction Markets:** Jupiter Predict, Triad, and CoinGecko Analyst cross-asset battles (Devnet Sandbox USDC)
+- **Price Oracles & Security:** Pyth Network (`hermes.pyth.network`) and Switchboard (price feeds for spot/spread telemetry — not arbitrary binary event resolution), Tokens API v1 (`tokens.xyz`), RugCheck
+- **Settlement:** Solana Devnet SPL USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`)
 
 ## Key Gateway Endpoints
 - `GET /api/health` -- Gateway & network health
-- `GET /api/catalog` -- Full 81+ endpoint x402 catalog & per-call USDC pricing
-- `GET /api/solana/perps` -- Live Drift Protocol & Jupiter Perps funding + open interest
-- `GET /api/solana/predictions` -- Live Solana binary event markets (Drift BET, Jupiter Predict, Triad)
-- `GET /api/solana/oracles` -- Live Pyth Network Hermes oracle feeds
+- `GET /api/coingecko/longtail` -- Live Solana trending & new long-tail pools
+- `GET /api/coingecko/stocks` -- Tokenized Wall Street equities on Solana
+- `GET /api/coingecko/heatmap` -- Top 200 CoinGecko Analyst Pro market-cap data
+- `GET /api/coingecko/battles` -- Wall Street vs. Trenches 24h spread markets
+- `POST /api/coingecko/basket` -- 7D/30D cross-asset basket risk backtester
+- `GET /api/solana/oracles` -- Live Pyth Network Hermes price feeds
 - `GET /api/tokens-xyz/curated` -- Tokens.xyz v1 verified Solana token registry
-- `POST /api/claude/ask` -- Natural-language Solana intelligence router
+- `POST /api/mcp` -- Read-only JSON-RPC 2.0 MCP server
 
 ## Web Routes
 - `/` -- Landing Page
-- `/app` -- AI Chat Workspace (`/wallet`, `/whales`, `/screen`, `/news`, `/token`, `/perps`)
-- `/trade` -- Solana Perps & Spot Terminal
-- `/predictions` -- Solana Prediction Markets
-- `/markets` -- Live Crypto Markets & Token Modals
-- `/explore` -- Solana DEX & Tokens.xyz Screener
+- `/app` -- AI Chat Workspace (`/hunter`, `/wallet`, `/whales`, `/screen`, `/news`, `/token`)
+- `/trade` -- Cross-Asset Spot & Basket Terminal (`?mint=` deep-linking)
+- `/predictions` -- Wall Street vs. Trenches & Prediction Markets
+- `/markets` -- 1s Streaming Market-Cap Heatmap & Movers
+- `/explore` -- Solana Long-Tail Pools & Tokenized Stocks Screener
 - `/news` -- 24/7 Crypto Newswire
-- `/compare` -- FOLDEXC Comparisons
 - `https://docs.foldexc.xyz` -- Official Documentation
