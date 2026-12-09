@@ -48,7 +48,7 @@ export function useFoldexcWallet(): FoldexcWalletContextValue {
 function WalletBridge({ children }: { children: React.ReactNode }) {
   const { publicKey, signTransaction, signMessage, connected, disconnect } = useWallet();
   const [demo, setDemo] = useState<boolean>(() => {
-    const forced = localStorage.getItem('foldexc-demo');
+    const forced = localStorage.getItem('foldexc-sandbox-v2');
     if (forced === 'true') return true;
     return false;
   });
@@ -109,7 +109,8 @@ function WalletBridge({ children }: { children: React.ReactNode }) {
   }, [connected, publicKey]);
 
   useEffect(() => {
-    localStorage.setItem('foldexc-demo', String(demo));
+    localStorage.setItem('foldexc-sandbox-v2', String(demo));
+    localStorage.removeItem('foldexc-demo');
   }, [demo]);
 
   // If the user connects an external Phantom/Solflare wallet, switch out of demo mode automatically.

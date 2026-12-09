@@ -417,10 +417,7 @@ export function ChatSidebar({
         <div className="shrink-0 border-t border-[#DDD7C9] p-2 dark:border-[#2A2926]">
           <button
             type="button"
-            onClick={() => {
-              if (!address) connectDemo();
-              else openWalletModal(true);
-            }}
+            onClick={() => openWalletModal(true)}
             title={address ? `${CONFIG.network} · ${shortAddr(address)}` : 'Connect Solana wallet'}
             className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[#E5E0D5] dark:hover:bg-[#252421] ${
               isRail ? 'justify-center px-0' : ''
@@ -432,13 +429,21 @@ export function ChatSidebar({
             {!isRail && (
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#1B4D2E] dark:bg-[#4ADE80]" />
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      address ? 'bg-[#1B4D2E] dark:bg-[#4ADE80]' : 'bg-[#9A958A]'
+                    }`}
+                  />
                   <span className="truncate font-mono text-[11px] font-semibold text-[#181816] dark:text-[#ECEAE2]">
-                    {CONFIG.network} · {(balance?.usdc ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC
+                    {address
+                      ? `${CONFIG.network} · ${(balance?.usdc ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`
+                      : 'Connect Wallet'}
                   </span>
                 </div>
                 <div className="truncate font-mono text-[10px] text-[#7A776F] dark:text-[#73716A]">
-                  {address ? shortAddr(address) : 'Connect Solana wallet'}
+                  {address
+                    ? `${shortAddr(address)} · ${(balance?.holdings?.SOL ?? 0).toFixed(3)} SOL`
+                    : 'Solana Devnet'}
                 </div>
               </div>
             )}

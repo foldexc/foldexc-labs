@@ -149,15 +149,28 @@ export function WalletPopover() {
               · {CONFIG.network}
             </span>
             {demo && (
-              <button
-                type="button"
-                onClick={resetSandbox}
-                title="Reset Devnet sandbox to 2,500.00 USDC / 12.50 SOL"
-                className="ml-auto inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-              >
-                <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
-                Reset
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={resetSandbox}
+                  title="Reset Devnet sandbox to 2,500.00 USDC / 12.50 SOL"
+                  className="ml-auto inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                  Reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    disconnectDemo();
+                    setOpen(false);
+                  }}
+                  title="Exit Demo Mode"
+                  className="ml-1 inline-flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                >
+                  Exit
+                </button>
+              </>
             )}
             <button
               type="button"
