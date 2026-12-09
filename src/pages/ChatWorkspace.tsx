@@ -57,13 +57,24 @@ export default function ChatWorkspace() {
   const { bySymbol } = useMarketData();
   const { handoffPrompt, clearHandoff, pushRecent, tokenModalSymbol, sendToTrade } = useWorkspace();
   const { address, state, demo, signAndSend, connection, connectDemo } = useFoldexcWallet();
-  const { refresh: refreshBalance } = useBalance();
+  const { balance, refresh: refreshBalance } = useBalance();
   const [hunterBusy, setHunterBusy] = useState(false);
   const [hunterStatus, setHunterStatus] = useState<string | null>(null);
   const [hunterResult, setHunterResult] = useState<AlphaHunterPayload | null>(null);
   const [hunterError, setHunterError] = useState<string | null>(null);
+  const [hunterAssetPref, setHunterAssetPref] = useState<'auto' | 'USDC' | 'SOL'>('auto');
 
   const isRealWalletConnected = state === 'connected' && !demo && Boolean(address);
+  const devnetUsdc = balance?.usdc ?? 0;
+  const devnetSol = balance?.holdings?.SOL ?? 0;
+  const resolvedHunterAsset: 'USDC' | 'SOL' =
+    hunterAssetPref !== 'auto'
+      ? hunterAssetPref
+      : devnetUsdc >= 0.005
+        ? 'USDC'
+        : devnetSol >= 0.0001
+          ? 'SOL'
+          : 'USDC';
 
   const runSandboxAlphaHunter = async () => {
     setHunterBusy(true);
@@ -112,63 +123,82 @@ export default function ChatWorkspace() {
       const challenge = (await challengeRes.json()) as {
         mint: string;
         amount: string;
+        solAmountLamports?: string;
         recipient: string;
         decimals?: number;
+        accepts?: Array<{
+          asset?: 'USDC' | 'SOL';
+          mint?: string;
+          amount?: string;
+          decimals?: number;
+          recipient?: string;
+        }>;
       };
 
-      const TOKEN_PROGRAM_ID = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
-      const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
       const ownerPk = new PublicKey(address);
       const recipientPk = new PublicKey(challenge.recipient);
-      const mintPk = new PublicKey(challenge.mint);
-
-      const findAta = (owner: PublicKey) =>
-        PublicKey.findProgramAddressSync(
-          [owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mintPk.toBuffer()],
-          ASSOCIATED_TOKEN_PROGRAM_ID,
-        )[0];
-
-      const sourceAta = findAta(ownerPk);
-      const destAta = findAta(recipientPk);
-
-      // 1. Create recipient ATA idempotently (instruction index 1)
-      const createAtaIx = new TransactionInstruction({
-        programId: ASSOCIATED_TOKEN_PROGRAM_ID,
-        keys: [
-          { pubkey: ownerPk, isSigner: true, isWritable: true },
-          { pubkey: destAta, isSigner: false, isWritable: true },
-          { pubkey: recipientPk, isSigner: false, isWritable: false },
-          { pubkey: mintPk, isSigner: false, isWritable: false },
-          { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
-          { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
-        ],
-        data: Buffer.from([1]),
-      });
-
-      // 2. SPL Token TransferChecked (instruction index 12 + u64 LE amount + u8 decimals)
-      const transferData = new Uint8Array(10);
-      transferData[0] = 12;
-      const view = new DataView(transferData.buffer);
-      view.setBigUint64(1, BigInt(challenge.amount || '5000'), true);
-      transferData[9] = challenge.decimals ?? 6;
-
-      const transferIx = new TransactionInstruction({
-        programId: TOKEN_PROGRAM_ID,
-        keys: [
-          { pubkey: sourceAta, isSigner: false, isWritable: true },
-          { pubkey: mintPk, isSigner: false, isWritable: false },
-          { pubkey: destAta, isSigner: false, isWritable: true },
-          { pubkey: ownerPk, isSigner: true, isWritable: false },
-        ],
-        data: Buffer.from(transferData),
-      });
-
-      setHunterStatus('Approve 0.005 Devnet USDC transfer in wallet…');
       const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
-      const tx = new Transaction({ feePayer: ownerPk, recentBlockhash: blockhash }).add(
-        createAtaIx,
-        transferIx,
-      );
+      const tx = new Transaction({ feePayer: ownerPk, recentBlockhash: blockhash });
+
+      if (resolvedHunterAsset === 'SOL') {
+        const solOffer = challenge.accepts?.find((a) => a.asset === 'SOL');
+        const lamports = Number(solOffer?.amount || challenge.solAmountLamports || '100000');
+        tx.add(
+          SystemProgram.transfer({
+            fromPubkey: ownerPk,
+            toPubkey: recipientPk,
+            lamports,
+          }),
+        );
+        setHunterStatus('Approve 0.0001 Devnet SOL transfer in wallet…');
+      } else {
+        const TOKEN_PROGRAM_ID = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
+        const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
+        const usdcOffer = challenge.accepts?.find((a) => a.asset === 'USDC');
+        const mintPk = new PublicKey(usdcOffer?.mint || challenge.mint);
+
+        const findAta = (owner: PublicKey) =>
+          PublicKey.findProgramAddressSync(
+            [owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mintPk.toBuffer()],
+            ASSOCIATED_TOKEN_PROGRAM_ID,
+          )[0];
+
+        const sourceAta = findAta(ownerPk);
+        const destAta = findAta(recipientPk);
+
+        const createAtaIx = new TransactionInstruction({
+          programId: ASSOCIATED_TOKEN_PROGRAM_ID,
+          keys: [
+            { pubkey: ownerPk, isSigner: true, isWritable: true },
+            { pubkey: destAta, isSigner: false, isWritable: true },
+            { pubkey: recipientPk, isSigner: false, isWritable: false },
+            { pubkey: mintPk, isSigner: false, isWritable: false },
+            { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+            { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+          ],
+          data: Buffer.from([1]),
+        });
+
+        const transferData = new Uint8Array(10);
+        transferData[0] = 12;
+        const view = new DataView(transferData.buffer);
+        view.setBigUint64(1, BigInt(usdcOffer?.amount || challenge.amount || '5000'), true);
+        transferData[9] = usdcOffer?.decimals ?? challenge.decimals ?? 6;
+
+        const transferIx = new TransactionInstruction({
+          programId: TOKEN_PROGRAM_ID,
+          keys: [
+            { pubkey: sourceAta, isSigner: false, isWritable: true },
+            { pubkey: mintPk, isSigner: false, isWritable: false },
+            { pubkey: destAta, isSigner: false, isWritable: true },
+            { pubkey: ownerPk, isSigner: true, isWritable: false },
+          ],
+          data: Buffer.from(transferData),
+        });
+
+        tx.add(createAtaIx, transferIx);
+        setHunterStatus('Approve 0.005 Devnet USDC transfer in wallet…');
+      }
 
       const txSignature = await signAndSend(tx);
       setHunterStatus('Confirming transaction on Solana Devnet…');
@@ -353,19 +383,34 @@ export default function ChatWorkspace() {
               {/* Landing-synced slash command chips (horizontally swipeable on mobile) */}
               <div className="no-scrollbar mt-5 flex w-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center">
                 {isRealWalletConnected ? (
-                  <button
-                    type="button"
-                    disabled={hunterBusy}
-                    onClick={() => void runOnChainAlphaHunter()}
-                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#1B4D2E] bg-[#1B4D2E] px-3 py-1 text-[11.5px] font-semibold text-[#F3EFE6] transition-opacity hover:opacity-90 disabled:opacity-60 dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161513]"
-                  >
-                    <Radar className={`h-3.5 w-3.5 ${hunterBusy ? 'animate-spin' : ''}`} />
-                    <span>
-                      {hunterBusy
-                        ? hunterStatus || 'Verifying x402…'
-                        : 'Pay 0.005 Devnet USDC (Real On-Chain x402)'}
-                    </span>
-                  </button>
+                  <div className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#1B4D2E]/30 bg-[#E2E6DC] p-0.5 dark:border-[#4ADE80]/30 dark:bg-[#1D2620]">
+                    <button
+                      type="button"
+                      disabled={hunterBusy}
+                      onClick={() => void runOnChainAlphaHunter()}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#1B4D2E] px-3 py-1 text-[11.5px] font-semibold text-[#F3EFE6] transition-opacity hover:opacity-90 disabled:opacity-60 dark:bg-[#4ADE80] dark:text-[#161513]"
+                    >
+                      <Radar className={`h-3.5 w-3.5 ${hunterBusy ? 'animate-spin' : ''}`} />
+                      <span>
+                        {hunterBusy
+                          ? hunterStatus || 'Verifying x402…'
+                          : resolvedHunterAsset === 'SOL'
+                            ? 'Pay 0.0001 Devnet SOL (Real x402)'
+                            : 'Pay 0.005 Devnet USDC (Real x402)'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={hunterBusy}
+                      onClick={() =>
+                        setHunterAssetPref(resolvedHunterAsset === 'USDC' ? 'SOL' : 'USDC')
+                      }
+                      title="Toggle x402 payment asset (Devnet USDC or Devnet SOL)"
+                      className="rounded-full px-2 py-1 font-mono text-[10.5px] font-semibold text-[#1B4D2E] hover:bg-[#1B4D2E]/10 dark:text-[#86EFAC]"
+                    >
+                      {resolvedHunterAsset === 'USDC' ? 'Switch to SOL' : 'Switch to USDC'}
+                    </button>
+                  </div>
                 ) : (
                   <>
                     <button

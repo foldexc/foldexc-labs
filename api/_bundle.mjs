@@ -10979,11 +10979,13 @@ app.post("/api/coingecko/hunter", async (req, res) => {
   }
 });
 var DEVNET_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+var SOL_NATIVE_MINT = "So11111111111111111111111111111111111111112";
 var ALPHA_HUNTER_AMOUNT_ATOMIC = 5000n;
+var ALPHA_HUNTER_SOL_LAMPORTS = 100000n;
 var X402_DEVNET_RECIPIENT = process.env.X402_DEVNET_RECIPIENT || RECEIVER;
 var DEVNET_RPC_URL = process.env.SOLANA_DEVNET_RPC_URL || "https://api.devnet.solana.com";
 var usedX402AlphaSignatures = /* @__PURE__ */ new Set();
-async function verifyDevnetUsdcPayment(txSignature, expectedRecipient, expectedMint, minAtomicAmount) {
+async function verifyDevnetX402Payment(txSignature, expectedRecipient, expectedMint, minUsdcAtomic, minSolLamports) {
   if (!/^[1-9A-HJ-NP-Za-km-z]{64,96}$/.test(txSignature)) {
     return { ok: false, reason: "Malformed Solana transaction signature" };
   }
@@ -11023,9 +11025,17 @@ async function verifyDevnetUsdcPayment(txSignature, expectedRecipient, expectedM
       if (b.mint === expectedMint && b.owner === expectedRecipient) {
         const postAmt = BigInt(b.uiTokenAmount?.amount ?? "0");
         const preAmt = preByIdx.get(b.accountIndex) ?? 0n;
-        if (postAmt - preAmt >= minAtomicAmount) {
-          return { ok: true };
+        if (postAmt - preAmt >= minUsdcAtomic) {
+          return { ok: true, asset: "USDC", amountPaid: 5e-3, amountLabel: "0.005 Devnet USDC" };
         }
+      }
+    }
+    const keys = tx.transaction?.message?.accountKeys ?? [];
+    const recipIdx = keys.findIndex((k) => (typeof k === "string" ? k : k?.pubkey) === expectedRecipient);
+    if (recipIdx >= 0 && Array.isArray(tx.meta.preBalances) && Array.isArray(tx.meta.postBalances) && tx.meta.postBalances[recipIdx] !== void 0 && tx.meta.preBalances[recipIdx] !== void 0) {
+      const solDelta = BigInt(tx.meta.postBalances[recipIdx] - tx.meta.preBalances[recipIdx]);
+      if (solDelta >= minSolLamports) {
+        return { ok: true, asset: "SOL", amountPaid: 1e-4, amountLabel: "0.0001 Devnet SOL" };
       }
     }
     const allInstrs = [
@@ -11033,18 +11043,26 @@ async function verifyDevnetUsdcPayment(txSignature, expectedRecipient, expectedM
       ...(tx.meta.innerInstructions ?? []).flatMap((inner) => inner.instructions ?? [])
     ];
     for (const ix of allInstrs) {
-      if (ix.program !== "spl-token" || !ix.parsed) continue;
+      if (!ix.parsed) continue;
       const t = ix.parsed.type;
       const info = ix.parsed.info;
-      if ((t === "transferChecked" || t === "transfer") && info) {
+      if (ix.program === "spl-token" && (t === "transferChecked" || t === "transfer") && info) {
         if (t === "transferChecked" && info.mint && info.mint !== expectedMint) continue;
         const rawAmt = info.tokenAmount?.amount ?? info.amount ?? "0";
-        if (BigInt(rawAmt) >= minAtomicAmount) {
-          return { ok: true };
+        if (BigInt(rawAmt) >= minUsdcAtomic) {
+          return { ok: true, asset: "USDC", amountPaid: 5e-3, amountLabel: "0.005 Devnet USDC" };
+        }
+      }
+      if (ix.program === "system" && t === "transfer" && info) {
+        if (info.destination === expectedRecipient && BigInt(String(info.lamports ?? 0)) >= minSolLamports) {
+          return { ok: true, asset: "SOL", amountPaid: 1e-4, amountLabel: "0.0001 Devnet SOL" };
         }
       }
     }
-    return { ok: false, reason: "No matching >= 0.005 Devnet USDC transfer to treasury found" };
+    return {
+      ok: false,
+      reason: "No matching >= 0.005 Devnet USDC or >= 0.0001 Devnet SOL transfer to treasury found"
+    };
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : "Devnet RPC verification failed" };
   }
@@ -11060,16 +11078,32 @@ app.post("/api/x402/alpha-hunter", async (req, res) => {
       amount: String(ALPHA_HUNTER_AMOUNT_ATOMIC),
       amountUsdc: 5e-3,
       decimals: 6,
+      solMint: SOL_NATIVE_MINT,
+      solAmountLamports: String(ALPHA_HUNTER_SOL_LAMPORTS),
+      amountSol: 1e-4,
       recipient: X402_DEVNET_RECIPIENT,
       accepts: [
         {
           scheme: "exact",
+          asset: "USDC",
           network: "solana-devnet",
           mint: DEVNET_USDC_MINT,
           amount: String(ALPHA_HUNTER_AMOUNT_ATOMIC),
+          decimals: 6,
           recipient: X402_DEVNET_RECIPIENT,
           resource: "/api/x402/alpha-hunter",
           description: "Unlock CoinGecko Analyst Pro Autonomous Alpha Hunter scan (0.005 Devnet USDC)"
+        },
+        {
+          scheme: "exact",
+          asset: "SOL",
+          network: "solana-devnet",
+          mint: SOL_NATIVE_MINT,
+          amount: String(ALPHA_HUNTER_SOL_LAMPORTS),
+          decimals: 9,
+          recipient: X402_DEVNET_RECIPIENT,
+          resource: "/api/x402/alpha-hunter",
+          description: "Unlock CoinGecko Analyst Pro Autonomous Alpha Hunter scan (0.0001 Devnet SOL)"
         }
       ]
     });
@@ -11080,11 +11114,12 @@ app.post("/api/x402/alpha-hunter", async (req, res) => {
       message: "This Solana Devnet transaction signature has already been redeemed."
     });
   }
-  const verification = await verifyDevnetUsdcPayment(
+  const verification = await verifyDevnetX402Payment(
     txSignature,
     X402_DEVNET_RECIPIENT,
     DEVNET_USDC_MINT,
-    ALPHA_HUNTER_AMOUNT_ATOMIC
+    ALPHA_HUNTER_AMOUNT_ATOMIC,
+    ALPHA_HUNTER_SOL_LAMPORTS
   );
   if (!verification.ok) {
     return res.status(402).json({
@@ -11093,6 +11128,7 @@ app.post("/api/x402/alpha-hunter", async (req, res) => {
       network: "solana-devnet",
       mint: DEVNET_USDC_MINT,
       amount: String(ALPHA_HUNTER_AMOUNT_ATOMIC),
+      solAmountLamports: String(ALPHA_HUNTER_SOL_LAMPORTS),
       recipient: X402_DEVNET_RECIPIENT
     });
   }
@@ -11106,11 +11142,11 @@ app.post("/api/x402/alpha-hunter", async (req, res) => {
       id: txSignature,
       wallet,
       provider: "coingecko/alpha-hunter",
-      providerTitle: "CoinGecko x402 Alpha Hunter (On-Chain)",
+      providerTitle: `CoinGecko x402 Alpha Hunter (${verification.asset})`,
       endpoint: "/api/x402/alpha-hunter",
-      amountUsdc: 5e-3,
-      baseUsdc: 4e-3,
-      feeUsdc: 1e-3,
+      amountUsdc: verification.asset === "USDC" ? 5e-3 : 0.015,
+      baseUsdc: verification.asset === "USDC" ? 4e-3 : 0.012,
+      feeUsdc: verification.asset === "USDC" ? 1e-3 : 3e-3,
       protocol: "x402",
       scheme: "exact",
       network: "solana-devnet",
@@ -11118,7 +11154,7 @@ app.post("/api/x402/alpha-hunter", async (req, res) => {
       settledAt: (/* @__PURE__ */ new Date()).toISOString(),
       elapsedMs: Date.now() - t0,
       status: "settled",
-      prompt: `On-Chain x402 Alpha Hunter \u2192 ${result.topPick.symbol}/${result.topPick.quoteSymbol} (${result.topPick.convictionScore}/100)`
+      prompt: `On-Chain x402 (${verification.amountLabel}) \u2192 ${result.topPick.symbol}/${result.topPick.quoteSymbol} (${result.topPick.convictionScore}/100)`
     });
     receipts.splice(100);
     res.json({
@@ -11126,9 +11162,11 @@ app.post("/api/x402/alpha-hunter", async (req, res) => {
       txSignature,
       solscanUrl,
       verificationMode: "onchain-devnet-x402",
+      paidAsset: verification.asset,
+      amountLabel: verification.amountLabel,
       x402Payment: {
         ...result.x402Payment,
-        protocol: "HTTP 402 \xB7 On-Chain Devnet USDC",
+        protocol: `HTTP 402 \xB7 On-Chain ${verification.amountLabel}`,
         receiptId: txSignature,
         charged: true
       }

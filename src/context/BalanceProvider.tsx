@@ -7,7 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { PublicKey } from '@solana/web3.js';
 import { fetchBalance, topUpBalance, type Balance } from '../services/workspaceApi';
+import { CONFIG } from '../services/config';
 import { useFoldexcWallet } from './WalletProvider';
 
 interface BalanceContextValue {
@@ -40,26 +42,51 @@ export function useBalance(): BalanceContextValue {
 }
 
 export function BalanceProvider({ children }: { children: ReactNode }) {
-  const { address, state } = useFoldexcWallet();
+  const { address, state, connection } = useFoldexcWallet();
   const [balance, setBalance] = useState<Balance | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    if (!address) {
+    if (!address || state === 'disconnected') {
       setBalance(null);
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      setBalance(await fetchBalance(address));
+      if (state === 'connected') {
+        const ownerPk = new PublicKey(address);
+        const usdcMintPk = new PublicKey(CONFIG.usdcMint);
+        const [lamports, tokenAccs] = await Promise.all([
+          connection.getBalance(ownerPk, 'confirmed'),
+          connection.getParsedTokenAccountsByOwner(ownerPk, { mint: usdcMintPk }, 'confirmed'),
+        ]);
+        const solBalance = lamports / 1e9;
+        let usdcBalance = 0;
+        for (const acc of tokenAccs.value) {
+          const uiAmt = acc.account.data?.parsed?.info?.tokenAmount?.uiAmount;
+          if (typeof uiAmt === 'number' && Number.isFinite(uiAmt)) {
+            usdcBalance += uiAmt;
+          }
+        }
+        setBalance({
+          address,
+          network: CONFIG.network,
+          usdc: usdcBalance,
+          spentUsdc: 0,
+          holdings: { SOL: solBalance },
+          updatedAt: new Date().toISOString(),
+        });
+      } else {
+        setBalance(await fetchBalance(address));
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load balance');
+      setError(err instanceof Error ? err.message : 'Could not load Devnet balance');
     } finally {
       setLoading(false);
     }
-  }, [address]);
+  }, [address, state, connection]);
 
   // Reload whenever the connected wallet changes.
   useEffect(() => {

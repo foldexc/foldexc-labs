@@ -30,20 +30,23 @@ export function WalletPopover() {
   const navigate = useNavigate();
   const { setVisible: openWalletModal } = useWalletModal();
   const {
+    state,
     address,
     demo,
     demoBalances,
     updateDemoBalances,
     resetSandbox,
     connectDemo,
+    disconnectDemo,
     oneClickEnabled,
     oneClickAuthorizing,
     sessionPublicKey,
     enableOneClick,
     disableOneClick,
   } = useFoldexcWallet();
-  const { balance, loading, topUp } = useBalance();
+  const { balance, loading, topUp, refresh } = useBalance();
   const displayedUsdc = demo ? demoBalances.usdc : balance?.usdc ?? 0;
+  const displayedSol = demo ? demoBalances.sol : balance?.holdings?.SOL ?? 0;
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
@@ -89,23 +92,41 @@ export function WalletPopover() {
 
   return (
     <div ref={wrapRef} className="relative">
-      {/* ── Balance chip ───────────────────────────────────────── */}
+      {/* ── Balance / Connect chip ──────────────────────────────── */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label="Wallet and USDC balance"
+        aria-label={state === 'disconnected' ? 'Connect Wallet' : 'Wallet and Devnet balance'}
         className="flex h-[32px] items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
       >
-        <span
-          className={`h-1.5 w-1.5 shrink-0 rounded-full ${demo ? 'bg-amber-500' : 'bg-[var(--accent-emerald)]'}`}
-          aria-hidden="true"
-        />
-        <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
-          {loading && !demo ? '...' : displayedUsdc.toFixed(2)}
-        </span>
-        <span className="text-[11px] text-[var(--text-tertiary)]">USDC</span>
+        {state === 'disconnected' ? (
+          <>
+            <WalletIcon className="h-3.5 w-3.5 text-[var(--accent-emerald)]" aria-hidden="true" />
+            <span className="text-xs font-semibold text-[var(--text-primary)]">Connect Wallet</span>
+          </>
+        ) : (
+          <>
+            <span
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${demo ? 'bg-amber-500' : 'bg-[var(--accent-emerald)]'}`}
+              aria-hidden="true"
+            />
+            <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+              {loading && !demo ? '...' : displayedUsdc.toFixed(2)}
+            </span>
+            <span className="text-[11px] text-[var(--text-tertiary)]">USDC</span>
+            {!demo && (
+              <>
+                <span className="text-[11px] text-[var(--text-quaternary)]">·</span>
+                <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                  {loading ? '...' : displayedSol.toFixed(3)}
+                </span>
+                <span className="text-[11px] text-[var(--text-tertiary)]">SOL</span>
+              </>
+            )}
+          </>
+        )}
       </button>
 
       {/* ── Popover ────────────────────────────────────────────── */}
@@ -183,9 +204,34 @@ export function WalletPopover() {
                   </span>
                   <span className="text-sm text-[var(--text-tertiary)]">USDC</span>
                   <span className="ml-auto font-mono text-xs font-medium text-[var(--text-secondary)]">
-                    {(demo ? demoBalances.sol : balance?.holdings?.SOL ?? 0).toFixed(2)} SOL
+                    {displayedSol.toFixed(4)} SOL
                   </span>
                 </div>
+                {!demo && (displayedSol === 0 || displayedUsdc === 0) && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px]">
+                    <span className="font-medium text-[var(--text-secondary)]">Need Devnet funds?</span>
+                    {displayedSol === 0 && (
+                      <a
+                        href="https://faucet.solana.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 font-mono font-semibold text-[var(--accent-emerald)] hover:underline"
+                      >
+                        SOL Faucet <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                    {displayedUsdc === 0 && (
+                      <a
+                        href="https://faucet.circle.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 font-mono font-semibold text-[var(--accent-emerald)] hover:underline"
+                      >
+                        USDC Faucet <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                  </div>
+                )}
                 {balance && balance.spentUsdc > 0 && (
                   <p className="mt-1 text-[11px] text-[var(--text-quaternary)]">
                     {balance.spentUsdc.toFixed(4)} USDC paid for {receipts.length} API calls
@@ -234,11 +280,47 @@ export function WalletPopover() {
             ) : (
               <>
                 <p className="text-sm text-[var(--text-secondary)]">
-                  Connect a Solana wallet to pay per call.
+                  Connect a Solana Devnet wallet for real on-chain balances and x402 payments.
                 </p>
-                <div className="mt-3 flex gap-2">
-                  <button type="button" onClick={connectDemo} className="btn-primary flex-1 !py-2">
-                    Demo Wallet
+                <div className="mt-3 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      openWalletModal(true);
+                    }}
+                    className="btn-primary w-full !py-2"
+                  >
+                    Connect Solana Wallet (Phantom / Solflare)
+                  </button>
+                  <button type="button" onClick={connectDemo} className="btn-ghost w-full !py-2 text-xs">
+                    Demo Mode (Devnet Sandbox)
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Actions: Refresh / Top up / Disconnect */}
+          {address && (
+            <div className="flex gap-2 border-t border-[var(--surface-line)] px-4 py-3">
+              {demo ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateDemoBalances({ usdc: demoBalances.usdc + 50 });
+                      void topUp(50);
+                    }}
+                    disabled={loading}
+                    className="btn-ghost flex-1 !py-2 text-xs"
+                  >
+                    {loading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    Top up 50 USDC
                   </button>
                   <button
                     type="button"
@@ -246,47 +328,33 @@ export function WalletPopover() {
                       setOpen(false);
                       openWalletModal(true);
                     }}
-                    className="btn-ghost flex-1 !py-2"
+                    className="btn-ghost flex-1 !py-2 text-xs"
                   >
-                    Phantom / Solflare
+                    Connect Wallet
                   </button>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Top up & External Wallet */}
-          {address && (
-            <div className="flex gap-2 border-t border-[var(--surface-line)] px-4 py-3">
-              <button
-                type="button"
-                onClick={() => {
-                  if (demo) {
-                    updateDemoBalances({ usdc: demoBalances.usdc + 50 });
-                  }
-                  void topUp(50);
-                }}
-                disabled={loading}
-                className="btn-ghost flex-1 !py-2 text-xs"
-              >
-                {loading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                Top up 50 USDC
-              </button>
-              {demo && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpen(false);
-                    openWalletModal(true);
-                  }}
-                  className="btn-ghost flex-1 !py-2 text-xs"
-                >
-                  Connect Wallet
-                </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void refresh()}
+                    disabled={loading}
+                    className="btn-ghost flex-1 !py-2 text-xs"
+                  >
+                    <RotateCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    Refresh Balance
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      disconnectDemo();
+                      setOpen(false);
+                    }}
+                    className="btn-ghost flex-1 !py-2 text-xs"
+                  >
+                    Disconnect
+                  </button>
+                </>
               )}
             </div>
           )}

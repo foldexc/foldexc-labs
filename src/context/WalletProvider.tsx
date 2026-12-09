@@ -50,8 +50,7 @@ function WalletBridge({ children }: { children: React.ReactNode }) {
   const [demo, setDemo] = useState<boolean>(() => {
     const forced = localStorage.getItem('foldexc-demo');
     if (forced === 'true') return true;
-    if (forced === 'false') return false;
-    return CONFIG.demoMode;
+    return false;
   });
   const [sessionKeypair, setSessionKeypair] = useState<Keypair | null>(null);
   const [oneClickAuthorizing, setOneClickAuthorizing] = useState(false);

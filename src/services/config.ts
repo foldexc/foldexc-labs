@@ -22,7 +22,7 @@ export interface FoldexcConfig {
   demoMode: boolean;
 }
 
-const DEVNET_USDC = '4zMMC9srt3RiLCW6G2ZqA9E9hr3j5sKHwvuqUJkGArN';
+const DEVNET_USDC = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
 const MAINNET_USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 
 export const CONFIG: FoldexcConfig = {
@@ -38,7 +38,7 @@ export const CONFIG: FoldexcConfig = {
   usdcMint: import.meta.env.VITE_SOLANA_NETWORK === 'mainnet-beta' ? MAINNET_USDC : DEVNET_USDC,
   solNativeMint: 'So11111111111111111111111111111111111111112',
   jupiterBaseUrl: 'https://lite-api.jup.ag',
-  demoMode: import.meta.env.VITE_DEMO_MODE !== 'false',
+  demoMode: import.meta.env.VITE_DEMO_MODE === 'true',
 };
 
 /**
