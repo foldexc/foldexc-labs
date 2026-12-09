@@ -3316,6 +3316,235 @@ app.post('/api/coingecko/hunter', async (req, res) => {
   }
 });
 
+const DEVNET_USDC_MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
+const ALPHA_HUNTER_AMOUNT_ATOMIC = 5_000n; // 0.005 USDC (6 decimals)
+const X402_DEVNET_RECIPIENT = process.env.X402_DEVNET_RECIPIENT || RECEIVER;
+const DEVNET_RPC_URL = process.env.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
+const usedX402AlphaSignatures = new Set<string>();
+
+interface ParsedDevnetTx {
+  meta?: {
+    err: unknown;
+    preTokenBalances?: Array<{
+      accountIndex: number;
+      mint: string;
+      owner?: string;
+      uiTokenAmount?: { amount?: string };
+    }>;
+    postTokenBalances?: Array<{
+      accountIndex: number;
+      mint: string;
+      owner?: string;
+      uiTokenAmount?: { amount?: string };
+    }>;
+    innerInstructions?: Array<{
+      instructions?: Array<{
+        program?: string;
+        parsed?: {
+          type?: string;
+          info?: {
+            amount?: string;
+            tokenAmount?: { amount?: string };
+            mint?: string;
+            destination?: string;
+          };
+        };
+      }>;
+    }>;
+  } | null;
+  transaction?: {
+    message?: {
+      instructions?: Array<{
+        program?: string;
+        parsed?: {
+          type?: string;
+          info?: {
+            amount?: string;
+            tokenAmount?: { amount?: string };
+            mint?: string;
+            destination?: string;
+          };
+        };
+      }>;
+    };
+  };
+}
+
+async function verifyDevnetUsdcPayment(
+  txSignature: string,
+  expectedRecipient: string,
+  expectedMint: string,
+  minAtomicAmount: bigint,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,96}$/.test(txSignature)) {
+    return { ok: false, reason: 'Malformed Solana transaction signature' };
+  }
+
+  try {
+    const rpcRes = await fetch(DEVNET_RPC_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(8_000),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'getParsedTransaction',
+        params: [
+          txSignature,
+          { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 0 },
+        ],
+      }),
+    });
+    if (!rpcRes.ok) {
+      return { ok: false, reason: `Devnet RPC HTTP ${rpcRes.status}` };
+    }
+    const rpcJson = (await rpcRes.json()) as { result?: ParsedDevnetTx | null; error?: { message?: string } };
+    const tx = rpcJson.result;
+    if (!tx || !tx.meta) {
+      return { ok: false, reason: 'Transaction not found or not yet confirmed on Solana Devnet' };
+    }
+    if (tx.meta.err !== null) {
+      return { ok: false, reason: 'Solana Devnet transaction failed on-chain' };
+    }
+
+    // 1. Verify via postTokenBalances - preTokenBalances for recipient + Devnet USDC mint
+    const preByIdx = new Map<number, bigint>();
+    for (const b of tx.meta.preTokenBalances ?? []) {
+      if (b.mint === expectedMint) {
+        preByIdx.set(b.accountIndex, BigInt(b.uiTokenAmount?.amount ?? '0'));
+      }
+    }
+    for (const b of tx.meta.postTokenBalances ?? []) {
+      if (b.mint === expectedMint && b.owner === expectedRecipient) {
+        const postAmt = BigInt(b.uiTokenAmount?.amount ?? '0');
+        const preAmt = preByIdx.get(b.accountIndex) ?? 0n;
+        if (postAmt - preAmt >= minAtomicAmount) {
+          return { ok: true };
+        }
+      }
+    }
+
+    // 2. Fallback: verify parsed SPL Token transferChecked / transfer instruction
+    const allInstrs = [
+      ...(tx.transaction?.message?.instructions ?? []),
+      ...(tx.meta.innerInstructions ?? []).flatMap((inner) => inner.instructions ?? []),
+    ];
+    for (const ix of allInstrs) {
+      if (ix.program !== 'spl-token' || !ix.parsed) continue;
+      const t = ix.parsed.type;
+      const info = ix.parsed.info;
+      if ((t === 'transferChecked' || t === 'transfer') && info) {
+        if (t === 'transferChecked' && info.mint && info.mint !== expectedMint) continue;
+        const rawAmt = info.tokenAmount?.amount ?? info.amount ?? '0';
+        if (BigInt(rawAmt) >= minAtomicAmount) {
+          return { ok: true };
+        }
+      }
+    }
+
+    return { ok: false, reason: 'No matching >= 0.005 Devnet USDC transfer to treasury found' };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : 'Devnet RPC verification failed' };
+  }
+}
+
+app.post('/api/x402/alpha-hunter', async (req, res) => {
+  const txSignature = String(req.header('x-payment') ?? req.body?.txSignature ?? '').trim();
+
+  if (!txSignature) {
+    return res.status(402).json({
+      error: 'payment_required',
+      x402Version: 1,
+      network: 'solana-devnet',
+      mint: DEVNET_USDC_MINT,
+      amount: String(ALPHA_HUNTER_AMOUNT_ATOMIC),
+      amountUsdc: 0.005,
+      decimals: 6,
+      recipient: X402_DEVNET_RECIPIENT,
+      accepts: [
+        {
+          scheme: 'exact',
+          network: 'solana-devnet',
+          mint: DEVNET_USDC_MINT,
+          amount: String(ALPHA_HUNTER_AMOUNT_ATOMIC),
+          recipient: X402_DEVNET_RECIPIENT,
+          resource: '/api/x402/alpha-hunter',
+          description: 'Unlock CoinGecko Analyst Pro Autonomous Alpha Hunter scan (0.005 Devnet USDC)',
+        },
+      ],
+    });
+  }
+
+  if (usedX402AlphaSignatures.has(txSignature)) {
+    return res.status(409).json({
+      error: 'signature_already_used',
+      message: 'This Solana Devnet transaction signature has already been redeemed.',
+    });
+  }
+
+  const verification = await verifyDevnetUsdcPayment(
+    txSignature,
+    X402_DEVNET_RECIPIENT,
+    DEVNET_USDC_MINT,
+    ALPHA_HUNTER_AMOUNT_ATOMIC,
+  );
+
+  if (!verification.ok) {
+    return res.status(402).json({
+      error: 'invalid_payment_proof',
+      message: verification.reason,
+      network: 'solana-devnet',
+      mint: DEVNET_USDC_MINT,
+      amount: String(ALPHA_HUNTER_AMOUNT_ATOMIC),
+      recipient: X402_DEVNET_RECIPIENT,
+    });
+  }
+
+  usedX402AlphaSignatures.add(txSignature);
+  const wallet = String(req.body?.wallet ?? X402_DEVNET_RECIPIENT).trim() || X402_DEVNET_RECIPIENT;
+  const t0 = Date.now();
+  const solscanUrl = `https://solscan.io/tx/${encodeURIComponent(txSignature)}?cluster=devnet`;
+
+  try {
+    const result = await runCoinGeckoAlphaHunter();
+    receipts.unshift({
+      id: txSignature,
+      wallet,
+      provider: 'coingecko/alpha-hunter',
+      providerTitle: 'CoinGecko x402 Alpha Hunter (On-Chain)',
+      endpoint: '/api/x402/alpha-hunter',
+      amountUsdc: 0.005,
+      baseUsdc: 0.004,
+      feeUsdc: 0.001,
+      protocol: 'x402',
+      scheme: 'exact',
+      network: 'solana-devnet',
+      signature: txSignature,
+      settledAt: new Date().toISOString(),
+      elapsedMs: Date.now() - t0,
+      status: 'settled',
+      prompt: `On-Chain x402 Alpha Hunter → ${result.topPick.symbol}/${result.topPick.quoteSymbol} (${result.topPick.convictionScore}/100)`,
+    });
+    receipts.splice(100);
+
+    res.json({
+      ...result,
+      txSignature,
+      solscanUrl,
+      verificationMode: 'onchain-devnet-x402',
+      x402Payment: {
+        ...result.x402Payment,
+        protocol: 'HTTP 402 · On-Chain Devnet USDC',
+        receiptId: txSignature,
+        charged: true,
+      },
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'coingecko_hunter_failed';
+    res.status(502).json({ error: 'coingecko_hunter_failed', message });
+  }
+});
+
 app.post('/api/coingecko/basket', async (req, res) => {
   const items = Array.isArray(req.body?.items) ? req.body.items : [];
   const rawDays = Number(req.body?.days ?? 7);

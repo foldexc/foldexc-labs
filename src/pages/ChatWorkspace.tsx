@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, FileText, Newspaper, Radar, ShieldCheck, StickyNote, Zap } from 'lucide-react';
+import { ArrowUpRight, ExternalLink, FileText, Newspaper, Radar, ShieldCheck, StickyNote, Wallet, Zap } from 'lucide-react';
+import { PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js';
 import { useWalletModal } from '@solana/wallet-adapter-react-ui';
 import { Composer } from '../components/Composer';
 import { ChatSidebar } from '../components/ChatSidebar';
@@ -19,6 +20,9 @@ interface AlphaHunterPayload {
   scannedPools: number;
   spikesDetected: number;
   walletBalanceUsdc?: number;
+  txSignature?: string;
+  solscanUrl?: string;
+  verificationMode?: 'onchain-devnet-x402' | 'devnet-sandbox-simulation';
   x402Payment: {
     protocol: string;
     amountUsdc: number;
@@ -52,14 +56,18 @@ export default function ChatWorkspace() {
   const { setVisible: openWalletModal } = useWalletModal();
   const { bySymbol } = useMarketData();
   const { handoffPrompt, clearHandoff, pushRecent, tokenModalSymbol, sendToTrade } = useWorkspace();
-  const { address, state, connectDemo } = useFoldexcWallet();
+  const { address, state, demo, signAndSend, connection, connectDemo } = useFoldexcWallet();
   const { refresh: refreshBalance } = useBalance();
   const [hunterBusy, setHunterBusy] = useState(false);
+  const [hunterStatus, setHunterStatus] = useState<string | null>(null);
   const [hunterResult, setHunterResult] = useState<AlphaHunterPayload | null>(null);
   const [hunterError, setHunterError] = useState<string | null>(null);
 
-  const runAlphaHunter = async () => {
+  const isRealWalletConnected = state === 'connected' && !demo && Boolean(address);
+
+  const runSandboxAlphaHunter = async () => {
     setHunterBusy(true);
+    setHunterStatus('Running Devnet Sandbox Simulation…');
     setHunterError(null);
     try {
       const res = await fetch('/api/coingecko/hunter', {
@@ -69,12 +77,129 @@ export default function ChatWorkspace() {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as AlphaHunterPayload;
-      setHunterResult(json);
+      setHunterResult({ ...json, verificationMode: 'devnet-sandbox-simulation' });
       void refreshBalance();
     } catch (err) {
       setHunterError(err instanceof Error ? err.message : 'Alpha Hunter scan failed');
     } finally {
       setHunterBusy(false);
+      setHunterStatus(null);
+    }
+  };
+
+  const runOnChainAlphaHunter = async () => {
+    if (!address) {
+      openWalletModal(true);
+      return;
+    }
+    setHunterBusy(true);
+    setHunterError(null);
+    try {
+      setHunterStatus('Requesting HTTP 402 payment challenge…');
+      const challengeRes = await fetch('/api/x402/alpha-hunter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ wallet: address }),
+      });
+
+      if (challengeRes.status !== 402) {
+        if (!challengeRes.ok) throw new Error(`HTTP ${challengeRes.status}`);
+        const json = (await challengeRes.json()) as AlphaHunterPayload;
+        setHunterResult(json);
+        return;
+      }
+
+      const challenge = (await challengeRes.json()) as {
+        mint: string;
+        amount: string;
+        recipient: string;
+        decimals?: number;
+      };
+
+      const TOKEN_PROGRAM_ID = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
+      const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
+      const ownerPk = new PublicKey(address);
+      const recipientPk = new PublicKey(challenge.recipient);
+      const mintPk = new PublicKey(challenge.mint);
+
+      const findAta = (owner: PublicKey) =>
+        PublicKey.findProgramAddressSync(
+          [owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mintPk.toBuffer()],
+          ASSOCIATED_TOKEN_PROGRAM_ID,
+        )[0];
+
+      const sourceAta = findAta(ownerPk);
+      const destAta = findAta(recipientPk);
+
+      // 1. Create recipient ATA idempotently (instruction index 1)
+      const createAtaIx = new TransactionInstruction({
+        programId: ASSOCIATED_TOKEN_PROGRAM_ID,
+        keys: [
+          { pubkey: ownerPk, isSigner: true, isWritable: true },
+          { pubkey: destAta, isSigner: false, isWritable: true },
+          { pubkey: recipientPk, isSigner: false, isWritable: false },
+          { pubkey: mintPk, isSigner: false, isWritable: false },
+          { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+          { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+        ],
+        data: Buffer.from([1]),
+      });
+
+      // 2. SPL Token TransferChecked (instruction index 12 + u64 LE amount + u8 decimals)
+      const transferData = new Uint8Array(10);
+      transferData[0] = 12;
+      const view = new DataView(transferData.buffer);
+      view.setBigUint64(1, BigInt(challenge.amount || '5000'), true);
+      transferData[9] = challenge.decimals ?? 6;
+
+      const transferIx = new TransactionInstruction({
+        programId: TOKEN_PROGRAM_ID,
+        keys: [
+          { pubkey: sourceAta, isSigner: false, isWritable: true },
+          { pubkey: mintPk, isSigner: false, isWritable: false },
+          { pubkey: destAta, isSigner: false, isWritable: true },
+          { pubkey: ownerPk, isSigner: true, isWritable: false },
+        ],
+        data: Buffer.from(transferData),
+      });
+
+      setHunterStatus('Approve 0.005 Devnet USDC transfer in wallet…');
+      const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+      const tx = new Transaction({ feePayer: ownerPk, recentBlockhash: blockhash }).add(
+        createAtaIx,
+        transferIx,
+      );
+
+      const txSignature = await signAndSend(tx);
+      setHunterStatus('Confirming transaction on Solana Devnet…');
+      await connection.confirmTransaction(
+        { signature: txSignature, blockhash, lastValidBlockHeight },
+        'confirmed',
+      );
+
+      setHunterStatus('Verifying X-PAYMENT proof & unlocking CoinGecko Alpha…');
+      const unlockRes = await fetch('/api/x402/alpha-hunter', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-PAYMENT': txSignature,
+        },
+        body: JSON.stringify({ wallet: address, txSignature }),
+      });
+
+      if (!unlockRes.ok) {
+        const errJson = (await unlockRes.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(errJson?.message || `HTTP ${unlockRes.status}`);
+      }
+
+      const unlocked = (await unlockRes.json()) as AlphaHunterPayload;
+      setHunterResult(unlocked);
+      void refreshBalance();
+    } catch (err) {
+      setHunterError(err instanceof Error ? err.message : 'On-chain x402 payment failed');
+    } finally {
+      setHunterBusy(false);
+      setHunterStatus(null);
     }
   };
   const {
@@ -227,15 +352,44 @@ export default function ChatWorkspace() {
 
               {/* Landing-synced slash command chips (horizontally swipeable on mobile) */}
               <div className="no-scrollbar mt-5 flex w-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center">
-                <button
-                  type="button"
-                  disabled={hunterBusy}
-                  onClick={() => void runAlphaHunter()}
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#1B4D2E] bg-[#1B4D2E] px-3 py-1 text-[11.5px] font-semibold text-[#F3EFE6] transition-opacity hover:opacity-90 disabled:opacity-60 dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161513]"
-                >
-                  <Radar className={`h-3.5 w-3.5 ${hunterBusy ? 'animate-spin' : ''}`} />
-                  <span>{hunterBusy ? 'Scanning x402…' : '/hunter Alpha Hunter (0.005 USDC)'}</span>
-                </button>
+                {isRealWalletConnected ? (
+                  <button
+                    type="button"
+                    disabled={hunterBusy}
+                    onClick={() => void runOnChainAlphaHunter()}
+                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#1B4D2E] bg-[#1B4D2E] px-3 py-1 text-[11.5px] font-semibold text-[#F3EFE6] transition-opacity hover:opacity-90 disabled:opacity-60 dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161513]"
+                  >
+                    <Radar className={`h-3.5 w-3.5 ${hunterBusy ? 'animate-spin' : ''}`} />
+                    <span>
+                      {hunterBusy
+                        ? hunterStatus || 'Verifying x402…'
+                        : 'Pay 0.005 Devnet USDC (Real On-Chain x402)'}
+                    </span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={hunterBusy}
+                      onClick={() => openWalletModal(true)}
+                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#1B4D2E] bg-[#1B4D2E] px-3 py-1 text-[11.5px] font-semibold text-[#F3EFE6] transition-opacity hover:opacity-90 disabled:opacity-60 dark:border-[#4ADE80] dark:bg-[#4ADE80] dark:text-[#161513]"
+                    >
+                      <Wallet className="h-3.5 w-3.5" />
+                      <span>Pay 0.005 Devnet USDC (Real On-Chain x402)</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={hunterBusy}
+                      onClick={() => void runSandboxAlphaHunter()}
+                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#1B4D2E]/40 bg-[#E2E6DC] px-3 py-1 text-[11.5px] font-semibold text-[#1B4D2E] transition-opacity hover:opacity-90 disabled:opacity-60 dark:border-[#4ADE80]/40 dark:bg-[#1D2620] dark:text-[#86EFAC]"
+                    >
+                      <Radar className={`h-3.5 w-3.5 ${hunterBusy ? 'animate-spin' : ''}`} />
+                      <span>
+                        {hunterBusy ? hunterStatus || 'Simulating…' : '/hunter Devnet Sandbox Simulation'}
+                      </span>
+                    </button>
+                  </>
+                )}
                 {[
                   { cmd: '/wallet', hint: 'Portfolio & flows', template: '/wallet ' },
                   { cmd: '/whales', hint: 'Smart money', template: 'Track recent whale flows on Solana via Helius & Solscan' },
@@ -277,9 +431,21 @@ export default function ChatWorkspace() {
                           <Radar className="h-3.5 w-3.5" />
                           <span>Autonomous x402 Alpha Hunter · {hunterResult.scannedPools} Pools Scanned</span>
                         </div>
-                        <span className="rounded-full bg-[#161513] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#4ADE80]">
-                          x402 Paid {hunterResult.x402Payment.amountUsdc} USDC · {hunterResult.x402Payment.receiptId}
-                        </span>
+                        {hunterResult.verificationMode === 'onchain-devnet-x402' && hunterResult.solscanUrl ? (
+                          <a
+                            href={hunterResult.solscanUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#127A3E] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-white hover:opacity-90"
+                          >
+                            <span>On-Chain Devnet Receipt · {hunterResult.txSignature?.slice(0, 8)}…</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        ) : (
+                          <span className="rounded-full bg-[#161513] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#4ADE80]">
+                            Devnet Sandbox Simulation · 0.005 USDC · {hunterResult.x402Payment.receiptId}
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCD6C8] bg-[#F3EFE6] p-3.5 dark:border-[#2A2926] dark:bg-[#161513]">
