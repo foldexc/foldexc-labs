@@ -141,12 +141,12 @@ export default function GatewayPage() {
             x402 Gateway Explorer
           </h1>
           <p className="mt-1 text-[14px] text-[#5C5951] dark:text-[#A39E93]">
-            Live status, SPL USDC per-call pricing, and interactive MCP JSON-RPC tester for {totalCount}+ Solana &amp; market endpoints.
+            Live status, Devnet x402 per-call pricing, and interactive read-only MCP JSON-RPC tester for Solana &amp; CoinGecko tools.
           </p>
         </div>
         <div className="inline-flex items-center gap-2 rounded-full border border-[#DCD6C8] bg-[#EBE6DA] px-3.5 py-1.5 font-mono text-[12px] dark:border-[#2A2926] dark:bg-[#1E1D1A]">
           <Activity className="h-3.5 w-3.5 text-[#1B4D2E] dark:text-[#4ADE80]" />
-          <span>{totalCount} endpoints online</span>
+          <span>{MCP_TOOLS.length} live MCP tools online</span>
         </div>
       </div>
 

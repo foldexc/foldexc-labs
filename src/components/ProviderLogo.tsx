@@ -10,7 +10,7 @@ const LOCAL_ASSET_MAP: Array<[string, string]> = [
   ['tokens.xyz', 'https://tokens.xyz/apple-touch-icon.png'],
   ['solana', 'https://assets.coingecko.com/coins/images/4128/small/solana.png'],
   ['usdc', 'https://assets.coingecko.com/coins/images/6319/small/usdc.png'],
-  ['coingecko', 'https://www.coingecko.com/favicon.ico'],
+  ['coingecko', 'https://www.google.com/s2/favicons?domain=coingecko.com&sz=128'],
   ['jupiter predict', 'https://static.jup.ag/jup/icon.png'],
   ['jupiter perps', 'https://static.jup.ag/jup/icon.png'],
   ['jupiter ultra', 'https://static.jup.ag/jup/icon.png'],

@@ -7,6 +7,7 @@ import {
   saveDevnetSandboxState,
 } from '../services/devnetSandbox';
 import { useFoldexcWallet } from '../context/WalletProvider';
+import { useBalance } from '../context/BalanceProvider';
 
 export interface BasketPresetAsset {
   idOrSymbol: string;
@@ -62,7 +63,9 @@ export function CustomBasketModal({
   onClose: () => void;
   onExecuted?: (summary: string) => void;
 }) {
-  const { demoBalances, updateDemoBalances } = useFoldexcWallet();
+  const { state, demo, demoBalances, updateDemoBalances } = useFoldexcWallet();
+  const { balance } = useBalance();
+  const availableUsdc = demo ? demoBalances.usdc : state === 'connected' ? (balance?.usdc ?? 0) : 0;
   const [catalog, setCatalog] = useState<BasketPresetAsset[]>(DEFAULT_ASSETS);
   const [rows, setRows] = useState<BasketRow[]>([
     { idOrSymbol: 'NVDAx', weightPct: 50, kind: 'stock', mint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh' },
@@ -187,9 +190,13 @@ export function CustomBasketModal({
   };
 
   const executeBatchedBasket = () => {
+    if (!demo && state !== 'connected') {
+      setError('Connect a Solana wallet or enable Demo Mode in the Wallet menu to execute.');
+      return;
+    }
     const usd = Math.max(10, Number(allocUsdc) || 100);
-    if (usd > demoBalances.usdc) {
-      setError(`Insufficient Devnet USDC balance (${demoBalances.usdc.toFixed(2)} USDC available)`);
+    if (usd > availableUsdc) {
+      setError(`Insufficient Devnet USDC balance (${availableUsdc.toFixed(2)} USDC available)`);
       return;
     }
 
@@ -543,7 +550,7 @@ export function CustomBasketModal({
                 className="w-24 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[12.5px] font-bold"
               />
               <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
-                Bal: ${demoBalances.usdc.toFixed(2)}
+                Bal: ${availableUsdc.toFixed(2)}
               </span>
             </div>
 
