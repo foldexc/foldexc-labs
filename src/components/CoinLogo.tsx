@@ -57,7 +57,6 @@ const SYMBOL_LOGO_FALLBACK: Record<string, string> = {
   SNX: 'https://assets.coingecko.com/coins/images/3406/small/SNX.png',
   RLUSD: 'https://assets.coingecko.com/coins/images/52157/small/RLUSD.png',
   ORCA: 'https://assets.coingecko.com/coins/images/17547/small/Orca_Logo.png',
-  DRIFT: 'https://www.google.com/s2/favicons?domain=drift.trade&sz=128',
   JTO: 'https://assets.coingecko.com/coins/images/33228/small/jto.png',
   HNT: 'https://assets.coingecko.com/coins/images/4284/small/Helium_HNT.png',
   KMNO: 'https://static.datapi.jup.ag/token-icons/43e704d18752ae331e0d07834a12a706db060d19401f2569473b4175e5ae4b61.webp',

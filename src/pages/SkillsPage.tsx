@@ -64,11 +64,11 @@ const SKILLS: SkillItem[] = [
   {
     id: 'perps',
     cmd: '/perps',
-    title: 'Drift & Jupiter Perps Funding Matrix',
+    title: 'Jupiter Perps & Market Funding Matrix',
     category: 'Solana Perps',
-    provider: 'Drift + Jupiter Perps',
-    description: 'Compare 1h funding rates, open interest, and Pyth mark-index spreads across Solana Perps.',
-    prompt: 'Analyze Drift Protocol and Jupiter Perps funding & OI for SOL-PERP',
+    provider: 'Jupiter Perps + CoinGecko',
+    description: 'Compare 1h funding rates, open interest, and Pyth price oracle spreads across Solana markets (read-only).',
+    prompt: 'Analyze Jupiter Perps and Solana market funding & OI for SOL-PERP',
     mcpTool: 'solana_perps_markets',
     mcpArgs: { symbol: 'SOL' },
   },
@@ -331,6 +331,11 @@ export default function SkillsPage() {
             </div>
           );
         })}
+      </div>
+
+      <div className="mt-6 rounded-xl border border-[#DCD6C8] bg-[#F3EFE6] px-4 py-3 text-[12px] text-[#5C5951] dark:border-[#2A2926] dark:bg-[#1A1917] dark:text-[#A39E93]">
+        <strong className="font-semibold text-[#161513] dark:text-[#F2EFE9]">Read-Only MCP Scope & Risk Disclosure:</strong>{' '}
+        All MCP tools exposed on this page are strictly read-only market intelligence and telemetry queries. Live x402 micropayments settle on Solana Devnet (SPL USDC). Nothing returned by these skills constitutes financial advice.
       </div>
     </StandalonePageShell>
   );

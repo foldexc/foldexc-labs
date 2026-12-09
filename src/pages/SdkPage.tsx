@@ -15,7 +15,7 @@ const CLIENTS: Array<{ id: ClientId; label: string; providerKey: string; filenam
 
 export default function SdkPage() {
   const [client, setClient] = useState<ClientId>('claude');
-  const [network, setNetwork] = useState<'mainnet-beta' | 'devnet'>('devnet');
+  const [network, setNetwork] = useState<'devnet'>('devnet');
   const [wallet, setWallet] = useState('');
   const [copiedConfig, setCopiedConfig] = useState(false);
   const [copiedCli, setCopiedCli] = useState(false);
@@ -143,7 +143,7 @@ export default function SdkPage() {
               Solana Network
             </label>
             <div className="mt-2 grid grid-cols-2 gap-2">
-              {(['mainnet-beta', 'devnet'] as const).map((net) => {
+              {(['devnet'] as const).map((net) => {
                 const active = network === net;
                 return (
                   <button

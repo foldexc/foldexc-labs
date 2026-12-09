@@ -57,13 +57,13 @@ export const WORKSPACES: Array<{
   {
     id: 'trade',
     label: 'Trade & Wallet',
-    description: 'Solana Perps (Drift & Jupiter), Safe Swap & wallet screening',
+    description: 'Solana Perps (Jupiter Perps), Tokenized Stocks & Safe Swap',
     path: '/trade',
   },
   {
     id: 'predictions',
     label: 'Predictions',
-    description: 'Solana-native prediction markets (Drift BET, Jupiter Predict, Triad)',
+    description: 'Solana-native prediction markets (Jupiter Predict, Triad, CoinGecko)',
     path: '/predictions',
   },
 ];

@@ -54,7 +54,7 @@ interface PredictionEvent {
   symbol: string;
   question: string;
   category: 'Wall Street vs. Trenches' | 'Solana Ecosystem' | 'Crypto Prices' | 'Macro & Fed' | 'DeFi & Perps';
-  source: 'CoinGecko Analyst' | 'Drift BET' | 'Jupiter Predict' | 'Triad · Solana';
+  source: 'CoinGecko Analyst' | 'Jupiter Predict' | 'Triad · Solana';
   yesPrice: number;
   noPrice: number;
   volumeUsd: number;
@@ -124,7 +124,6 @@ function resolvePredictionCoinSymbol(symbol: string): string | null {
   if (s.startsWith('ETH')) return 'ETH';
   if (s.startsWith('SOL') || s === 'FIREDANCER') return 'SOL';
   if (s.startsWith('JUP')) return 'JUP';
-  if (s.startsWith('DRIFT')) return 'DRIFT';
   if (s.startsWith('USDC')) return 'USDC';
   if (s.startsWith('JITO') || s.startsWith('JTO')) return 'JTO';
   if (s.startsWith('RAY')) return 'RAY';
@@ -285,7 +284,7 @@ export default function PredictionsWorkspace() {
   }, [demo, demoBalances.usdc, walletState, address, connection]);
 
   const [events, setEvents] = useState<PredictionEvent[]>([]);
-  const [sourceLabel, setSourceLabel] = useState<string>('Drift BET · Jupiter Predict · Pyth');
+  const [sourceLabel, setSourceLabel] = useState<string>('Jupiter Predict · Triad · Pyth');
   const [isLive, setIsLive] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -378,7 +377,7 @@ export default function PredictionsWorkspace() {
         };
         if (Array.isArray(json.events) && json.events.length > 0) {
           merged.push(...json.events);
-          setSourceLabel(json.source ?? 'Drift BET · Jupiter Predict · Pyth');
+          setSourceLabel(json.source ?? 'Jupiter Predict · Triad · Pyth');
           setIsLive(Boolean(json.live));
         }
       }
@@ -651,7 +650,7 @@ export default function PredictionsWorkspace() {
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search Solana, Drift, Jupiter, Fed..."
+                  placeholder="Search Solana, Jupiter, CoinGecko, Fed..."
                   className="h-9 w-full rounded-lg border border-[#DDD7C9] bg-[#F3EFE6] pl-8 pr-3 text-[12.5px] text-[#141413] placeholder:text-[#8A857B] focus:border-[#1B4D2E] focus:outline-none dark:border-[#2A2926] dark:bg-[#161513] dark:text-[#F2EFE9] dark:focus:border-[#4ADE80]"
                 />
               </div>

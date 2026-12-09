@@ -31,7 +31,7 @@ const MCP_TOOLS = [
   { name: 'coingecko_cross_asset_battles', provider: 'CoinGecko', desc: 'Wall Street vs. Trenches head-to-head 24h performance battles (NVDAx/TSLAx vs Solana long-tail).', args: {} },
   { name: 'coingecko_x402_alpha_hunter', provider: 'CoinGecko', desc: 'Autonomous x402 Alpha Hunter: pool spike scan + OHLCV + RugCheck conviction score.', args: {} },
   { name: 'coingecko_custom_basket', provider: 'CoinGecko', desc: '7D/30D CoinGecko Analyst historical backtest for weighted tokenized stock + Solana baskets.', args: { days: 7 } },
-  { name: 'solana_perps_markets', provider: 'Drift Protocol', desc: 'Live Drift & Jupiter Solana Perps funding rates, mark prices & open interest.', args: {} },
+  { name: 'solana_perps_markets', provider: 'Jupiter Perps', desc: 'Live Jupiter Perps & CoinGecko mark prices, funding rates & open interest (read-only).', args: {} },
   { name: 'tokens_xyz_audit', provider: 'Tokens.xyz', desc: 'Solana token metadata, 0-100 risk score, and canonical SPL mints.', args: { symbolOrMint: 'SOL' } },
   { name: 'solana_prediction_markets', provider: 'Jupiter Predict', desc: 'Live Solana binary event markets, Yes/No odds & volume.', args: {} },
   { name: 'solana_breaking_news', provider: 'FOLDEXC Wire', desc: 'Latest 24/7 Solana & macro breaking headlines.', args: { limit: 5 } },
@@ -42,7 +42,7 @@ const MCP_TOOLS = [
 
 export default function GatewayPage() {
   const [endpoints, setEndpoints] = useState<CatalogEndpoint[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(81);
+  const [totalCount, setTotalCount] = useState<number>(12);
   const [selectedTest, setSelectedTest] = useState(TESTABLE_ENDPOINTS[0].label);
   const [testResult, setTestResult] = useState<string>('');
   const [testMeta, setTestMeta] = useState<{ status: number; ms: number } | null>(null);
@@ -57,7 +57,7 @@ export default function GatewayPage() {
       .then((r) => r.json())
       .then((j: { total?: number; endpoints?: CatalogEndpoint[]; items?: CatalogEndpoint[] }) => {
         const list = j.endpoints ?? j.items ?? [];
-        setTotalCount(j.total ?? (list.length || 81));
+        setTotalCount(j.total ?? (list.length || 12));
         setEndpoints(list.slice(0, 14));
       })
       .catch(() => {});

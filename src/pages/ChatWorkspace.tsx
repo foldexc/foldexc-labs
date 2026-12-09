@@ -332,7 +332,7 @@ export default function ChatWorkspace() {
                   type="button"
                   onClick={() => {
                     const samplePrompt =
-                      'Compare Drift/Jupiter Solana perp funding rates, open interest, and top Solana prediction market odds';
+                      'Compare Jupiter Solana perp funding rates, open interest, and top Solana prediction market odds';
                     pushRecent(samplePrompt);
                     void send(samplePrompt);
                   }}
@@ -513,6 +513,9 @@ export default function ChatWorkspace() {
                           Data powered by CoinGecko
                         </a>
                       </div>
+                      <p className="border-t border-[#DCD6C8]/60 pt-2 text-[10.5px] leading-relaxed text-[#6E6A61] dark:border-[#2A2926] dark:text-[#A39E93]">
+                        Risk Disclosure: Experimental Solana Devnet x402 research tool. Token signals and conviction scores are informational telemetry only and not financial advice.
+                      </p>
                     </div>
                   ) : null}
                 </div>

@@ -73,7 +73,6 @@ const HEADLINE_ENTITY_MAP: Array<[RegExp, { symbol: string; name: string; assetT
   [/\bmaverick\b|\$mav\b/i, { symbol: 'MAV', name: 'Maverick Protocol', assetType: 'crypto' }],
   [/\bpyth\b|\$pyth\b/i, { symbol: 'PYTH', name: 'Pyth Network', assetType: 'crypto' }],
   [/\bbonk\b|\$bonk\b/i, { symbol: 'BONK', name: 'Bonk', assetType: 'crypto' }],
-  [/\bdrift\b|\$drift\b/i, { symbol: 'DRIFT', name: 'Drift', assetType: 'crypto' }],
   [/\bdogecoin\b|\$doge\b/i, { symbol: 'DOGE', name: 'Dogecoin', assetType: 'crypto' }],
   [/\bripple\b|\bxrp\b|\$xrp\b/i, { symbol: 'XRP', name: 'XRP', assetType: 'crypto' }],
   [/\bcardano\b|\$ada\b/i, { symbol: 'ADA', name: 'Cardano', assetType: 'crypto' }],

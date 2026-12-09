@@ -367,7 +367,6 @@ const COINGECKO_ID_MAP: Record<string, string> = {
   HNT: 'helium',
   TRUMP: 'official-trump',
   JLP: 'jupiter-perpetuals-liquidity-provider-token',
-  DRIFT: 'drift-protocol',
   POPCAT: 'popcat',
   PUMP: 'pump-fun',
 };
@@ -1243,10 +1242,10 @@ export async function loadTerminalMarket(
   // 3. Perps / Stonks candles
   if (candles.length === 0 && (asset.perpCoin || isStonk)) {
     candles = await loadPerpCandlesSmart(asset.symbol, asset.perpCoin, isStonk, timeframe, mid);
-    if (candles.length > 0) candleSource = `Drift / Perp (${asset.perpCoin ?? asset.symbol})`;
+    if (candles.length > 0) candleSource = `Perp Feed (${asset.perpCoin ?? asset.symbol})`;
   }
 
-  // 4. GeckoTerminal Solana On-Chain Pool OHLCV (KMNO, JLP, DRIFT, POPCAT, PUMP, etc.)
+  // 4. GeckoTerminal Solana On-Chain Pool OHLCV (KMNO, JLP, POPCAT, PUMP, etc.)
   if (candles.length === 0 && poolInfo?.address) {
     const gtCandles = await loadGeckoTerminalCandles(poolInfo.address, timeframe).catch(
       () => [] as Candle[],

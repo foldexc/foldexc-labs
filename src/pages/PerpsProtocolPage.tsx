@@ -34,7 +34,7 @@ function formatPrice(n: number) {
 
 export function PerpsProtocolPage() {
   const [markets, setMarkets] = useState<PerpMarket[]>([]);
-  const [venueFilter, setVenueFilter] = useState<'ALL' | 'Drift Protocol' | 'Jupiter Perps'>('ALL');
+  const [venueFilter, setVenueFilter] = useState<'ALL' | 'Jupiter Perps' | 'CoinGecko'>('ALL');
   const [loading, setLoading] = useState(true);
   const [isLive, setIsLive] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string>('');
@@ -78,15 +78,15 @@ export function PerpsProtocolPage() {
         <div className="mb-8 flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-[#1B4D2E] dark:text-[#4ADE80]">
-              <ProviderLogo provider="Drift" size={14} />
-              <span>Drift Protocol · Jupiter Perps · Live Feed</span>
+              <ProviderLogo provider="Jupiter" size={14} />
+              <span>Jupiter Perps · CoinGecko Analyst · Live Feed</span>
             </div>
             <h1 className="font-editorial mt-2 text-3xl font-normal tracking-tight sm:text-4xl">
               Solana Native Perpetuals
             </h1>
             <p className="mt-2 text-[14.5px] leading-relaxed text-[#5C5951] dark:text-[#B6B0A4]">
-              Unified execution across Drift Protocol and Jupiter Perps on Solana mainnet.
-              Non-custodial SPL USDC collateral, sub-second slot confirmation, and Pyth oracle mark pricing.
+              Unified market telemetry across Jupiter Perps and CoinGecko Analyst Pro on Solana Devnet.
+              Non-custodial Devnet SPL USDC sandbox, sub-second slot confirmation, and Pyth price oracle feeds.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2.5">
@@ -115,7 +115,7 @@ export function PerpsProtocolPage() {
             <div className="mt-2 font-mono text-2xl font-bold tabular-nums">
               {totalOi > 0 ? formatUsdCompact(totalOi) : '—'}
             </div>
-            <div className="mt-1 text-[12px] text-[#5C5951] dark:text-[#B6B0A4]">Across Drift &amp; Jupiter Perps</div>
+            <div className="mt-1 text-[12px] text-[#5C5951] dark:text-[#B6B0A4]">Across Jupiter Perps &amp; Solana Markets</div>
           </div>
 
           <div className="rounded-2xl border border-[#DCD6C8] bg-[#EBE6DA] p-5 dark:border-[#2A2926] dark:bg-[#1E1D1A]">
@@ -141,7 +141,7 @@ export function PerpsProtocolPage() {
 
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            {(['ALL', 'Drift Protocol', 'Jupiter Perps'] as const).map((v) => (
+            {(['ALL', 'Jupiter Perps', 'CoinGecko'] as const).map((v) => (
               <button
                 key={v}
                 type="button"

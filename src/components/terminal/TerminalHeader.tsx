@@ -25,7 +25,7 @@ import { CoinLogo, MintPill, Num, deltaTone } from './TerminalPrimitives';
  * the same control is never rendered twice on the same screen.
  *
  * In perps mode the strip switches to the perpetual's own numbers: the
- * Drift Protocol coin name, the mark price, the 24h change, the funding
+ * perpetual coin name, the mark price, the 24h change, the funding
  * rate and the open interest.
  */
 
@@ -34,7 +34,7 @@ export interface TerminalHeaderProps {
   stats: TokenStats | null;
   /** The execution venue. */
   mode: ExecutionMode;
-  /** The Drift Protocol coin name, when the pair has a perp listing. */
+  /** The Jupiter Perps coin name, when the pair has a perp listing. */
   perpCoin: string | null;
   /** The perpetual's mark price, when in perps mode. */
   markPrice: number;
@@ -148,7 +148,7 @@ export function TerminalHeader({
                 return (
                   <span
                     className="inline-flex shrink-0 items-center rounded-full border px-2 py-[2px] text-[10px] leading-none [border-color:var(--term-line)] [color:var(--term-fg-2)]"
-                    title="Drift Protocol coin ID"
+                    title="Perp market coin ID"
                   >
                     <span className="term-num">{perpCoin}</span>
                   </span>

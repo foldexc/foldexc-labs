@@ -53,7 +53,7 @@ function formatPrice(n: number) {
 
 function inferToolProvider(name: string): string {
   if (name.includes('coingecko')) return 'CoinGecko';
-  if (name.includes('perp')) return 'Drift Protocol';
+  if (name.includes('perp')) return 'Jupiter Perps';
   if (name.includes('token')) return 'Tokens.xyz';
   if (name.includes('prediction')) return 'Jupiter Predict';
   if (name.includes('portfolio')) return 'Solana RPC';

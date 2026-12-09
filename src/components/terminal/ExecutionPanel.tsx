@@ -27,7 +27,7 @@ import { useFoldexcWallet } from '../../context/WalletProvider';
  *  - **Spot** — Jupiter. A buy is a USDC → asset swap, a sell is an
  *    asset → USDC swap. The ticket quotes it live and shows the route,
  *    the price impact and the platform fee.
- *  - **Perps** — Drift Protocol. A buy opens a long, a sell opens a short.
+ *  - **Perps** — Jupiter Perps. A buy opens a long, a sell opens a short.
  *    The ticket adds the leverage slider, the margin requirement and
  *    the estimated liquidation price.
  *
@@ -418,7 +418,7 @@ export function ExecutionPanel({
    *
    * A perp fill needs a live market context — without a mark price the
    * position size and the liquidation price would be guesses — so the
-   * ticket stays disabled until Drift Protocol has answered.
+   * ticket stays disabled until the live perp feed has answered.
    */
   const canExecute =
     amountNum > 0 &&

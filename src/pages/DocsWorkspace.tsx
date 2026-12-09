@@ -52,20 +52,21 @@ const DOC_PAGES: DocPage[] = [
     category: 'GETTING STARTED',
     title: 'Overview',
     lead: 'FOLDEXC is a non-custodial Solana-Native Perps & Prediction Markets terminal, AI research desk, and x402 micropayment gateway built for sub-second market execution.',
-    stackBadges: ['Solana', 'Drift', 'Jupiter', 'Pyth', 'Tokens.xyz', 'Helius', 'Claude Code', 'Cursor'],
+    stackBadges: ['Solana', 'Jupiter', 'CoinGecko', 'Pyth', 'Tokens.xyz', 'Helius', 'Claude Code', 'Cursor'],
     sections: [
       {
         id: 'what-is-foldexc',
         heading: 'What is FOLDEXC',
         paragraphs: [
-          'FOLDEXC unifies Solana-native perpetual futures (Drift Protocol & Jupiter Perps), on-chain Binary Prediction Markets (YES/NO CLOB), 152 tokenized equities, and AI-powered x402 intelligence into one monochromatic Warm Paper workspace.',
-          'All perpetual margining and binary outcome settlements clear in SPL USDC (EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v) with verifiable Solana Devnet / Solscan transaction signatures.',
+          'FOLDEXC unifies Solana-native perpetual futures (Jupiter Perps), on-chain Binary Prediction Markets (YES/NO CLOB), 152 tokenized equities, and AI-powered x402 intelligence into one monochromatic Warm Paper workspace.',
+          'All Devnet Sandbox margining, x402 micropayments, and binary outcome settlements clear in Solana Devnet SPL USDC (4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU) with verifiable Solana Devnet / Solscan transaction signatures. All MCP tools are strictly read-only.',
+          'Risk Disclosure: FOLDEXC is experimental software for Solana market intelligence and Devnet simulation. Nothing in this terminal or AI output constitutes financial advice.',
         ],
         providers: [
-          { name: 'Solana', role: 'L1 & SPL USDC' },
-          { name: 'Drift', role: 'Solana Perps & BET' },
+          { name: 'Solana', role: 'Devnet SPL USDC' },
+          { name: 'CoinGecko', role: 'Analyst Pro & OHLCV' },
           { name: 'Jupiter', role: 'Ultra Swap & Perps' },
-          { name: 'Pyth', role: 'Hermes Oracles' },
+          { name: 'Pyth', role: 'Hermes Price Oracles' },
           { name: 'Tokens.xyz', role: 'Risk & Registry' },
           { name: 'Helius', role: 'DAS & RPC' },
           { name: 'Claude Code', role: 'MCP Agent' },
@@ -113,7 +114,7 @@ const DOC_PAGES: DocPage[] = [
         id: 'launch-terminal',
         heading: '2. Open the Solana Pro Terminal & MCP',
         paragraphs: [
-          'Navigate to /trade for Solana Perps (SOL-PERP, JUP-PERP, JTO-PERP, PYTH-PERP, WIF-PERP, BONK-PERP, RAY-PERP) via Drift Protocol & Jupiter Perps, plus Jupiter Ultra spot swaps. Paste any SPL mint address into the search bar to load its candlestick chart, order book depth, and Tokens.xyz / RugCheck safety flags.',
+          'Navigate to /trade for Solana Perps (SOL-PERP, JUP-PERP, JTO-PERP, PYTH-PERP, WIF-PERP, BONK-PERP, RAY-PERP) via Jupiter Perps, plus Jupiter Ultra spot swaps and CoinGecko Analyst Pro tokenized stocks. Paste any SPL mint address into the search bar to load its candlestick chart, order book depth, and Tokens.xyz / RugCheck safety flags.',
         ],
         code: {
           label: 'Connect FOLDEXC MCP & Query Solana Intelligence',
@@ -218,31 +219,31 @@ curl -X POST https://foldexc.xyz/api/mcp \\
     id: 'pro-terminal',
     category: 'CORE WORKSPACES',
     title: 'Solana Perps Terminal & Predictions',
-    lead: 'A 4-zone Solana Perps & Spot terminal (/trade) paired with standalone Solana Prediction Markets (/predictions) across Drift BET, Jupiter Predict, Triad, and Pyth Oracles.',
-    stackBadges: ['Drift', 'Jupiter', 'Pyth', 'Triad', 'Solscan'],
+    lead: 'A 4-zone Solana Perps & Spot terminal (/trade) paired with standalone Solana Prediction Markets (/predictions) across Jupiter Predict, Triad, CoinGecko Analyst Pro, and Pyth price oracles.',
+    stackBadges: ['Jupiter', 'CoinGecko', 'Pyth', 'Triad', 'Solscan'],
     sections: [
       {
         id: 'four-zone-grid',
         heading: 'Solana Perps, Spot Swaps & Prediction Markets',
         paragraphs: [
-          'In /trade, Zone 1 filters Solana Perps (SOL-PERP, JUP-PERP, JTO-PERP, PYTH-PERP, WIF-PERP, BONK-PERP, RAY-PERP) and Solana DEX tokens. Zone 2 renders TradingView Lightweight Charts above the Jupiter/Drift-style POSITIONS & OPEN ORDERS dock with TP/SL controls and partial Close (25%/50%/100%).',
-          'In /predictions, inspect live binary event markets from Drift BET, Jupiter Predict, and Triad · Solana with interactive Yes/No probability charts, dual-sided orderbooks, recent Solana tape, and SPL USDC settlement.',
+          'In /trade, Zone 1 filters Solana Perps (SOL-PERP, JUP-PERP, JTO-PERP, PYTH-PERP, WIF-PERP, BONK-PERP, RAY-PERP) and Solana DEX tokens. Zone 2 renders TradingView Lightweight Charts above the POSITIONS & OPEN ORDERS dock with TP/SL controls and partial Close (25%/50%/100%).',
+          'In /predictions, inspect live binary event markets from Jupiter Predict, Triad · Solana, and CoinGecko Wall Street vs. Trenches battles with interactive Yes/No probability charts, dual-sided orderbooks, recent Solana tape, and Devnet SPL USDC settlement. Pyth/Switchboard act strictly as reference price oracles; binary markets use deterministic price-spread settlement rules.',
         ],
       },
       {
         id: 'websocket-streams',
         heading: 'Solana & Gateway Endpoints',
         paragraphs: [
-          'The terminal and prediction board connect to Solana-native market feeds and the FOLDEXC x402 gateway with sub-second Pyth oracle ticks and Solscan-verified Devnet/Mainnet receipts.',
+          'The terminal and prediction board connect to Solana-native market feeds and the FOLDEXC x402 gateway with sub-second Pyth price oracle ticks and Solscan-verified Devnet receipts.',
         ],
         code: {
           label: 'Core Solana API & Oracle Feeds',
           language: 'text',
-          snippet: `GET  /api/solana/perps           # Drift Protocol & Jupiter Perps funding + OI
-GET  /api/solana/predictions     # Drift BET, Jupiter Predict & Triad · Solana
+          snippet: `GET  /api/solana/perps           # Jupiter Perps & CoinGecko market funding + OI
+GET  /api/solana/predictions     # Jupiter Predict, Triad & Cross-Asset Battles
 GET  /api/tokens-xyz/curated     # Tokens.xyz v1 verified Solana token registry
 GET  https://hermes.pyth.network # Pyth Network sub-second Solana price feeds
-GET  https://data.api.drift.trade# Drift Protocol live Solana perp statistics`,
+GET  /api/coingecko/longtail     # CoinGecko Analyst Pro Solana long-tail pools`,
         },
       },
     ],
@@ -369,7 +370,7 @@ GET  https://data.api.drift.trade# Drift Protocol live Solana perp statistics`,
             ['GET', '/api/tokens-xyz/curated', 'Tokens.xyz curated lists (Stocks, RWAs, LSTs, ETFs)'],
             ['GET', '/api/tokens-xyz/asset/:idOrMint', 'Canonical assetId, SPL variants & 0-100 risk score'],
             ['GET', '/api/tokens-xyz/news', 'Live Tokens.xyz @tokens registry news feed'],
-            ['GET', '/api/solana/perps', 'Live Drift Protocol / Jupiter Perps funding & OI'],
+            ['GET', '/api/solana/perps', 'Live Jupiter Perps / CoinGecko funding & OI'],
             ['GET', '/api/solana/predictions', 'Live Solana on-chain binary prediction markets'],
             ['POST', '/api/solana/execute', 'Execute Perp or Prediction order on Solana Devnet'],
             ['GET', '/api/terminal/assets', 'Live Crypto, Stonks & Predictions snapshot'],

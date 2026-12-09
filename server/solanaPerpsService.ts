@@ -1,16 +1,16 @@
 /**
- * Solana-Native Perps (Drift Protocol / Jupiter Perps) & On-Chain Prediction Markets Service.
+ * Solana-Native Perps (Jupiter Perps) & On-Chain Prediction Markets Service.
  *
  * Provides:
  *  - Live Solana perp market stats (funding rates, open interest, 24h volume, mark/oracle prices)
- *    sourced from Drift Protocol Data API with resilient fallback.
- *  - 14 live Solana & crypto/macro binary Prediction Market contracts ($0.01 - $0.99).
+ *    sourced from Jupiter Price v3 & live perp feeds with resilient fallback.
+ *  - Live Solana & crypto/macro binary Prediction Market contracts ($0.01 - $0.99).
  *  - Probability candle series & binary YES/NO order book depth.
  *  - Solana Devnet transaction execution (`POST /api/solana/execute`) anchored to live
  *    Devnet blockhash and returning verifiable `https://solscan.io/tx/<sig>?cluster=devnet` links.
  */
 
-export const SPL_USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+export const SPL_USDC_MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
 
 export interface SolanaPerpMarket {
   symbol: string;
@@ -45,7 +45,7 @@ const SEED_PERPS: SolanaPerpMarket[] = [
   {
     symbol: 'SOL',
     marketName: 'SOL-PERP',
-    venue: 'Drift Protocol / Jupiter Perps',
+    venue: 'Jupiter Perps',
     settlementMint: SPL_USDC_MINT,
     markPrice: 73.25,
     oraclePrice: 73.21,
@@ -58,7 +58,7 @@ const SEED_PERPS: SolanaPerpMarket[] = [
   {
     symbol: 'BTC',
     marketName: 'BTC-PERP',
-    venue: 'Drift Protocol / Jupiter Perps',
+    venue: 'Jupiter Perps',
     settlementMint: SPL_USDC_MINT,
     markPrice: 61_180,
     oraclePrice: 61_165,
@@ -71,7 +71,7 @@ const SEED_PERPS: SolanaPerpMarket[] = [
   {
     symbol: 'ETH',
     marketName: 'ETH-PERP',
-    venue: 'Drift Protocol / Jupiter Perps',
+    venue: 'Jupiter Perps',
     settlementMint: SPL_USDC_MINT,
     markPrice: 1_892.4,
     oraclePrice: 1_891.8,
@@ -84,7 +84,7 @@ const SEED_PERPS: SolanaPerpMarket[] = [
   {
     symbol: 'JUP',
     marketName: 'JUP-PERP',
-    venue: 'Drift Protocol / Jupiter Perps',
+    venue: 'Jupiter Perps',
     settlementMint: SPL_USDC_MINT,
     markPrice: 0.482,
     oraclePrice: 0.4815,
@@ -97,7 +97,7 @@ const SEED_PERPS: SolanaPerpMarket[] = [
   {
     symbol: 'BONK',
     marketName: 'BONK-PERP',
-    venue: 'Drift Protocol',
+    venue: 'Jupiter Perps',
     settlementMint: SPL_USDC_MINT,
     markPrice: 0.0000184,
     oraclePrice: 0.00001838,
@@ -110,7 +110,7 @@ const SEED_PERPS: SolanaPerpMarket[] = [
   {
     symbol: 'WIF',
     marketName: 'WIF-PERP',
-    venue: 'Drift Protocol',
+    venue: 'Jupiter Perps',
     settlementMint: SPL_USDC_MINT,
     markPrice: 0.715,
     oraclePrice: 0.7145,
@@ -123,7 +123,7 @@ const SEED_PERPS: SolanaPerpMarket[] = [
   {
     symbol: 'PYTH',
     marketName: 'PYTH-PERP',
-    venue: 'Drift Protocol',
+    venue: 'Jupiter Perps',
     settlementMint: SPL_USDC_MINT,
     markPrice: 0.248,
     oraclePrice: 0.2478,
@@ -136,7 +136,7 @@ const SEED_PERPS: SolanaPerpMarket[] = [
   {
     symbol: 'RAY',
     marketName: 'RAY-PERP',
-    venue: 'Drift Protocol',
+    venue: 'Jupiter Perps',
     settlementMint: SPL_USDC_MINT,
     markPrice: 1.94,
     oraclePrice: 1.938,
@@ -149,7 +149,7 @@ const SEED_PERPS: SolanaPerpMarket[] = [
   {
     symbol: 'JTO',
     marketName: 'JTO-PERP',
-    venue: 'Drift Protocol',
+    venue: 'Jupiter Perps',
     settlementMint: SPL_USDC_MINT,
     markPrice: 2.18,
     oraclePrice: 2.176,
@@ -231,20 +231,6 @@ export const SOLANA_PREDICTIONS: SolanaPredictionMarket[] = [
     change24hPct: -2.6,
     resolutionDate: '2026-12-31',
     oracleSource: 'Pyth BTC/USD',
-  },
-  {
-    symbol: 'DRIFT1B',
-    question: 'Drift Protocol OI > $1B in Q4 2026',
-    category: 'DeFi',
-    mint: 'pred:DRIFT1B',
-    yesPrice: 0.56,
-    noPrice: 0.44,
-    volume24hUsd: 1_620_000,
-    openInterestUsd: 4_250_000,
-    liquidityUsd: 980_000,
-    change24hPct: 5.1,
-    resolutionDate: '2026-12-31',
-    oracleSource: 'Drift v2 On-Chain OI',
   },
   {
     symbol: 'FIREDANCER',
@@ -374,17 +360,14 @@ const PERP_MINTS: Record<string, string> = {
 
 let perpCache: { at: number; markets: SolanaPerpMarket[] } = { at: 0, markets: SEED_PERPS };
 
-/** Fetch live Drift Protocol + Jupiter Price v3 + Hyperliquid stats with 15s cache. */
+/** Fetch live Jupiter Price v3 + Hyperliquid perp stats with 15s cache. */
 export async function fetchSolanaPerpMarkets(): Promise<SolanaPerpMarket[]> {
   if (Date.now() - perpCache.at < 15_000 && perpCache.markets.length > 0 && perpCache.at > 0) {
     return perpCache.markets;
   }
 
   const mintList = Object.values(PERP_MINTS).join(',');
-  const [driftJson, jupJson, hlJson] = await Promise.all([
-    fetch('https://data.api.drift.trade/stats/markets', { signal: AbortSignal.timeout(3000) })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null),
+  const [jupJson, hlJson] = await Promise.all([
     fetch(`https://lite-api.jup.ag/price/v3?ids=${mintList}`, { signal: AbortSignal.timeout(3500) })
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null),
@@ -398,13 +381,6 @@ export async function fetchSolanaPerpMarkets(): Promise<SolanaPerpMarket[]> {
       .catch(() => null),
   ]);
 
-  const driftList = Array.isArray(driftJson?.markets) ? driftJson.markets : [];
-  const driftByName = new Map<string, Record<string, unknown>>(
-    driftList
-      .filter((m: Record<string, unknown>) => m.symbol && (m.marketType === 'perp' || String(m.symbol).endsWith('-PERP')))
-      .map((m: Record<string, unknown>) => [String(m.symbol).toUpperCase(), m]),
-  );
-
   const jupMap = (jupJson ?? {}) as Record<string, { usdPrice?: number; priceChange24h?: number }>;
 
   const hlCtxBySym = new Map<string, { funding?: string; openInterest?: string; dayNtlVlm?: string; markPx?: string; prevDayPx?: string }>();
@@ -417,16 +393,6 @@ export async function fetchSolanaPerpMarkets(): Promise<SolanaPerpMarket[]> {
   }
 
   const updated = SEED_PERPS.map((seed) => {
-    const live = driftByName.get(seed.marketName.toUpperCase()) as
-      | {
-          oraclePrice?: string | number;
-          markPrice?: string | number;
-          fundingRate?: { long?: string | number };
-          openInterest?: { long?: string | number; short?: string | number };
-          volume24h?: string | number;
-        }
-      | undefined;
-
     const jup = jupMap[PERP_MINTS[seed.symbol]];
     const hl = hlCtxBySym.get(seed.symbol.toUpperCase());
 
@@ -434,31 +400,18 @@ export async function fetchSolanaPerpMarkets(): Promise<SolanaPerpMarket[]> {
     const hlMark = hl?.markPx ? Number(hl.markPx) : 0;
     const hlPrev = hl?.prevDayPx ? Number(hl.prevDayPx) : 0;
 
-    const driftOracle = Number(live?.oraclePrice ?? 0);
-    const driftMark = Number(live?.markPrice ?? driftOracle);
+    const safeOracle = jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : seed.oraclePrice;
+    const safeMark = jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : safeOracle;
 
-    const safeOracle = driftOracle > 0 ? driftOracle : jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : seed.oraclePrice;
-    const safeMark = driftMark > 0 ? driftMark : jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : safeOracle;
+    const rawFunding = hl?.funding !== undefined
+      ? Number(hl.funding)
+      : seed.fundingRate1h;
 
-    const rawFunding = live?.fundingRate?.long !== undefined
-      ? Number(live.fundingRate.long)
-      : hl?.funding !== undefined
-        ? Number(hl.funding)
-        : seed.fundingRate1h;
-
-    const oiLong = Math.abs(Number(live?.openInterest?.long ?? 0));
-    const oiShort = Math.abs(Number(live?.openInterest?.short ?? 0));
     const hlOiUsd = hl?.openInterest && safeMark > 0 ? Number(hl.openInterest) * safeMark : 0;
-    const oiUsd =
-      oiLong + oiShort > 0
-        ? Math.max(seed.openInterestUsd * 0.25, (oiLong + oiShort) * safeMark)
-        : hlOiUsd > 0
-          ? hlOiUsd
-          : seed.openInterestUsd;
+    const oiUsd = hlOiUsd > 0 ? hlOiUsd : seed.openInterestUsd;
 
-    const driftVol = Number(live?.volume24h ?? 0);
     const hlVol = hl?.dayNtlVlm ? Number(hl.dayNtlVlm) : 0;
-    const vol24hUsd = driftVol > 0 ? driftVol : hlVol > 0 ? hlVol : seed.volume24hUsd;
+    const vol24hUsd = hlVol > 0 ? hlVol : seed.volume24hUsd;
 
     const change24hPct =
       typeof jup?.priceChange24h === 'number' && Number.isFinite(jup.priceChange24h)
@@ -617,7 +570,7 @@ export async function executeSolanaDevnetOrder(
     req.marketType === 'prediction'
       ? 'FOLDEXC Binary CLOB'
       : req.marketType === 'perp'
-        ? 'Drift / Jupiter Perps'
+        ? 'Jupiter Perps'
         : 'Jupiter Swap v6';
 
   return {
@@ -645,7 +598,7 @@ export interface PredictionEventCard {
   symbol: string;
   question: string;
   category: PredictionBoardCategory;
-  source: 'Drift BET' | 'Jupiter Predict' | 'Triad · Solana';
+  source: 'Jupiter Predict' | 'Triad · Solana';
   yesPrice: number;
   noPrice: number;
   volumeUsd: number;
@@ -664,7 +617,7 @@ const SOLANA_PREDICTION_BOARD: PredictionEventCard[] = [
     symbol: 'SOL-300',
     question: 'Will Solana (SOL) reach $300 before Q2 2027?',
     category: 'Crypto Prices',
-    source: 'Drift BET',
+    source: 'Jupiter Predict',
     yesPrice: 0.68,
     noPrice: 0.32,
     volumeUsd: 4_820_000,
@@ -675,14 +628,14 @@ const SOLANA_PREDICTION_BOARD: PredictionEventCard[] = [
     trending: true,
     oracleSource: 'Pyth Network (SOL/USD)',
     resolutionRules:
-      'Resolves Yes if Pyth Network SOL/USD spot feed prints >= $300.00 on Solana mainnet before 23:59 UTC on March 31, 2027.',
+      'Resolves Yes if Pyth Network SOL/USD spot feed prints >= $300.00 before 23:59 UTC on March 31, 2027.',
   },
   {
-    id: 'drift-tvl-2b',
-    symbol: 'DRIFT-2B',
-    question: 'Will Drift Protocol + Jupiter Perps TVL exceed $4.5B?',
+    id: 'jup-perps-tvl',
+    symbol: 'JUP-TVL',
+    question: 'Will Jupiter Perps TVL exceed $2.5B in Q1 2027?',
     category: 'DeFi & Perps',
-    source: 'Drift BET',
+    source: 'Jupiter Predict',
     yesPrice: 0.64,
     noPrice: 0.36,
     volumeUsd: 2_940_000,
@@ -693,7 +646,7 @@ const SOLANA_PREDICTION_BOARD: PredictionEventCard[] = [
     trending: true,
     oracleSource: 'Pyth + DefiLlama Solana TVL',
     resolutionRules:
-      'Resolves Yes if combined TVL of Drift Protocol and Jupiter Perps exceeds $4.50B for 24 consecutive hours.',
+      'Resolves Yes if Jupiter Perps TVL exceeds $2.50B for 24 consecutive hours.',
   },
   {
     id: 'jup-swap-vol',
@@ -718,7 +671,7 @@ const SOLANA_PREDICTION_BOARD: PredictionEventCard[] = [
     symbol: 'BTC-120K',
     question: 'Will Bitcoin (BTC) hit $120,000 before June 2027?',
     category: 'Crypto Prices',
-    source: 'Drift BET',
+    source: 'Jupiter Predict',
     yesPrice: 0.55,
     noPrice: 0.45,
     volumeUsd: 9_410_000,
@@ -765,7 +718,7 @@ const SOLANA_PREDICTION_BOARD: PredictionEventCard[] = [
     trending: true,
     oracleSource: 'Solana Mainnet Validator Telemetry',
     resolutionRules:
-      'Resolves Yes if Solana mainnet-beta records a sustained 1-minute block window above 250,000 TPS.',
+      'Resolves Yes if Solana network records a sustained 1-minute block window above 250,000 TPS.',
   },
   {
     id: 'sol-etf-inflow',
@@ -844,7 +797,7 @@ const SOLANA_PREDICTION_BOARD: PredictionEventCard[] = [
     symbol: 'JITO-REV',
     question: 'Jito quarterly MEV tips exceed 250,000 SOL?',
     category: 'DeFi & Perps',
-    source: 'Drift BET',
+    source: 'Jupiter Predict',
     yesPrice: 0.72,
     noPrice: 0.28,
     volumeUsd: 1_390_000,
@@ -886,7 +839,7 @@ export async function getSolanaPredictionBoard(): Promise<{
 }> {
   if (solanaBoardCache && Date.now() - solanaBoardCache.ts < 30_000) {
     return {
-      source: solanaBoardCache.live ? 'Drift BET · Jupiter Predict · Pyth' : 'Drift BET · Triad Solana',
+      source: solanaBoardCache.live ? 'Jupiter Predict · Triad · Pyth' : 'Jupiter Predict · Triad Solana',
       live: solanaBoardCache.live,
       events: solanaBoardCache.events,
     };
@@ -930,7 +883,7 @@ export async function getSolanaPredictionBoard(): Promise<{
 
   solanaBoardCache = { ts: Date.now(), events, live };
   return {
-    source: live ? 'Drift BET · Jupiter Predict · Pyth' : 'Drift BET · Triad Solana',
+    source: live ? 'Jupiter Predict · Triad · Pyth' : 'Jupiter Predict · Triad Solana',
     live,
     events,
   };

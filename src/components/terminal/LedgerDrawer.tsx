@@ -511,7 +511,7 @@ function Balances({
 }
 
 /* ────────────────────────────────────────────────────────────────────
-   Open Positions (Jupiter Perps / Drift Protocol standard columns)
+   Open Positions (Jupiter Perps standard columns)
    ──────────────────────────────────────────────────────────────────── */
 
 function OpenPositionsTable({

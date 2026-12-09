@@ -89,7 +89,7 @@ const LEGAL_CONTENT: Record<
         shortTitle: 'Third-Party Data Feeds',
         title: '6. Third-Party Market Data & Infrastructure Providers',
         body: [
-          'To render real-time prices, order books, pool liquidity, and token security audits, FOLDEXC routes read-only market requests to upstream providers including Solana RPC nodes, Jupiter Aggregator, Drift Protocol, Pyth Network Oracles, CoinGecko, Binance and OKX public market feeds, GeckoTerminal, DexScreener, and @tokens Registry (tokens.xyz).',
+          'To render real-time prices, order books, pool liquidity, and token security audits, FOLDEXC routes read-only market requests to upstream providers including Solana RPC nodes, Jupiter Aggregator, Pyth Network Price Oracles, CoinGecko Analyst Pro, Binance and OKX public market feeds, GeckoTerminal, DexScreener, and @tokens Registry (tokens.xyz).',
           'Standard network transport metadata (such as IP addresses and TLS headers) may be processed by these upstream infrastructure providers and edge CDNs in accordance with their respective privacy policies.',
         ],
       },
@@ -158,7 +158,7 @@ const LEGAL_CONTENT: Record<
         shortTitle: 'Perps & Leverage Risk',
         title: '4. Perpetual Futures (Solana Perps) & Leverage Risk Disclosure',
         body: [
-          'Trading leveraged perpetual futures (Long or Short positions via Drift Protocol / Solana Perps) involves substantial risk of total margin loss. Adverse price movements relative to Pyth mark-price oracles, funding rate accruals, and volatility spikes can trigger automated liquidation.',
+          'Trading leveraged perpetual futures (Long or Short positions via Jupiter Perps / Solana Perps) involves substantial risk of total margin loss. Adverse price movements relative to Pyth mark-price oracles, funding rate accruals, and volatility spikes can trigger automated liquidation.',
           'Estimated liquidation prices, unrealized PnL, and Breakeven/TP/SL triggers are provided for informational convenience and are subject to on-chain execution conditions.',
         ],
       },
@@ -167,8 +167,8 @@ const LEGAL_CONTENT: Record<
         shortTitle: 'Prediction Markets',
         title: '5. Solana-Native Prediction Markets (YES / NO Binary Outcomes)',
         body: [
-          'Binary outcome contracts on /predictions are denominated and settled in SPL USDC across Solana-native venues (such as Drift BET, Jupiter Predict, and Triad). Implied probabilities (YES ¢ / NO ¢) reflect live market pricing and do not guarantee event outcomes.',
-          'Final contract resolution is governed strictly by the designated oracle source (e.g., Pyth Network feeds or on-chain TVL/volume telemetry) specified in each market’s Resolution Rules.',
+          'Binary outcome contracts on /predictions are denominated and settled in Devnet SPL USDC across Solana-native venues (such as Jupiter Predict, Triad, and CoinGecko Cross-Asset Battles). Implied probabilities (YES ¢ / NO ¢) reflect live market pricing and do not guarantee event outcomes.',
+          'Pyth Network and Switchboard act strictly as reference price oracles for underlying spot/spread feeds; binary prediction outcomes settle deterministically according to the price-spread rules specified in each market’s Resolution Rules.',
         ],
       },
       {

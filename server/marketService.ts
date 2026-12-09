@@ -723,7 +723,7 @@ export async function loadTokenDetail(
         icon: asset.logoUri ?? '',
         group: asset.category === 'stonk' ? 3 : 0,
         pair: '',
-        venues: asset.perpCoin ? ['Drift Perp'] : [],
+        venues: asset.perpCoin ? ['Jupiter Perp'] : [],
         spark: [],
       };
     } else {
@@ -831,12 +831,12 @@ export async function loadTokenDetail(
             }
             if (hlRows.length >= 10) {
               series = hlRows;
-              chartSource = `Drift Perp · ${symUpper}-USD`;
+              chartSource = `Perp Feed · ${symUpper}-USD`;
               break;
             }
             if (hlRows.length > series.length) {
               series = hlRows;
-              chartSource = `Drift Perp · ${symUpper}-USD`;
+              chartSource = `Perp Feed · ${symUpper}-USD`;
             }
           }
         } catch {

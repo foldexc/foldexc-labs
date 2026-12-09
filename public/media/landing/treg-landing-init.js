@@ -60,15 +60,15 @@ document.querySelectorAll('.roles .rv,.bens .rv,.close .rv').forEach(el=>io.obse
 const ICON='https://www.google.com/s2/favicons?domain=';
 var ROLES=[
   {line:'a Solana Quant', belt:'the solana quant toolbelt', ag:'agent:solana-alpha',
-   steps:[['tg','fetch Jupiter Ultra SOL routes'],['tg','check Drift SOL-PERP funding'],['tg','pull Pyth sub-second oracle'],['ag2','✎','ranked Solana alpha']],
+   steps:[['tg','fetch Jupiter Ultra SOL routes'],['tg','pull CoinGecko long-tail pools'],['tg','pull Pyth sub-second oracle'],['ag2','✎','ranked Solana alpha']],
    cli:'jupiter.quote.sol_usdc',
-   tools:[['jup.ag','Jupiter'],['drift.trade','Drift'],['helius.dev','Helius'],['birdeye.so','Birdeye'],['jito.network','Jito'],['pyth.network','Pyth']],
-   more:'+75 endpoints', foot:'<b>Solana-native MCP</b> · x402 SPL USDC'},
-  {line:'a Drift Perps Trader', belt:'the solana perps toolbelt', ag:'agent:drift-desk',
-   steps:[['tg','pull Drift SOL-PERP orderbook'],['tg','compare Jupiter Perps & Zeta'],['tg','route Jito MEV-protected tx'],['ag2','✎','executed hedged perp']],
-   cli:'drift.markets.sol_perp',
-   tools:[['drift.trade','Drift'],['jup.ag','Jupiter Perps'],['zeta.markets','Zeta'],['pyth.network','Pyth'],['jito.network','Jito'],['birdeye.so','Birdeye']],
-   more:'+40 perp feeds', foot:'<b>Drift · Jupiter Perps · Zeta</b> · SPL USDC'},
+   tools:[['jup.ag','Jupiter'],['coingecko.com','CoinGecko'],['helius.dev','Helius'],['birdeye.so','Birdeye'],['jito.network','Jito'],['pyth.network','Pyth']],
+   more:'+12 live tools', foot:'<b>Solana-native MCP</b> · x402 Devnet SPL USDC'},
+  {line:'a Cross-Asset Trader', belt:'the solana perps & stocks toolbelt', ag:'agent:alpha-desk',
+   steps:[['tg','pull Jupiter SOL-PERP orderbook'],['tg','compare CoinGecko NVDAx & Long-Tail'],['tg','route Jito MEV-protected tx'],['ag2','✎','executed hedged basket']],
+   cli:'coingecko.onchain.longtail',
+   tools:[['jup.ag','Jupiter Perps'],['coingecko.com','CoinGecko'],['raydium.io','Raydium'],['pyth.network','Pyth'],['jito.network','Jito'],['birdeye.so','Birdeye']],
+   more:'+12 live feeds', foot:'<b>Jupiter Perps · CoinGecko · Raydium</b> · Devnet SPL USDC'},
   {line:'an On-Chain Sleuth', belt:'the solana forensics toolbelt', ag:'agent:helius-watch',
    steps:[['tg','parse Helius DAS & webhooks'],['tg','audit RugCheck & mint authority'],['tg','scan DexScreener Solana pairs'],['ag2','✎','flagged smart-money flow']],
    cli:'helius.das.token_holders',
@@ -147,9 +147,9 @@ function stopRotation(){ userTouched=true; clearInterval(roleTimer); }
 /* the key wall: three sliding rows of provider chips */
 (function(){
       const ROWS={
-    a:[['jup.ag','Jupiter'],['drift.trade','Drift'],['helius.dev','Helius'],['birdeye.so','Birdeye'],['jito.network','Jito'],['pyth.network','Pyth'],['raydium.io','Raydium'],['orca.so','Orca']],
-    b:[['meteora.ag','Meteora'],['pump.fun','Pump.fun'],['zeta.markets','Zeta'],['dexscreener.com','DexScreener'],['rugcheck.xyz','RugCheck'],['tokens.xyz','Tokens API'],['solscan.io','Solscan'],['phantom.app','Phantom']],
-    c:[['solflare.com','Solflare'],['privy.io','Privy Solana'],['jup.ag','Jupiter Perps'],['drift.trade','SOL-PERP'],['helius.dev','Helius DAS'],['jito.network','Jito Bundles'],['pyth.network','Pyth Hermes'],['birdeye.so','Birdeye PnL']],
+    a:[['jup.ag','Jupiter'],['coingecko.com','CoinGecko'],['helius.dev','Helius'],['birdeye.so','Birdeye'],['jito.network','Jito'],['pyth.network','Pyth'],['raydium.io','Raydium'],['orca.so','Orca']],
+    b:[['meteora.ag','Meteora'],['pump.fun','Pump.fun'],['pumpswap.fun','PumpSwap'],['dexscreener.com','DexScreener'],['rugcheck.xyz','RugCheck'],['tokens.xyz','Tokens API'],['solscan.io','Solscan'],['phantom.app','Phantom']],
+    c:[['solflare.com','Solflare'],['privy.io','Privy Solana'],['jup.ag','Jupiter Perps'],['coingecko.com','Tokenized Stocks'],['helius.dev','Helius DAS'],['jito.network','Jito Bundles'],['pyth.network','Pyth Hermes'],['birdeye.so','Birdeye PnL']],
   };
   document.querySelectorAll('.kw-track').forEach(t=>{
     const chips=ROWS[t.dataset.track].map(([d,n])=>
@@ -174,12 +174,12 @@ function stopRotation(){ userTouched=true; clearInterval(roleTimer); }
       const SCENARIOS=[
     {ask:'get best execution & funding for SOL-PERP',
      capn:'Solana Perps execution, funding & OI', n:'14 endpoints',
-     rows:[['drift.trade','Drift','$0.0005/call','pick'],
+     rows:[['coingecko.com','CoinGecko Pro','$0.005/call','pick'],
            ['jup.ag','Jupiter Perps','$0.0008/call','ok'],
-           ['zeta.markets','Zeta','$0.0011/call','ok'],
+           ['raydium.io','Raydium','$0.0005/call','ok'],
            ['pyth.network','Pyth Oracle','$0.0004/call','ok'],
            ['birdeye.so','Birdeye','$0.0018/call','warn','rate-limited']],
-     res:'SOL-PERP funding +0.0014% · <b>$0.0005 via Drift</b>'},
+     res:'NVDAx vs Long-Tail · <b>$0.005 via x402 Devnet USDC</b>'},
     {ask:'audit Solana token risk & LP lock',
      capn:'Solana SPL mint, RugCheck & holder graph', n:'11 endpoints',
      rows:[['rugcheck.xyz','RugCheck','$0.0004/audit','pick'],
@@ -409,7 +409,7 @@ async function emailVerify(){
   }catch(e){ err.textContent=e.message; document.getElementById('em-btn2').textContent='Sign in'; }
 }
 
-/* ===== expandable 81+ Solana endpoints explorer ===== */
+/* ===== expandable Live Solana & CoinGecko MCP explorer ===== */
 (() => {
   const btn = document.getElementById('browse-all-endpoints-btn');
   const panel = document.getElementById('catalog-all-panel');
@@ -420,7 +420,7 @@ async function emailVerify(){
 
   const DOMAIN_HINTS = {
     jupiter: 'jup.ag',
-    drift: 'drift.trade',
+    coingecko: 'coingecko.com',
     helius: 'helius.dev',
     birdeye: 'birdeye.so',
     jito: 'jito.network',
@@ -440,8 +440,8 @@ async function emailVerify(){
   };
 
   const CORE_SOLANA_METHODS = [
-    { id: 'jupiter.quote.sol_usdc', name: 'jupiter.quote.sol_usdc', provider: 'Jupiter Ultra', serviceUrl: 'https://jup.ag', price: '$0.0003 SPL USDC' },
-    { id: 'drift.perps.funding', name: 'drift.perps.funding', provider: 'Drift Protocol', serviceUrl: 'https://drift.trade', price: '$0.0005 SPL USDC' },
+    { id: 'jupiter.quote.sol_usdc', name: 'jupiter.quote.sol_usdc', provider: 'Jupiter Ultra', serviceUrl: 'https://jup.ag', price: 'Read-Only MCP' },
+    { id: 'coingecko.onchain.longtail', name: 'coingecko.onchain.longtail', provider: 'CoinGecko Analyst Pro', serviceUrl: 'https://www.coingecko.com', price: 'Read-Only MCP' },
     { id: 'tokens.xyz.score', name: 'tokens.xyz.score', provider: 'Tokens.xyz', serviceUrl: 'https://tokens.xyz', price: '$0.0008 SPL USDC' },
     { id: 'helius.das.assets', name: 'helius.das.assets', provider: 'Helius RPC', serviceUrl: 'https://helius.dev', price: '$0.0007 SPL USDC' },
     { id: 'pyth.hermes.latest', name: 'pyth.hermes.latest', provider: 'Pyth Network', serviceUrl: 'https://pyth.network', price: '$0.0004 SPL USDC' },
@@ -506,10 +506,10 @@ async function emailVerify(){
     if (isHidden) {
       panel.removeAttribute('hidden');
       btn.setAttribute('aria-expanded', 'true');
-      btn.textContent = 'Hide full 81+ catalog ↑';
+      btn.textContent = 'Hide live MCP catalog ↑';
       if (!loaded) {
         loaded = true;
-        listEl.innerHTML = '<div style="padding:14px;font-size:13px;opacity:0.75">Loading 81+ Solana &amp; x402 endpoints...</div>';
+        listEl.innerHTML = '<div style="padding:14px;font-size:13px;opacity:0.75">Loading live Solana &amp; x402 MCP tools...</div>';
         try {
           const res = await fetch('/api/catalog');
           const data = res.ok ? await res.json() : {};
@@ -527,7 +527,7 @@ async function emailVerify(){
     } else {
       panel.setAttribute('hidden', '');
       btn.setAttribute('aria-expanded', 'false');
-      btn.textContent = 'Browse all 81+ Solana endpoints →';
+      btn.textContent = 'Browse live Solana & CoinGecko MCP tools →';
       setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
     }
   });

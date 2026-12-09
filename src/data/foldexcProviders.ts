@@ -5,9 +5,9 @@
  * Nansen, Birdeye, Exa…). FOLDEXC also runs three live desks of its
  * own, reached through the same paid-call path:
  *
- *   · **Drift Protocol Derivatives Intelligence** — the perps desk. Live
+ *   · **Jupiter Perps & Derivatives Intelligence** — the perps desk. Live
  *     mark prices, funding, open interest, the fill tape and the
- *     liquidation tape, served straight from the venue's public API.
+ *     liquidation tape, served straight from live Solana feeds.
  *   · **Jupiter Spot & Swap Data** — the spot desk. Live quotes, route
  *     quotes and swap simulation for every Solana pair.
  *   · **FOLDEXC Wire News Search** — the news desk. The FOLDEXC wire
@@ -21,25 +21,25 @@
 
 import type { PayShProvider } from './payshCatalog';
 
-/** The perps desk — Drift Protocol market structure, tape and liquidations. */
+/** The perps desk — Jupiter Perps & Solana market structure, tape and liquidations. */
 export const HYPERLIQUID_PROVIDER: PayShProvider = {
-  fqn: 'foldexc/drift-perps',
-  slug: 'foldexc/drift-perps',
-  title: 'Drift Protocol Derivatives Intelligence',
+  fqn: 'foldexc/solana-perps',
+  slug: 'foldexc/solana-perps',
+  title: 'Jupiter Perps & Derivatives Intelligence',
   description:
-    'Live Drift Protocol market data — mark prices, 24h change, open interest, funding rates, the fill tape and the liquidation tape across every listed perp.',
+    'Live Solana Perps market data — mark prices, 24h change, open interest, funding rates, the fill tape and the liquidation tape across Jupiter Perps & CoinGecko feeds.',
   useCase:
-    'Use for perps and futures questions: long/short positioning, largest trades, open interest, funding rates, liquidations and Drift Protocol market structure.',
+    'Use for perps and futures questions: long/short positioning, largest trades, open interest, funding rates, liquidations and Solana Perps market structure.',
   category: 'finance',
   categoryLabel: 'CRYPTO / FINANCE',
   tone: 'brand',
-  serviceUrl: 'https://drift.trade',
-  endpointCount: 62,
+  serviceUrl: 'https://jup.ag',
+  endpointCount: 12,
   metered: true,
   freeTier: false,
   minPriceUsd: 0.01,
   maxPriceUsd: 0.01,
-  sha: 'foldexc-drift-perps',
+  sha: 'foldexc-solana-perps',
 };
 
 /** The spot desk — Jupiter quotes, routes and swap simulation. */

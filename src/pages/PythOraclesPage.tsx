@@ -220,7 +220,7 @@ export function PythOraclesPage() {
           <div>
             <div className="font-semibold">Need oracle feeds inside an AI agent?</div>
             <div className="mt-0.5 text-[13px] text-[#5C5951] dark:text-[#B6B0A4]">
-              Query live Pyth prices and Drift/Jupiter mark spreads via{' '}
+              Query live Pyth price oracle feeds and Jupiter/CoinGecko mark spreads via{' '}
               <code className="font-mono">/token</code> or{' '}
               <code className="font-mono">npx -y mcp-remote https://foldexc.xyz/api/mcp</code>.
             </div>

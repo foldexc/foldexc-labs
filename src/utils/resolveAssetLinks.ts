@@ -44,7 +44,6 @@ const STONK_META: Record<
 const CRYPTO_META: Record<string, { x: string; website: string }> = {
   SOL: { x: 'https://x.com/solana', website: 'https://solana.com' },
   JUP: { x: 'https://x.com/JupiterExchange', website: 'https://jup.ag' },
-  DRIFT: { x: 'https://x.com/DriftProtocol', website: 'https://www.drift.trade' },
   ORCA: { x: 'https://x.com/orca_so', website: 'https://www.orca.so' },
   RAY: { x: 'https://x.com/RaydiumProtocol', website: 'https://raydium.io' },
   MET: { x: 'https://x.com/MeteoraAG', website: 'https://meteora.ag' },
@@ -120,7 +119,7 @@ export function resolveAssetLinks(input: {
   const explorerUrl = validMint
     ? `https://solscan.io/token/${encodeURIComponent(validMint)}`
     : input.perpCoin
-      ? `https://app.drift.trade/${encodeURIComponent(input.perpCoin)}-PERP`
+      ? `https://jup.ag/perps-earn?search=${encodeURIComponent(input.perpCoin)}`
       : `https://solscan.io/search?q=${encodeURIComponent(normCrypto)}`;
 
   const xFallback = `https://x.com/search?q=${encodeURIComponent(

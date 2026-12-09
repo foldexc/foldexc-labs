@@ -143,10 +143,10 @@ export const TASK_COMMANDS: TaskCommand[] = [
   },
   {
     name: 'perps',
-    provider: 'drift/perps',
-    hint: 'Check Drift & Jupiter Perps funding, OI, and SOL-PERP setup',
-    template: 'Analyze Drift Protocol and Jupiter Perps funding & OI for SOL-PERP: ',
-    aliases: ['drift', 'funding', 'tin-tuc', 'news'],
+    provider: 'jupiter/perps',
+    hint: 'Check Jupiter Perps funding, OI, and SOL-PERP setup',
+    template: 'Analyze Jupiter Perps & CoinGecko market funding & OI for SOL-PERP: ',
+    aliases: ['funding', 'tin-tuc', 'news'],
   },
   {
     name: 'price',

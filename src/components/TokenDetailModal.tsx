@@ -452,7 +452,7 @@ export function TokenDetailModal({ symbol, initialData, onClose }: TokenDetailMo
   const up = (coin?.change24h ?? 0) >= 0;
   const rank = coin?.rank ?? 0;
   const rawVenues = (coin?.venues ?? []).map((v) =>
-    v.toLowerCase().includes('hyperliquid') ? 'Drift Perp' : v,
+    v.toLowerCase().includes('hyperliquid') ? 'Jupiter Perp' : v,
   );
   const derivedVenue = detail?.chartSource ? detail.chartSource.split('·')[0].trim() : '';
   const venues =

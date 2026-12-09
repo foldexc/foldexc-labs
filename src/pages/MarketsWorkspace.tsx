@@ -2132,7 +2132,7 @@ function LiquidationsPanel({
     const rest = sorted.slice(5).reduce((sum, e) => sum + e.totalUsd, 0);
     const entries = [
       ...top.map((e) => ({
-        name: /hyperliquid/i.test(e.name) ? 'Drift Protocol' : e.name,
+        name: /hyperliquid/i.test(e.name) ? 'Jupiter Perps' : e.name,
         value: e.totalUsd,
       })),
       { name: 'Others', value: rest },

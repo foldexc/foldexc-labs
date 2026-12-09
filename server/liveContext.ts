@@ -798,7 +798,7 @@ export async function buildLiveContext(opts: LiveContextOptions = {}): Promise<L
   const news = newsBlock(headlines);
   if (news) sections.push(news);
 
-  // Solana-Native Perps (Drift / Jupiter) & Prediction Markets snapshot
+  // Solana-Native Perps (Jupiter Perps) & Prediction Markets snapshot
   const solPerps = await fetchSolanaPerpMarkets().catch(() => []);
   const solPreds = getSolanaPredictions();
   if (solPerps.length > 0 || solPreds.length > 0) {
@@ -816,13 +816,13 @@ export async function buildLiveContext(opts: LiveContextOptions = {}): Promise<L
       );
     sections.push(
       [
-        'Solana-Native Perps (Drift / Jupiter Perps, SPL USDC settled):',
+        'Solana-Native Perps (Jupiter Perps, Devnet SPL USDC settled):',
         ...perpLines,
-        'Solana On-Chain Prediction Markets (Binary CLOB, SPL USDC):',
+        'Solana On-Chain Prediction Markets (Binary CLOB, Devnet SPL USDC):',
         ...predLines,
       ].join('\n'),
     );
-    via.push('Drift/Jupiter Perps & Solana Predictions');
+    via.push('Jupiter Perps & Solana Predictions');
   }
 
   // Tokens.xyz canonical registry & risk enrichment for mentioned symbols

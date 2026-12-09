@@ -2081,7 +2081,7 @@ app.get('/api/markets', async (req, res) => {
           icon: '',
           pair: bn ? `${sym}USDT` : '',
           onBinance: Boolean(bn),
-          venues: bn ? ['Binance spot', 'Drift Perp'] : ['Drift Perp'],
+          venues: bn ? ['Binance spot', 'Jupiter Perp'] : ['Jupiter Perp'],
         };
       });
       if (fallbackCoins.length > 0) {
@@ -2939,7 +2939,7 @@ app.get('/api/terminal/assets', async (_req, res) => {
 
     registerDynamicAssets(dynamicToRegister);
 
-    // Enrich Solana Perps (Drift / Jupiter) & append Solana On-Chain Prediction Markets
+    // Enrich Solana Perps (Jupiter Perps) & append Solana On-Chain Prediction Markets
     const solanaPerps = await fetchSolanaPerpMarkets().catch(() => []);
     const perpBySym = new Map(solanaPerps.map((p) => [p.symbol.toUpperCase(), p]));
     for (const item of combined) {
@@ -2989,7 +2989,7 @@ app.get('/api/terminal/assets', async (_req, res) => {
       });
     }
 
-    const payload = { source: 'Drift + Jupiter + Hyperliquid', assets: combined, updatedAt: now };
+    const payload = { source: 'Jupiter + CoinGecko + Hyperliquid', assets: combined, updatedAt: now };
     terminalAssetsCache = { at: now, payload };
     res.json(payload);
   } catch (err) {
@@ -4072,13 +4072,13 @@ app.get('/api/terminal/market/:symbol', async (req, res) => {
   }
 });
 
-/** GET /api/solana/perps — Live Drift Protocol & Jupiter Perps stats. */
+/** GET /api/solana/perps — Live Jupiter Perps & CoinGecko market stats. */
 app.get('/api/solana/perps', async (_req, res) => {
   try {
     const markets = await fetchSolanaPerpMarkets();
     res.json({
-      source: 'Drift Protocol / Jupiter Perps',
-      settlement: 'SPL USDC',
+      source: 'Jupiter Perps · CoinGecko Analyst',
+      settlement: 'Devnet SPL USDC',
       markets,
       updatedAt: Date.now(),
     });
@@ -4271,7 +4271,7 @@ app.get('/api/solana/oracles', async (req, res) => {
   }
 });
 
-/** GET /api/predictions — Live Solana-native prediction board (Drift BET, Jupiter Predict, Triad). */
+/** GET /api/predictions — Live Solana-native prediction board (Jupiter Predict, Triad, CoinGecko). */
 app.get('/api/predictions', async (_req, res) => {
   const board = await getSolanaPredictionBoard();
   res.json({
@@ -5850,7 +5850,7 @@ const MCP_TOOLS = [
   {
     name: 'solana_perps_markets',
     description:
-      'Fetch live Drift Protocol & Jupiter Perps Solana perpetual markets including mark prices, 1h funding rates, 24h change, and open interest in SPL USDC.',
+      'Read-only: Fetch live Jupiter Perps & CoinGecko Solana perpetual markets including mark prices, 1h funding rates, 24h change, and open interest in SPL USDC.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -5865,7 +5865,7 @@ const MCP_TOOLS = [
   {
     name: 'tokens_xyz_audit',
     description:
-      'Audit any Solana token by ticker symbol or SPL mint address via the FOLDEXC Tokens.xyz & DexScreener gateway (canonical metadata, 0-100 risk score, variants, price, and liquidity).',
+      'Read-only: Audit any Solana token by ticker symbol or SPL mint address via the FOLDEXC Tokens.xyz & DexScreener gateway (canonical metadata, 0-100 risk score, variants, price, and liquidity).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -5880,13 +5880,13 @@ const MCP_TOOLS = [
   {
     name: 'solana_prediction_markets',
     description:
-      'List live Solana-native binary prediction markets across Drift BET, Jupiter Predict, and Triad with YES/NO odds, USDC volume, and Pyth oracle resolution rules.',
+      'Read-only: List live Solana-native binary prediction markets across Jupiter Predict, Triad, and CoinGecko Cross-Asset Battles with YES/NO odds and deterministic price-spread settlement rules (Pyth serves as reference price oracle).',
     inputSchema: {
       type: 'object',
       properties: {
         category: {
           type: 'string',
-          description: 'Optional category filter (e.g., "Solana Ecosystem", "Macro & Fed", "Crypto Prices", "DeFi & Perps").',
+          description: 'Optional category filter (e.g., "Wall Street vs. Trenches", "Solana Ecosystem", "Macro & Fed", "Crypto Prices").',
         },
         query: {
           type: 'string',
@@ -5899,13 +5899,13 @@ const MCP_TOOLS = [
   {
     name: 'solana_breaking_news',
     description:
-      'Fetch the latest real-time crypto, macro, and Solana ecosystem headlines from the FOLDEXC 24/7 Newswire and @tokens feed.',
+      'Read-only: Fetch the latest real-time crypto, macro, and Solana ecosystem headlines from the FOLDEXC 24/7 Newswire and @tokens feed.',
     inputSchema: {
       type: 'object',
       properties: {
         query: {
           type: 'string',
-          description: 'Optional ticker or keyword filter (e.g., "SOL", "Drift", "Fed").',
+          description: 'Optional ticker or keyword filter (e.g., "SOL", "JUP", "Fed").',
         },
         limit: {
           type: 'number',
@@ -6332,8 +6332,8 @@ async function executeMcpToolCall(
             type: 'text',
             text: JSON.stringify(
               {
-                source: 'Drift Protocol / Jupiter Perps',
-                settlement: 'SPL USDC',
+                source: 'Jupiter Perps · CoinGecko Analyst',
+                settlement: 'Devnet SPL USDC',
                 count: filtered.length,
                 markets: filtered,
                 updatedAt: new Date().toISOString(),
@@ -6359,7 +6359,6 @@ async function executeMcpToolCall(
         RAY: '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R',
         JTO: 'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL',
         PYTH: 'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3',
-        DRIFT: 'DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7',
         KMNO: 'KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS',
         POPCAT: '7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr',
       };
@@ -6575,7 +6574,7 @@ async function handleMcpRpcMessage(msg: Record<string, unknown>): Promise<Record
           version: '1.0.0',
         },
         instructions:
-          'FOLDEXC Solana-native MCP Gateway — query live Drift & Jupiter Perps, Tokens.xyz audits, Solana prediction markets, and 24/7 breaking news.',
+          'FOLDEXC Solana-native Read-Only MCP Gateway — query live Jupiter Perps, CoinGecko Analyst Pro long-tail pools & tokenized stocks, Tokens.xyz audits, Solana prediction markets, and 24/7 breaking news.',
       },
     };
   }

@@ -708,7 +708,7 @@ export function MarketHistoryModal({
                           {liqStats.exchanges.slice(0, 8).map((ex) => (
                             <tr key={ex.name}>
                               <td className="py-1.5 pr-2 font-semibold text-[var(--text-primary)]">
-                                {/hyperliquid/i.test(ex.name) ? 'Drift Protocol' : ex.name}
+                                {/hyperliquid/i.test(ex.name) ? 'Jupiter Perps' : ex.name}
                               </td>
                               <td className="px-2 py-1.5 text-right tabular-nums text-[var(--down)]">
                                 {formatUsdCompact(ex.longUsd)}

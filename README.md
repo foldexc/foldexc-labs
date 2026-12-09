@@ -5,7 +5,7 @@
 
 ---
 
-## Why FOLDEXC vs. Jupiter / Drift & Business Model
+## Why FOLDEXC vs. Standalone Aggregators & Business Model
 
 - **Why FOLDEXC:** Single-asset DEX aggregators (Jupiter) and standalone perp venues require traders to manually research correlations, compute portfolio volatility/drawdowns externally, and execute 3–5 separate swaps across tabs. FOLDEXC unifies **CoinGecko Analyst Pro** on-chain + equity market data with **7D/30D basket backtesting (Return, Max Drawdown %, Annualized Volatility %, Est. Slippage / Pool Depth, Sharpe Estimate)** and single-click batched execution in one terminal.
 - **Business Model:**
@@ -45,7 +45,7 @@ Everything listed below is live in this repository and deployed on `https://app.
 
 ## Roadmap (Post-Hackathon)
 
-- **Mainnet SPL USDC x402 Settlement SDK:** Standalone client SDK for programmatic Mainnet-beta HTTP 402 payment signing.
+- **Production SPL USDC x402 Settlement Client:** Automated HTTP 402 payment signing client for external autonomous agents.
 - **Write-Capable MCP Execution:** Optional session-key / hardware-wallet transaction signing for autonomous rebalancing via MCP.
 - **On-Chain Automated Rebalancing Vaults:** Non-custodial Solana smart-contract vaults for scheduled equity/long-tail basket rebalancing.
 

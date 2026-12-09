@@ -50,7 +50,7 @@ export const EQN_CHANNELS: EqnChannel[] = [
   { key: 'tier3', label: 'Tier-3', description: 'Tier-3 exchanges', group: 'list', kind: 'listing', logo: 'src/gate.webp' },
   { key: 'korea', label: 'Korea', description: 'Korean exchanges', group: 'list', kind: 'listing', logo: 'src/upbit.webp' },
   { key: 'alpha', label: 'Alpha', description: 'Binance Alpha', group: 'list', kind: 'listing', logo: 'src/binance.webp' },
-  { key: 'hl', label: 'Solana Perps', description: 'Solana Perps (Drift / Jupiter / Hyperliquid)', group: 'list', kind: 'news', logo: 'src/hyperliquid.webp' },
+  { key: 'hl', label: 'Solana Perps', description: 'Solana Perps (Jupiter Perps / CoinGecko)', group: 'list', kind: 'news', logo: 'src/hyperliquid.webp' },
   { key: 'major', label: 'Big Moves', description: 'Large price moves', group: 'mkt', kind: 'major' },
   { key: 'tfmoves', label: 'Solana Whale & Perps Moves', description: 'Large Solana whale & perps moves', group: 'mkt', kind: 'major' },
   { key: 'oi', label: 'OI', description: 'Open interest changes', group: 'mkt', kind: 'oi', noisy: true },

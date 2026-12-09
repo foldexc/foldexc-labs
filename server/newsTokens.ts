@@ -873,7 +873,7 @@ const CRYPTO_DERIV_ALIASES: Record<string, string> = {
 
 const FORCE_CRYPTO_TICKERS = new Set([
   'SNX', 'RLUSD', 'XRP', 'SOL', 'JUP', 'WIF', 'BONK', 'PEPE', 'SHIB',
-  'BTC', 'ETH', 'USDC', 'USDT', 'PYTH', 'JTO', 'RAY', 'ORCA', 'DRIFT',
+  'BTC', 'ETH', 'USDC', 'USDT', 'PYTH', 'JTO', 'RAY', 'ORCA',
   'KMNO', 'POPCAT', 'RENDER', 'HNT', 'DOGE', 'SUI', 'TRX', 'TON', 'ADA', 'AVAX',
 ]);
 

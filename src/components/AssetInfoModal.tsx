@@ -156,7 +156,7 @@ export function AssetInfoModal({
   const explorerUrl =
     data?.explorerUrl ??
     (displayMint.startsWith('hl:')
-      ? `https://app.drift.trade/${encodeURIComponent(displaySymbol)}-PERP`
+      ? `https://jup.ag/perps-earn?search=${encodeURIComponent(displaySymbol)}`
       : `https://solscan.io/token/${encodeURIComponent(displayMint)}`);
 
   const copyMint = async () => {
@@ -378,7 +378,7 @@ export function AssetInfoModal({
                     value={
                       category === 'prediction'
                         ? 'Solana Prediction · Binary CLOB'
-                        : 'Solana Perp · Drift / Jupiter Router'
+                        : 'Solana Perp · Jupiter Perps Router'
                     }
                   />
                   {data?.onChain.activeAddresses24h ? (

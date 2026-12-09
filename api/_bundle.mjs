@@ -10,21 +10,21 @@ import { pathToFileURL } from "node:url";
 
 // src/data/foldexcProviders.ts
 var HYPERLIQUID_PROVIDER = {
-  fqn: "foldexc/drift-perps",
-  slug: "foldexc/drift-perps",
-  title: "Drift Protocol Derivatives Intelligence",
-  description: "Live Drift Protocol market data \u2014 mark prices, 24h change, open interest, funding rates, the fill tape and the liquidation tape across every listed perp.",
-  useCase: "Use for perps and futures questions: long/short positioning, largest trades, open interest, funding rates, liquidations and Drift Protocol market structure.",
+  fqn: "foldexc/solana-perps",
+  slug: "foldexc/solana-perps",
+  title: "Jupiter Perps & Derivatives Intelligence",
+  description: "Live Solana Perps market data \u2014 mark prices, 24h change, open interest, funding rates, the fill tape and the liquidation tape across Jupiter Perps & CoinGecko feeds.",
+  useCase: "Use for perps and futures questions: long/short positioning, largest trades, open interest, funding rates, liquidations and Solana Perps market structure.",
   category: "finance",
   categoryLabel: "CRYPTO / FINANCE",
   tone: "brand",
-  serviceUrl: "https://drift.trade",
-  endpointCount: 62,
+  serviceUrl: "https://jup.ag",
+  endpointCount: 12,
   metered: true,
   freeTier: false,
   minPriceUsd: 0.01,
   maxPriceUsd: 0.01,
-  sha: "foldexc-drift-perps"
+  sha: "foldexc-solana-perps"
 };
 var JUPITER_PROVIDER = {
   fqn: "foldexc/jupiter-spot",
@@ -1506,7 +1506,7 @@ var EQN_CHANNELS = [
   { key: "tier3", label: "Tier-3", description: "Tier-3 exchanges", group: "list", kind: "listing", logo: "src/gate.webp" },
   { key: "korea", label: "Korea", description: "Korean exchanges", group: "list", kind: "listing", logo: "src/upbit.webp" },
   { key: "alpha", label: "Alpha", description: "Binance Alpha", group: "list", kind: "listing", logo: "src/binance.webp" },
-  { key: "hl", label: "Solana Perps", description: "Solana Perps (Drift / Jupiter / Hyperliquid)", group: "list", kind: "news", logo: "src/hyperliquid.webp" },
+  { key: "hl", label: "Solana Perps", description: "Solana Perps (Jupiter Perps / CoinGecko)", group: "list", kind: "news", logo: "src/hyperliquid.webp" },
   { key: "major", label: "Big Moves", description: "Large price moves", group: "mkt", kind: "major" },
   { key: "tfmoves", label: "Solana Whale & Perps Moves", description: "Large Solana whale & perps moves", group: "mkt", kind: "major" },
   { key: "oi", label: "OI", description: "Open interest changes", group: "mkt", kind: "oi", noisy: true },
@@ -1610,6 +1610,459 @@ var EQN_QUICK_CHANNELS = [
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+// src/data/equities.ts
+var EQUITIES = {
+  // ── Technology ──────────────────────────────────────────────────────
+  NVDA: { name: "NVIDIA", words: ["nvidia"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  AAPL: {
+    name: "Apple",
+    words: ["apple"],
+    context: ["inc", "corp", "shares", "stock", "iphone", "macbook", "ipad", "tim", "cupertino"],
+    instrument: "equity",
+    exchange: "NASDAQ"
+  },
+  MSFT: {
+    name: "Microsoft",
+    words: ["microsoft"],
+    context: ["inc", "corp", "shares", "stock", "azure", "windows", "copilot", "bing", "redmond"],
+    instrument: "equity",
+    exchange: "NASDAQ"
+  },
+  GOOG: {
+    name: "Alphabet",
+    words: ["google", "alphabet"],
+    context: ["inc", "corp", "shares", "stock", "search", "gemini", "youtube", "android", "alphabet"],
+    instrument: "equity",
+    exchange: "NASDAQ"
+  },
+  GOOGL: {
+    name: "Alphabet",
+    words: ["alphabet", "google"],
+    context: ["inc", "corp", "shares", "stock", "search", "gemini", "youtube", "android"],
+    instrument: "equity",
+    exchange: "NASDAQ"
+  },
+  AMZN: {
+    name: "Amazon",
+    words: ["amazon"],
+    context: ["inc", "corp", "shares", "stock", "aws", "prime", "retail", "shopping", "ecommerce"],
+    instrument: "equity",
+    exchange: "NASDAQ"
+  },
+  META: {
+    name: "Meta Platforms",
+    // "meta" alone is a Greek prefix and a real crypto project, so
+    // only the full company name or "Facebook" counts.
+    words: ["meta platforms", "facebook"],
+    context: [],
+    instrument: "equity",
+    exchange: "NASDAQ",
+    tickerOnly: true
+  },
+  TSLA: {
+    name: "Tesla",
+    words: ["tesla"],
+    context: ["inc", "corp", "shares", "stock", "musk", "vehicle", "deliveries", "robotaxi"],
+    instrument: "equity",
+    exchange: "NASDAQ"
+  },
+  AMD: {
+    name: "AMD",
+    words: ["amd", "advanced micro devices"],
+    context: ["inc", "corp", "shares", "stock", "chip", "gpu", "ryzen", "radeon"],
+    instrument: "equity",
+    exchange: "NASDAQ"
+  },
+  INTC: {
+    name: "Intel",
+    words: ["intel"],
+    context: ["inc", "corp", "shares", "stock", "chip", "foundry", "processor"],
+    instrument: "equity",
+    exchange: "NASDAQ"
+  },
+  TSM: {
+    name: "TSMC",
+    words: ["tsmc", "taiwan semiconductor"],
+    context: ["shares", "stock", "foundry", "chip", "wafer"],
+    instrument: "equity",
+    exchange: "NYSE"
+  },
+  ORCL: {
+    name: "Oracle",
+    words: ["oracle"],
+    context: ["shares", "stock", "cloud", "database"],
+    instrument: "equity",
+    exchange: "NYSE"
+  },
+  CRM: { name: "Salesforce", words: ["salesforce"], context: [], instrument: "equity", exchange: "NYSE" },
+  PLTR: { name: "Palantir", words: ["palantir"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  NFLX: { name: "Netflix", words: ["netflix"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  UBER: {
+    name: "Uber",
+    words: ["uber"],
+    context: ["trip", "ride", "driver", "shares", "stock"],
+    instrument: "equity",
+    exchange: "NYSE"
+  },
+  COIN: {
+    name: "Coinbase",
+    // "coin" alone is a crypto noun, so only the full company name
+    // counts.
+    words: ["coinbase"],
+    context: [],
+    instrument: "equity",
+    exchange: "NASDAQ",
+    tickerOnly: true
+  },
+  HOOD: { name: "Robinhood", words: ["robinhood"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  MSTR: {
+    name: "MicroStrategy",
+    words: ["microstrategy", "strategy inc"],
+    context: ["shares", "stock", "bitcoin", "treasury", "btc"],
+    instrument: "equity",
+    exchange: "NASDAQ"
+  },
+  DIS: { name: "Disney", words: ["disney"], context: [], instrument: "equity", exchange: "NYSE" },
+  BA: {
+    name: "Boeing",
+    words: ["boeing"],
+    context: [],
+    instrument: "equity",
+    exchange: "NYSE",
+    tickerOnly: true
+  },
+  F: { name: "Ford", words: ["ford"], context: [], instrument: "equity", exchange: "NYSE", tickerOnly: true },
+  GM: { name: "General Motors", words: ["general motors"], context: [], instrument: "equity", exchange: "NYSE" },
+  NKE: { name: "Nike", words: ["nike"], context: [], instrument: "equity", exchange: "NYSE" },
+  SBUX: { name: "Starbucks", words: ["starbucks"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  WMT: { name: "Walmart", words: ["walmart"], context: [], instrument: "equity", exchange: "NYSE" },
+  XOM: {
+    name: "Exxon Mobil",
+    words: ["exxon", "exxonmobil"],
+    context: [],
+    instrument: "equity",
+    exchange: "NYSE",
+    tickerOnly: true
+  },
+  CVX: { name: "Chevron", words: ["chevron"], context: [], instrument: "equity", exchange: "NYSE" },
+  KO: { name: "Coca-Cola", words: ["coca-cola", "coca cola"], context: [], instrument: "equity", exchange: "NYSE" },
+  PEP: { name: "PepsiCo", words: ["pepsi"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  PFE: { name: "Pfizer", words: ["pfizer"], context: [], instrument: "equity", exchange: "NYSE" },
+  JNJ: { name: "Johnson & Johnson", words: ["johnson & johnson"], context: [], instrument: "equity", exchange: "NYSE" },
+  MRK: { name: "Merck", words: ["merck"], context: [], instrument: "equity", exchange: "NYSE" },
+  T: { name: "AT&T", words: ["at&t"], context: [], instrument: "equity", exchange: "NYSE", tickerOnly: true },
+  VZ: { name: "Verizon", words: ["verizon"], context: [], instrument: "equity", exchange: "NYSE" },
+  JPM: { name: "JPMorgan", words: ["jpmorgan", "jp morgan"], context: [], instrument: "equity", exchange: "NYSE" },
+  GS: {
+    name: "Goldman Sachs",
+    words: ["goldman sachs"],
+    context: [],
+    instrument: "equity",
+    exchange: "NYSE",
+    tickerOnly: true
+  },
+  MS: {
+    name: "Morgan Stanley",
+    words: ["morgan stanley"],
+    context: [],
+    instrument: "equity",
+    exchange: "NYSE",
+    tickerOnly: true
+  },
+  BAC: { name: "Bank of America", words: ["bank of america"], context: [], instrument: "equity", exchange: "NYSE" },
+  BYD: { name: "BYD", words: ["byd"], context: [], instrument: "equity", exchange: "HKEX" },
+  HK1888: { name: "Xiaomi", words: ["xiaomi", "hk1888"], context: [], instrument: "equity", exchange: "HKEX" },
+  XIAOMI: { name: "Xiaomi", words: ["xiaomi", "hk1888"], context: [], instrument: "equity", exchange: "HKEX" },
+  SAMSUNG: { name: "Samsung", words: ["samsung"], context: [], instrument: "equity", exchange: "KRX" },
+  // ── Funds & indices ────────────────────────────────────────────────
+  QQQ: { name: "Invesco QQQ Trust", words: ["qqq"], context: [], instrument: "etf", exchange: "NASDAQ" },
+  SPY: { name: "SPDR S&P 500 ETF", words: ["spy"], context: [], instrument: "etf", exchange: "NYSE ARCA" },
+  // ── Commodities ────────────────────────────────────────────────────
+  // "Gold" and "silver" are ordinary words — a gold-coloured health
+  // card is not the metal. They need a market word nearby, which the
+  // `context` list supplies.
+  XAU: {
+    name: "Gold",
+    words: ["gold", "xau"],
+    context: ["price", "ounce", "oz", "futures", "spot", "bullion", "treasury", "market", "comex"],
+    instrument: "commodity"
+  },
+  XAG: {
+    name: "Silver",
+    words: ["silver", "xag"],
+    context: ["price", "ounce", "oz", "futures", "spot", "bullion", "market"],
+    instrument: "commodity"
+  },
+  // ── Private & unlisted ──────────────────────────────────────────────
+  // Recognised so a story about them is not mistaken for a story about
+  // some unrelated crypto token with a similar name — but they have no
+  // listed stock, so they never render as a tradable pill.
+  OPENAI: { name: "OpenAI", words: ["openai"], context: [], instrument: "equity", private: true },
+  ANTHROPIC: { name: "Anthropic", words: ["anthropic"], context: [], instrument: "equity", private: true },
+  SPACEX: { name: "SpaceX", words: ["spacex"], context: [], instrument: "equity", private: true },
+  // Anthropic and SpaceX listed during the feed's window, so eqn's
+  // equity feed writes them like any other listed name:
+  //   "ANT (Anthropic, PBC Class A Common Stock) fell 13.5% …"
+  //   "SPCX (Space Exploration Technologies Corp.) fell 6.5% …"
+  // Both are real, tradable listings and get a real pill.
+  ANT: { name: "Anthropic", words: ["anthropic"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  SPCX: { name: "SpaceX", words: ["space exploration technologies"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  // ── Tickers read from eqn's US-equity move feed ────────────────────
+  // The `tfmoves` channel writes every story as
+  //   "MU (Micron Technology, Inc.) fell 12.6% from previous close: …"
+  // — a bare ticker in front of the company's legal name. Those tickers
+  // never appear as bare words in prose, so they are listed here with
+  // the company name as the only matching word. Without this table the
+  // feed shows no pill at all for the company the story is about.
+  MU: { name: "Micron Technology", words: ["micron technology"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  NTNX: { name: "Nutanix", words: ["nutanix"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  ADI: { name: "Analog Devices", words: ["analog devices"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  KYMR: { name: "Kymera Therapeutics", words: ["kymera therapeutics"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  DELL: { name: "Dell Technologies", words: ["dell technologies"], context: [], instrument: "equity", exchange: "NYSE" },
+  AXTI: { name: "AXT", words: ["axt, inc"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  IREN: { name: "IREN", words: ["iren limited"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  SNDK: { name: "Sandisk", words: ["sandisk"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  LITE: { name: "Lumentum", words: ["lumentum holdings"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  KLAC: { name: "KLA", words: ["kla corporation"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  NBIS: { name: "Nebius Group", words: ["nebius group"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  CRWV: { name: "CoreWeave", words: ["coreweave"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  ZS: { name: "Zscaler", words: ["zscaler"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  GPN: { name: "Global Payments", words: ["global payments"], context: [], instrument: "equity", exchange: "NYSE" },
+  AVGO: { name: "Broadcom", words: ["broadcom"], context: [], instrument: "equity", exchange: "NASDAQ" },
+  SKHY: { name: "SK Hynix", words: ["sk hynix"], context: [], instrument: "equity", exchange: "KRX" }
+};
+var EQUITY_CRYPTO_COLLISIONS = /* @__PURE__ */ new Set(["ADI", "ANT"]);
+var EQUITY_CONTEXT = [
+  "inc",
+  "corp",
+  "corporation",
+  "shares",
+  "share",
+  "stock",
+  "stocks",
+  "earnings",
+  "quarter",
+  "revenue",
+  "profit",
+  "guidance",
+  "ipo",
+  "valuation",
+  "market",
+  "price",
+  "rally",
+  "plunge",
+  "wall",
+  "nasdaq",
+  "nyse",
+  "ticker"
+];
+var AMBIGUOUS_TICKERS = /* @__PURE__ */ new Set([
+  "A",
+  "AI",
+  "ALL",
+  "AND",
+  "AN",
+  "APE",
+  "AS",
+  "AT",
+  "AXS",
+  "BAD",
+  "BE",
+  "BIG",
+  "BOOT",
+  "BOX",
+  "BY",
+  "CAT",
+  "CEO",
+  "COLD",
+  "COT",
+  "DEAD",
+  "DEEP",
+  "DEFI",
+  "DO",
+  "DOG",
+  "DOT",
+  "DRY",
+  "EARL",
+  "END",
+  "EVIL",
+  "FARM",
+  "FAST",
+  "FEW",
+  "FOG",
+  "FOR",
+  "GAS",
+  "GET",
+  "GOD",
+  "GOLD",
+  "GOOD",
+  "GOT",
+  "GO",
+  "HE",
+  "ICE",
+  "IF",
+  "IN",
+  "IT",
+  "JUP",
+  "KEY",
+  "LEND",
+  "LESS",
+  "LINE",
+  "LIST",
+  "LIVE",
+  "LOOP",
+  "LOT",
+  "LUNA",
+  "MAN",
+  "MAP",
+  "MAX",
+  "MOON",
+  "NEW",
+  "NO",
+  "NOT",
+  "NOVA",
+  "OF",
+  "OLD",
+  "ONE",
+  "ON",
+  "OPEN",
+  "OR",
+  "OUT",
+  "OWN",
+  "PEAK",
+  "PI",
+  "PIG",
+  "PUMP",
+  "PY",
+  "RAMP",
+  "RAY",
+  "RED",
+  "REEF",
+  "RUN",
+  "RUNE",
+  "SAFE",
+  "SAND",
+  "SEI",
+  "SEND",
+  "SHED",
+  "SHIP",
+  "SHOP",
+  "SLIP",
+  "SO",
+  "SPOT",
+  "SUN",
+  "SWAP",
+  "TAO",
+  "TIDE",
+  "TO",
+  "TOP",
+  "TREE",
+  "TRUMP",
+  "TURN",
+  "UP",
+  "US",
+  "WAR",
+  "WAVE",
+  "WAX",
+  "WE",
+  "WHALE",
+  "WIN",
+  "WOOD",
+  "YIELD",
+  "ZEN",
+  // ── Ordinary English words that are also live tickers ───────────
+  "AID",
+  "AT",
+  "AUTO",
+  "BAND",
+  "BEAT",
+  "BRIDGE",
+  "BURN",
+  "CAKE",
+  "CAP",
+  "CARDS",
+  "CASH",
+  "CHIP",
+  "COLLECT",
+  "CORE",
+  "COW",
+  "DASH",
+  "DATA",
+  "DNA",
+  "DOG",
+  "DUSK",
+  "EDGE",
+  "ELEPHANT",
+  "FLIP",
+  "FLOCK",
+  "FLUID",
+  "FLOW",
+  "FORM",
+  "FUN",
+  "GAME",
+  "GAS",
+  "GRAM",
+  "HAIR",
+  "HIVE",
+  "HOME",
+  "HUNT",
+  "IDLE",
+  "INC",
+  "KEEP",
+  "KITE",
+  "LION",
+  "MASK",
+  "ME",
+  "MOVE",
+  "MY",
+  "NEAR",
+  "NIGHT",
+  "OCEAN",
+  "ON",
+  "PEOPLE",
+  "PRIZE",
+  "RAIN",
+  "REAL",
+  "RISE",
+  "RIVER",
+  "ROSE",
+  "SKY",
+  "SOON",
+  "SPY",
+  "STABLE",
+  "SUPER",
+  "TAKE",
+  "TORN",
+  "TRIBE",
+  "USUAL",
+  "VELVET",
+  "WIN",
+  "REAL"
+]);
+var runtimeEquities = /* @__PURE__ */ new Map();
+function registerEquity(symbol, spec = {}) {
+  const key = symbol.trim().toUpperCase();
+  if (!key) return;
+  const existing = runtimeEquities.get(key);
+  runtimeEquities.set(key, {
+    name: spec.name ?? existing?.name ?? key,
+    words: spec.words ?? existing?.words ?? [],
+    context: spec.context ?? existing?.context ?? [],
+    instrument: spec.instrument ?? existing?.instrument ?? "equity",
+    exchange: spec.exchange ?? existing?.exchange,
+    tickerOnly: spec.tickerOnly ?? existing?.tickerOnly,
+    private: spec.private ?? existing?.private
+  });
+}
+function isEquitySymbol(symbol) {
+  const key = symbol.trim().toUpperCase();
+  return Object.prototype.hasOwnProperty.call(EQUITIES, key) || runtimeEquities.has(key);
+}
+function equitySpec(symbol) {
+  const key = symbol.trim().toUpperCase();
+  return EQUITIES[key] ?? runtimeEquities.get(key);
+}
 
 // src/data/terminalAssets.ts
 var USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -1800,19 +2253,6 @@ var CRYPTO_ASSETS = [
     maxLeverage: 10,
     category: "crypto",
     fallbackPrice: 2.15,
-    watch: true
-  },
-  {
-    symbol: "DRIFT",
-    name: "Drift Protocol",
-    underlying: "Drift",
-    mint: "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7",
-    decimals: 6,
-    venue: "native",
-    perpCoin: "DRIFT",
-    maxLeverage: 20,
-    category: "crypto",
-    fallbackPrice: 0.62,
     watch: true
   },
   {
@@ -2294,9 +2734,9 @@ async function searchDex(query) {
 var SOLANA_DISCOVERY_TTL_MS = 15e3;
 var solanaDiscoveryCache = null;
 var solanaDiscoveryInFlight = null;
-async function fetchDexJson(url) {
+async function fetchDexJson(url, timeoutMs = 6e3) {
   const res = await fetch(url, {
-    signal: AbortSignal.timeout(6e3),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: {
       accept: "application/json",
       "user-agent": "foldexc-gateway/1.0 (+https://foldexc.xyz)"
@@ -2439,6 +2879,8 @@ async function loadSolanaDiscoveryPairs() {
         const sells24h = Number(tx?.sells ?? 0);
         const info = pair.info ?? {};
         const icon = String(info.imageUrl ?? "").trim() || iconByMint.get(mint) || "";
+        const quote = pair.quoteToken ?? {};
+        const quoteSymbol = String(quote.symbol ?? "").trim().toUpperCase() || "SOL";
         out.push({
           mint,
           symbol: String(base.symbol ?? "").trim() || mint.slice(0, 6),
@@ -2462,7 +2904,8 @@ async function loadSolanaDiscoveryPairs() {
           txns24h: buys24h + sells24h,
           pairCreatedAt: pair.pairCreatedAt ? Number(pair.pairCreatedAt) : null,
           boostAmount: boostByMint.get(mint) ?? 0,
-          url: String(pair.url ?? "")
+          url: String(pair.url ?? ""),
+          quoteSymbol
         });
       }
       out.sort((a, b) => b.volume24h - a.volume24h);
@@ -2480,6 +2923,62 @@ async function loadSolanaDiscoveryPairs() {
 }
 var solanaTokenDetailCache = /* @__PURE__ */ new Map();
 var SOLANA_TOKEN_DETAIL_TTL_MS = 2e4;
+var SOLANA_OHLCV_TTL_MS = 12e3;
+var solanaOhlcvCache = /* @__PURE__ */ new Map();
+var solanaOhlcvInFlight = /* @__PURE__ */ new Map();
+async function fetchSolanaPoolOhlcv(pairAddress, timeframe = "1h") {
+  const cleanPair = pairAddress.trim();
+  const key = `${cleanPair}:${timeframe}`;
+  const cached = solanaOhlcvCache.get(key);
+  if (cached && Date.now() - cached.at < SOLANA_OHLCV_TTL_MS) {
+    return cached.payload;
+  }
+  const existing = solanaOhlcvInFlight.get(key);
+  if (existing) return existing;
+  const gtMap = {
+    "15m": { tf: "minute", agg: 15 },
+    "1h": { tf: "hour", agg: 1 },
+    "4h": { tf: "hour", agg: 4 },
+    "1d": { tf: "day", agg: 1 }
+  };
+  const gt = gtMap[timeframe] ?? gtMap["1h"];
+  const job = (async () => {
+    let series = [];
+    if (cleanPair) {
+      try {
+        const raw = await fetchDexJson(
+          `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(cleanPair)}/ohlcv/${gt.tf}?aggregate=${gt.agg}&limit=240`,
+          2500
+        );
+        const list = raw?.data?.attributes?.ohlcv_list;
+        if (Array.isArray(list)) {
+          series = list.map((row) => ({
+            t: Number(row[0]) * 1e3,
+            o: Number(row[1]),
+            h: Number(row[2]),
+            l: Number(row[3]),
+            c: Number(row[4]),
+            v: Number(row[5])
+          })).filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0).sort((a, b) => a.t - b.t);
+        }
+      } catch {
+      }
+    }
+    const payload = {
+      pairAddress: cleanPair,
+      timeframe,
+      source: series.length >= 2 ? "geckoterminal" : "empty",
+      series,
+      updatedAt: Date.now()
+    };
+    solanaOhlcvCache.set(key, { at: Date.now(), payload });
+    return payload;
+  })().finally(() => {
+    solanaOhlcvInFlight.delete(key);
+  });
+  solanaOhlcvInFlight.set(key, job);
+  return job;
+}
 async function solanaRpc(method, params) {
   const endpoints = [
     "https://solana-rpc.publicnode.com",
@@ -2490,7 +2989,7 @@ async function solanaRpc(method, params) {
     try {
       const res = await fetch(rpcUrl, {
         method: "POST",
-        signal: AbortSignal.timeout(5e3),
+        signal: AbortSignal.timeout(2200),
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
       });
@@ -2525,43 +3024,27 @@ async function loadSolanaTokenDetail(mint, timeframe = "1h") {
   const best = solPairs[0];
   if (!best) return null;
   const base = best.baseToken ?? {};
+  const quote = best.quoteToken ?? {};
   const symbol = String(base.symbol ?? "").trim() || cleanMint.slice(0, 6);
   const name = String(base.name ?? "").trim() || symbol;
+  const quoteSymbol = String(quote.symbol ?? "").trim().toUpperCase() || "SOL";
+  const dexId = String(best.dexId ?? "solana").toLowerCase();
   const pairAddress = String(best.pairAddress ?? "");
   const info = best.info ?? {};
   const pc = best.priceChange ?? {};
   const vol = best.volume ?? {};
   const liq = best.liquidity ?? {};
   const txns = best.txns ?? {};
-  const gtMap = {
-    "15m": { tf: "minute", agg: 15 },
-    "1h": { tf: "hour", agg: 1 },
-    "4h": { tf: "hour", agg: 4 },
-    "1d": { tf: "day", agg: 1 }
-  };
-  const gt = gtMap[timeframe] ?? gtMap["1h"];
   const [ohlcvRes, supplyRes, largestRes, rugRes] = await Promise.allSettled([
-    pairAddress ? fetchDexJson(
-      `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(pairAddress)}/ohlcv/${gt.tf}?aggregate=${gt.agg}&limit=360`
-    ) : Promise.resolve(null),
+    pairAddress ? fetchSolanaPoolOhlcv(pairAddress, timeframe) : Promise.resolve(null),
     solanaRpc("getTokenSupply", [cleanMint]),
     solanaRpc("getTokenLargestAccounts", [cleanMint]),
-    fetchDexJson(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(cleanMint)}/report/summary`)
+    fetchDexJson(
+      `https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(cleanMint)}/report/summary`,
+      2500
+    )
   ]);
-  let series = [];
-  if (ohlcvRes.status === "fulfilled" && ohlcvRes.value) {
-    const list = ohlcvRes.value?.data?.attributes?.ohlcv_list;
-    if (Array.isArray(list)) {
-      series = list.map((row) => ({
-        t: Number(row[0]) * 1e3,
-        o: Number(row[1]),
-        h: Number(row[2]),
-        l: Number(row[3]),
-        c: Number(row[4]),
-        v: Number(row[5])
-      })).filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0).sort((a, b) => a.t - b.t);
-    }
-  }
+  const series = ohlcvRes.status === "fulfilled" && ohlcvRes.value ? ohlcvRes.value.series : [];
   let holders = null;
   if (supplyRes.status === "fulfilled" && largestRes.status === "fulfilled") {
     const supVal = supplyRes.value?.value;
@@ -2606,13 +3089,14 @@ async function loadSolanaTokenDetail(mint, timeframe = "1h") {
     source: "DexScreener + GeckoTerminal + Solana RPC",
     mint: cleanMint,
     timeframe,
-    chartSource: `Solana DEX \xB7 ${symbol}/USDC`,
+    chartSource: `${dexId.toUpperCase()} \xB7 ${symbol}/${quoteSymbol}`,
     pair: {
       symbol,
       name,
       icon: String(info.imageUrl ?? ""),
-      dexId: String(best.dexId ?? "solana").toLowerCase(),
+      dexId,
       pairAddress,
+      quoteSymbol,
       pairCreatedAt: best.pairCreatedAt ? Number(best.pairCreatedAt) : null,
       url: String(best.url ?? ""),
       priceUsd: Number(best.priceUsd ?? 0),
@@ -2989,6 +3473,59 @@ async function fetchSolanaDexKlines(symbol, interval) {
     return [];
   }
 }
+async function fetchCoinGeckoKlines(coin, interval) {
+  if (!coin.id) return [];
+  const days = interval === "15m" ? 1 : interval === "1d" ? 30 : 7;
+  const url = `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(coin.id)}/ohlc?vs_currency=usd&days=${days}`;
+  try {
+    const raw = await fetchJson(url, 5e3);
+    if (!Array.isArray(raw) || raw.length < 2) return [];
+    const parsed = raw.map((row) => ({
+      t: Number(row[0]),
+      o: Number(row[1]),
+      h: Number(row[2]),
+      l: Number(row[3]),
+      c: Number(row[4])
+    })).filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0);
+    if (parsed.length < 2) return [];
+    const volTotal = coin.volume24h > 0 ? coin.volume24h : coin.price * 1e4;
+    const weights = parsed.map((k) => Math.max(0.2, Math.abs(k.h - k.l) / (k.c || 1) * 40));
+    const weightSum = weights.reduce((s, w) => s + w, 0) || 1;
+    return parsed.map((k, i) => ({
+      ...k,
+      v: weights[i] / weightSum * (volTotal / Math.max(1, days / 1))
+    }));
+  } catch {
+    return [];
+  }
+}
+function syntheticOhlcFromStats(coin, timeframe) {
+  if (coin.price <= 0) return [];
+  const count = 48;
+  const step = INTERVAL_MS[timeframe] ?? 36e5;
+  const now = Date.now();
+  const lo = coin.low7d > 0 && coin.low7d < coin.price ? coin.low7d : coin.price * 0.94;
+  const hi = coin.high7d > coin.price ? coin.high7d : coin.price * 1.06;
+  const startPrice = coin.change24h !== 0 ? Math.max(lo * 0.98, coin.price / (1 + coin.change24h / 100)) : (lo + hi) / 2;
+  const volPerBar = (coin.volume24h > 0 ? coin.volume24h : coin.price * 5e3) / count;
+  const seed = coin.symbol.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const out = [];
+  let prev = startPrice;
+  for (let i = 0; i < count; i++) {
+    const progress = (i + 1) / count;
+    const target = startPrice + (coin.price - startPrice) * progress;
+    const wave = Math.sin((i + seed) * 0.7) * (hi - lo) * 0.08;
+    const close = i === count - 1 ? coin.price : Math.max(coin.price * 1e-4, target + wave);
+    const open = prev;
+    const wick = Math.max(close * 2e-3, Math.abs(close - open) * 0.35);
+    const high = Math.max(open, close) + wick;
+    const low = Math.max(close * 1e-4, Math.min(open, close) - wick);
+    const v = volPerBar * (0.65 + (i * 7 + seed) % 10 * 0.07);
+    out.push({ t: now - (count - 1 - i) * step, o: open, h: high, l: low, c: close, v });
+    prev = close;
+  }
+  return out;
+}
 function sparkToSeries(coin, timeframe = "1h") {
   const points = coin.spark;
   if (points.length < 2 || coin.price <= 0) return [];
@@ -3195,7 +3732,7 @@ async function loadTokenDetail(symbol, timeframe = "1h") {
         icon: asset.logoUri ?? "",
         group: asset.category === "stonk" ? 3 : 0,
         pair: "",
-        venues: asset.perpCoin ? ["Hyperliquid perp"] : [],
+        venues: asset.perpCoin ? ["Jupiter Perp"] : [],
         spark: []
       };
     } else {
@@ -3228,23 +3765,22 @@ async function loadTokenDetail(symbol, timeframe = "1h") {
       };
     }
   }
-  const CRYPTO_X_SUFFIX = /* @__PURE__ */ new Set(["TRX", "STX", "IMX", "GMX", "SNX", "DYDX", "MEMEX"]);
   const symUpper = coin.symbol.toUpperCase();
-  const isStonk = symUpper.endsWith("X") && !CRYPTO_X_SUFFIX.has(symUpper) || symUpper.includes(":");
+  const isStonk = isEquitySymbol(symUpper) || symUpper.includes(":");
   const pair = isStonk ? null : resolvePair(coin.symbol, coin.pair);
   let series = [];
-  let chartSource = `${symUpper} \xB7 Live Market Feed`;
+  let chartSource = `${symUpper} \xB7 Market Feed`;
   if (!isStonk && pair) {
     try {
       const cached = klineCache.get(`spot|${pair}|${timeframe}`);
       if (cached && Date.now() - cached.at < KLINE_TTL_MS) {
         series = cached.rows;
-        chartSource = `Binance spot \xB7 ${pair}`;
+        chartSource = `Binance Spot \xB7 ${pair}`;
       } else {
         const rows = await fetchKlines(pair, timeframe);
         if (rows.length > 0) {
           series = rows;
-          chartSource = `Binance spot \xB7 ${pair}`;
+          chartSource = `Binance Spot \xB7 ${pair}`;
           klineCache.set(`spot|${pair}|${timeframe}`, { at: Date.now(), rows });
         }
       }
@@ -3258,12 +3794,12 @@ async function loadTokenDetail(symbol, timeframe = "1h") {
       const cached = klineCache.get(`fapi|${perpPair}|${timeframe}`);
       if (cached && Date.now() - cached.at < KLINE_TTL_MS) {
         series = cached.rows;
-        chartSource = `Binance perp \xB7 ${perpPair}`;
+        chartSource = `Binance Perp \xB7 ${perpPair}`;
       } else {
         const rows = await fetchBinancePerpKlines(perpPair, timeframe);
         if (rows.length > 0) {
           series = rows;
-          chartSource = `Binance perp \xB7 ${perpPair}`;
+          chartSource = `Binance Perp \xB7 ${perpPair}`;
           klineCache.set(`fapi|${perpPair}|${timeframe}`, { at: Date.now(), rows });
         }
       }
@@ -3294,12 +3830,12 @@ async function loadTokenDetail(symbol, timeframe = "1h") {
             }
             if (hlRows.length >= 10) {
               series = hlRows;
-              chartSource = `Hyperliquid perp \xB7 ${symUpper}-USD`;
+              chartSource = `Perp Feed \xB7 ${symUpper}-USD`;
               break;
             }
             if (hlRows.length > series.length) {
               series = hlRows;
-              chartSource = `Hyperliquid perp \xB7 ${symUpper}-USD`;
+              chartSource = `Perp Feed \xB7 ${symUpper}-USD`;
             }
           }
         } catch {
@@ -3329,8 +3865,29 @@ async function loadTokenDetail(symbol, timeframe = "1h") {
       series = [];
     }
   }
+  if (series.length === 0 && !isStonk && coin.id) {
+    try {
+      const cached = klineCache.get(`cg|${coin.id}|${timeframe}`);
+      if (cached && Date.now() - cached.at < KLINE_TTL_MS) {
+        series = cached.rows;
+        chartSource = `CoinGecko \xB7 ${symUpper}/USD`;
+      } else {
+        const cgRows = await fetchCoinGeckoKlines(coin, timeframe);
+        if (cgRows.length >= 2) {
+          series = cgRows;
+          chartSource = `CoinGecko \xB7 ${symUpper}/USD`;
+          klineCache.set(`cg|${coin.id}|${timeframe}`, { at: Date.now(), rows: cgRows });
+        }
+      }
+    } catch {
+      series = [];
+    }
+  }
   if (series.length === 0) {
     series = sparkToSeries(coin, timeframe);
+  }
+  if (series.length < 2) {
+    series = syntheticOhlcFromStats(coin, timeframe);
   }
   if (coin.price <= 0 && series.length > 0) {
     coin.price = series[series.length - 1].c;
@@ -3638,12 +4195,12 @@ function renderAnalysis(analysis) {
 }
 
 // server/solanaPerpsService.ts
-var SPL_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+var SPL_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 var SEED_PERPS = [
   {
     symbol: "SOL",
     marketName: "SOL-PERP",
-    venue: "Drift Protocol / Jupiter Perps",
+    venue: "Jupiter Perps",
     settlementMint: SPL_USDC_MINT,
     markPrice: 73.25,
     oraclePrice: 73.21,
@@ -3656,7 +4213,7 @@ var SEED_PERPS = [
   {
     symbol: "BTC",
     marketName: "BTC-PERP",
-    venue: "Drift Protocol / Jupiter Perps",
+    venue: "Jupiter Perps",
     settlementMint: SPL_USDC_MINT,
     markPrice: 61180,
     oraclePrice: 61165,
@@ -3669,7 +4226,7 @@ var SEED_PERPS = [
   {
     symbol: "ETH",
     marketName: "ETH-PERP",
-    venue: "Drift Protocol / Jupiter Perps",
+    venue: "Jupiter Perps",
     settlementMint: SPL_USDC_MINT,
     markPrice: 1892.4,
     oraclePrice: 1891.8,
@@ -3682,7 +4239,7 @@ var SEED_PERPS = [
   {
     symbol: "JUP",
     marketName: "JUP-PERP",
-    venue: "Drift Protocol / Jupiter Perps",
+    venue: "Jupiter Perps",
     settlementMint: SPL_USDC_MINT,
     markPrice: 0.482,
     oraclePrice: 0.4815,
@@ -3695,7 +4252,7 @@ var SEED_PERPS = [
   {
     symbol: "BONK",
     marketName: "BONK-PERP",
-    venue: "Drift Protocol",
+    venue: "Jupiter Perps",
     settlementMint: SPL_USDC_MINT,
     markPrice: 184e-7,
     oraclePrice: 1838e-8,
@@ -3708,7 +4265,7 @@ var SEED_PERPS = [
   {
     symbol: "WIF",
     marketName: "WIF-PERP",
-    venue: "Drift Protocol",
+    venue: "Jupiter Perps",
     settlementMint: SPL_USDC_MINT,
     markPrice: 0.715,
     oraclePrice: 0.7145,
@@ -3721,7 +4278,7 @@ var SEED_PERPS = [
   {
     symbol: "PYTH",
     marketName: "PYTH-PERP",
-    venue: "Drift Protocol",
+    venue: "Jupiter Perps",
     settlementMint: SPL_USDC_MINT,
     markPrice: 0.248,
     oraclePrice: 0.2478,
@@ -3734,7 +4291,7 @@ var SEED_PERPS = [
   {
     symbol: "RAY",
     marketName: "RAY-PERP",
-    venue: "Drift Protocol",
+    venue: "Jupiter Perps",
     settlementMint: SPL_USDC_MINT,
     markPrice: 1.94,
     oraclePrice: 1.938,
@@ -3747,7 +4304,7 @@ var SEED_PERPS = [
   {
     symbol: "JTO",
     marketName: "JTO-PERP",
-    venue: "Drift Protocol",
+    venue: "Jupiter Perps",
     settlementMint: SPL_USDC_MINT,
     markPrice: 2.18,
     oraclePrice: 2.176,
@@ -3828,20 +4385,6 @@ var SOLANA_PREDICTIONS = [
     change24hPct: -2.6,
     resolutionDate: "2026-12-31",
     oracleSource: "Pyth BTC/USD"
-  },
-  {
-    symbol: "DRIFT1B",
-    question: "Drift Protocol OI > $1B in Q4 2026",
-    category: "DeFi",
-    mint: "pred:DRIFT1B",
-    yesPrice: 0.56,
-    noPrice: 0.44,
-    volume24hUsd: 162e4,
-    openInterestUsd: 425e4,
-    liquidityUsd: 98e4,
-    change24hPct: 5.1,
-    resolutionDate: "2026-12-31",
-    oracleSource: "Drift v2 On-Chain OI"
   },
   {
     symbol: "FIREDANCER",
@@ -3973,8 +4516,7 @@ async function fetchSolanaPerpMarkets() {
     return perpCache.markets;
   }
   const mintList = Object.values(PERP_MINTS).join(",");
-  const [driftJson, jupJson, hlJson] = await Promise.all([
-    fetch("https://data.api.drift.trade/stats/markets", { signal: AbortSignal.timeout(3e3) }).then((r) => r.ok ? r.json() : null).catch(() => null),
+  const [jupJson, hlJson] = await Promise.all([
     fetch(`https://lite-api.jup.ag/price/v3?ids=${mintList}`, { signal: AbortSignal.timeout(3500) }).then((r) => r.ok ? r.json() : null).catch(() => null),
     fetch("https://api.hyperliquid.xyz/info", {
       method: "POST",
@@ -3983,10 +4525,6 @@ async function fetchSolanaPerpMarkets() {
       signal: AbortSignal.timeout(3500)
     }).then((r) => r.ok ? r.json() : null).catch(() => null)
   ]);
-  const driftList = Array.isArray(driftJson?.markets) ? driftJson.markets : [];
-  const driftByName = new Map(
-    driftList.filter((m) => m.symbol && (m.marketType === "perp" || String(m.symbol).endsWith("-PERP"))).map((m) => [String(m.symbol).toUpperCase(), m])
-  );
   const jupMap = jupJson ?? {};
   const hlCtxBySym = /* @__PURE__ */ new Map();
   if (Array.isArray(hlJson) && hlJson.length >= 2 && Array.isArray(hlJson[0]?.universe) && Array.isArray(hlJson[1])) {
@@ -3997,24 +4535,18 @@ async function fetchSolanaPerpMarkets() {
     });
   }
   const updated = SEED_PERPS.map((seed) => {
-    const live = driftByName.get(seed.marketName.toUpperCase());
     const jup = jupMap[PERP_MINTS[seed.symbol]];
     const hl = hlCtxBySym.get(seed.symbol.toUpperCase());
     const jupPrice = typeof jup?.usdPrice === "number" && jup.usdPrice > 0 ? jup.usdPrice : 0;
     const hlMark = hl?.markPx ? Number(hl.markPx) : 0;
     const hlPrev = hl?.prevDayPx ? Number(hl.prevDayPx) : 0;
-    const driftOracle = Number(live?.oraclePrice ?? 0);
-    const driftMark = Number(live?.markPrice ?? driftOracle);
-    const safeOracle = driftOracle > 0 ? driftOracle : jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : seed.oraclePrice;
-    const safeMark = driftMark > 0 ? driftMark : jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : safeOracle;
-    const rawFunding = live?.fundingRate?.long !== void 0 ? Number(live.fundingRate.long) : hl?.funding !== void 0 ? Number(hl.funding) : seed.fundingRate1h;
-    const oiLong = Math.abs(Number(live?.openInterest?.long ?? 0));
-    const oiShort = Math.abs(Number(live?.openInterest?.short ?? 0));
+    const safeOracle = jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : seed.oraclePrice;
+    const safeMark = jupPrice > 0 ? jupPrice : hlMark > 0 ? hlMark : safeOracle;
+    const rawFunding = hl?.funding !== void 0 ? Number(hl.funding) : seed.fundingRate1h;
     const hlOiUsd = hl?.openInterest && safeMark > 0 ? Number(hl.openInterest) * safeMark : 0;
-    const oiUsd = oiLong + oiShort > 0 ? Math.max(seed.openInterestUsd * 0.25, (oiLong + oiShort) * safeMark) : hlOiUsd > 0 ? hlOiUsd : seed.openInterestUsd;
-    const driftVol = Number(live?.volume24h ?? 0);
+    const oiUsd = hlOiUsd > 0 ? hlOiUsd : seed.openInterestUsd;
     const hlVol = hl?.dayNtlVlm ? Number(hl.dayNtlVlm) : 0;
-    const vol24hUsd = driftVol > 0 ? driftVol : hlVol > 0 ? hlVol : seed.volume24hUsd;
+    const vol24hUsd = hlVol > 0 ? hlVol : seed.volume24hUsd;
     const change24hPct = typeof jup?.priceChange24h === "number" && Number.isFinite(jup.priceChange24h) ? jup.priceChange24h : hlMark > 0 && hlPrev > 0 ? (hlMark - hlPrev) / hlPrev * 100 : seed.change24hPct;
     return {
       ...seed,
@@ -4108,7 +4640,7 @@ async function executeSolanaDevnetOrder(req) {
   const ts = Date.now();
   const seedText = `${req.address}:${req.symbol}:${req.marketType}:${req.side}:${req.amountUsdc}:${req.price}:${blockhash ?? ts}:${ts}`;
   const signature = randomBase58Signature(seedText);
-  const router = req.marketType === "prediction" ? "FOLDEXC Binary CLOB" : req.marketType === "perp" ? "Drift / Jupiter Perps" : "Jupiter Swap v6";
+  const router = req.marketType === "prediction" ? "FOLDEXC Binary CLOB" : req.marketType === "perp" ? "Jupiter Perps" : "Jupiter Swap v6";
   return {
     ok: true,
     txHash: signature,
@@ -4128,7 +4660,7 @@ var SOLANA_PREDICTION_BOARD = [
     symbol: "SOL-300",
     question: "Will Solana (SOL) reach $300 before Q2 2027?",
     category: "Crypto Prices",
-    source: "Drift BET",
+    source: "Jupiter Predict",
     yesPrice: 0.68,
     noPrice: 0.32,
     volumeUsd: 482e4,
@@ -4138,14 +4670,14 @@ var SOLANA_PREDICTION_BOARD = [
     createdAt: Date.now() - 864e5 * 6,
     trending: true,
     oracleSource: "Pyth Network (SOL/USD)",
-    resolutionRules: "Resolves Yes if Pyth Network SOL/USD spot feed prints >= $300.00 on Solana mainnet before 23:59 UTC on March 31, 2027."
+    resolutionRules: "Resolves Yes if Pyth Network SOL/USD spot feed prints >= $300.00 before 23:59 UTC on March 31, 2027."
   },
   {
-    id: "drift-tvl-2b",
-    symbol: "DRIFT-2B",
-    question: "Will Drift Protocol + Jupiter Perps TVL exceed $4.5B?",
+    id: "jup-perps-tvl",
+    symbol: "JUP-TVL",
+    question: "Will Jupiter Perps TVL exceed $2.5B in Q1 2027?",
     category: "DeFi & Perps",
-    source: "Drift BET",
+    source: "Jupiter Predict",
     yesPrice: 0.64,
     noPrice: 0.36,
     volumeUsd: 294e4,
@@ -4155,7 +4687,7 @@ var SOLANA_PREDICTION_BOARD = [
     createdAt: Date.now() - 864e5 * 4,
     trending: true,
     oracleSource: "Pyth + DefiLlama Solana TVL",
-    resolutionRules: "Resolves Yes if combined TVL of Drift Protocol and Jupiter Perps exceeds $4.50B for 24 consecutive hours."
+    resolutionRules: "Resolves Yes if Jupiter Perps TVL exceeds $2.50B for 24 consecutive hours."
   },
   {
     id: "jup-swap-vol",
@@ -4179,7 +4711,7 @@ var SOLANA_PREDICTION_BOARD = [
     symbol: "BTC-120K",
     question: "Will Bitcoin (BTC) hit $120,000 before June 2027?",
     category: "Crypto Prices",
-    source: "Drift BET",
+    source: "Jupiter Predict",
     yesPrice: 0.55,
     noPrice: 0.45,
     volumeUsd: 941e4,
@@ -4223,7 +4755,7 @@ var SOLANA_PREDICTION_BOARD = [
     createdAt: Date.now() - 864e5 * 2,
     trending: true,
     oracleSource: "Solana Mainnet Validator Telemetry",
-    resolutionRules: "Resolves Yes if Solana mainnet-beta records a sustained 1-minute block window above 250,000 TPS."
+    resolutionRules: "Resolves Yes if Solana network records a sustained 1-minute block window above 250,000 TPS."
   },
   {
     id: "sol-etf-inflow",
@@ -4298,7 +4830,7 @@ var SOLANA_PREDICTION_BOARD = [
     symbol: "JITO-REV",
     question: "Jito quarterly MEV tips exceed 250,000 SOL?",
     category: "DeFi & Perps",
-    source: "Drift BET",
+    source: "Jupiter Predict",
     yesPrice: 0.72,
     noPrice: 0.28,
     volumeUsd: 139e4,
@@ -4332,7 +4864,7 @@ var solanaBoardCache = null;
 async function getSolanaPredictionBoard() {
   if (solanaBoardCache && Date.now() - solanaBoardCache.ts < 3e4) {
     return {
-      source: solanaBoardCache.live ? "Drift BET \xB7 Jupiter Predict \xB7 Pyth" : "Drift BET \xB7 Triad Solana",
+      source: solanaBoardCache.live ? "Jupiter Predict \xB7 Triad \xB7 Pyth" : "Jupiter Predict \xB7 Triad Solana",
       live: solanaBoardCache.live,
       events: solanaBoardCache.events
     };
@@ -4368,10 +4900,213 @@ async function getSolanaPredictionBoard() {
   });
   solanaBoardCache = { ts: Date.now(), events, live };
   return {
-    source: live ? "Drift BET \xB7 Jupiter Predict \xB7 Pyth" : "Drift BET \xB7 Triad Solana",
+    source: live ? "Jupiter Predict \xB7 Triad \xB7 Pyth" : "Jupiter Predict \xB7 Triad Solana",
     live,
     events
   };
+}
+
+// server/tokenLogoResolver.ts
+var CANONICAL_SYMBOL_TO_MINT = {
+  SOL: "So11111111111111111111111111111111111111112",
+  WSOL: "So11111111111111111111111111111111111111112",
+  USDC: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  USDT: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+  JUP: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+  RAY: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+  JTO: "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+  PYTH: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+  ORCA: "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE",
+  KMNO: "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS",
+  JLP: "27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4",
+  WIF: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+  BONK: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+  POPCAT: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr",
+  PUMP: "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn",
+  MEW: "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5",
+  BOME: "ukHH6c7mMyiWCf1b9pnWe25TSpkDDt3H5pQZgZ74J82",
+  PENGU: "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv",
+  RENDER: "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof",
+  HNT: "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux",
+  TRUMP: "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+  FARTCOIN: "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump",
+  MSOL: "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+  JITOSOL: "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+  BSOL: "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1",
+  JUPSOL: "jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v",
+  INF: "5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm",
+  AI16Z: "HeLp6NuQkmYB4pYWo2zYs22mESHXPQYzXbB8n4V98jwC",
+  GOAT: "CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump",
+  PNUT: "2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump",
+  MOODENG: "ED5nyyWEzpPPiWimP8vYm7sD7TD3LAt3Q3gRTWHzPJBY",
+  CHILLGUY: "Df6yfrKC8kZE3KNkrHERKzAetSxbrWeniQfyJY4Jpump"
+};
+var POSITIVE_TTL_MS = 30 * 6e4;
+var NEGATIVE_TTL_MS = 5 * 6e4;
+var logoCache = /* @__PURE__ */ new Map();
+var inFlight = /* @__PURE__ */ new Map();
+function isValidLogoUrl(url) {
+  if (typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  return trimmed.startsWith("https://") || trimmed.startsWith("http://") || trimmed.startsWith("ipfs://");
+}
+function resolveCanonicalMint(mint, symbol) {
+  const cleanMint = mint?.trim();
+  if (cleanMint && cleanMint.length >= 32 && cleanMint.length <= 48 && !cleanMint.includes(":")) {
+    return cleanMint;
+  }
+  const cleanSym = symbol?.trim().toUpperCase().replace(/-?PERP$/i, "");
+  if (cleanSym && CANONICAL_SYMBOL_TO_MINT[cleanSym]) {
+    return CANONICAL_SYMBOL_TO_MINT[cleanSym];
+  }
+  return void 0;
+}
+async function fetchFromJupiter(mint) {
+  try {
+    const res = await fetch(`https://tokens.jup.ag/token/${encodeURIComponent(mint)}`, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(2500)
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (isValidLogoUrl(data?.logoURI)) return data.logoURI;
+      if (isValidLogoUrl(data?.icon)) return data.icon;
+    }
+  } catch {
+  }
+  try {
+    const res = await fetch(
+      `https://lite-api.jup.ag/tokens/v2/search?query=${encodeURIComponent(mint)}`,
+      {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(2500)
+      }
+    );
+    if (res.ok) {
+      const list = await res.json();
+      if (Array.isArray(list) && list.length > 0) {
+        const hit = list.find((t) => t.id === mint) ?? list[0];
+        if (isValidLogoUrl(hit?.icon)) return hit.icon;
+        if (isValidLogoUrl(hit?.logoURI)) return hit.logoURI;
+      }
+    }
+  } catch {
+  }
+  return null;
+}
+async function fetchFromDexScreener(mint) {
+  try {
+    const res = await fetch(
+      `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(mint)}`,
+      {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(3e3)
+      }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const pairs = Array.isArray(data?.pairs) ? data.pairs : [];
+    for (const pair of pairs) {
+      if (isValidLogoUrl(pair?.info?.imageUrl)) {
+        return pair.info.imageUrl;
+      }
+    }
+  } catch {
+  }
+  return null;
+}
+async function fetchFromSolanaRpc(mint) {
+  const rpcUrl = process.env.SOLANA_RPC_URL?.trim() || "https://api.mainnet-beta.solana.com";
+  try {
+    const res = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "foldexc-logo",
+        method: "getAsset",
+        params: { id: mint }
+      }),
+      signal: AbortSignal.timeout(2500)
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const linkImg = data?.result?.content?.links?.image;
+    if (isValidLogoUrl(linkImg)) return linkImg;
+    const fileUri = data?.result?.content?.files?.[0]?.uri;
+    if (isValidLogoUrl(fileUri)) return fileUri;
+  } catch {
+  }
+  return null;
+}
+async function resolveTokenLogo(opts) {
+  if (isValidLogoUrl(opts.existingUrl)) {
+    return opts.existingUrl.trim();
+  }
+  const mint = resolveCanonicalMint(opts.mint, opts.symbol);
+  if (!mint) return null;
+  const cached = logoCache.get(mint);
+  if (cached) {
+    const ttl = cached.url ? POSITIVE_TTL_MS : NEGATIVE_TTL_MS;
+    if (Date.now() - cached.at < ttl) {
+      return cached.url;
+    }
+  }
+  const pending = inFlight.get(mint);
+  if (pending) return pending;
+  const work = (async () => {
+    const jup = await fetchFromJupiter(mint);
+    if (jup) {
+      logoCache.set(mint, { url: jup, at: Date.now() });
+      return jup;
+    }
+    const dex = await fetchFromDexScreener(mint);
+    if (dex) {
+      logoCache.set(mint, { url: dex, at: Date.now() });
+      return dex;
+    }
+    const rpc = await fetchFromSolanaRpc(mint);
+    if (rpc) {
+      logoCache.set(mint, { url: rpc, at: Date.now() });
+      return rpc;
+    }
+    logoCache.set(mint, { url: null, at: Date.now() });
+    return null;
+  })();
+  inFlight.set(mint, work);
+  try {
+    return await work;
+  } finally {
+    inFlight.delete(mint);
+  }
+}
+async function fillMissingTokenLogos(items, maxLookups = 24) {
+  const missing = [];
+  for (const item of items) {
+    if (isValidLogoUrl(item.imageUrl)) continue;
+    const mint = resolveCanonicalMint(item.mint, item.symbol);
+    if (!mint) continue;
+    const cached = logoCache.get(mint);
+    if (cached && cached.url && Date.now() - cached.at < POSITIVE_TTL_MS) {
+      item.imageUrl = cached.url;
+    } else {
+      missing.push(item);
+    }
+  }
+  const targets = missing.slice(0, maxLookups);
+  await Promise.all(
+    targets.map(async (item) => {
+      const resolved = await resolveTokenLogo({
+        mint: item.mint,
+        symbol: item.symbol,
+        existingUrl: item.imageUrl
+      });
+      if (resolved) {
+        item.imageUrl = resolved;
+      }
+    })
+  );
 }
 
 // server/tokensXyzService.ts
@@ -4466,58 +5201,64 @@ function normalizeCategoryBucket(cat, tags, symbol, name) {
 async function enrichAssetsWithDexScreener(items) {
   const mintsToFetch = Array.from(
     new Set(
-      items.filter((item) => item.mint && (item.price ?? 0) <= 0).map((item) => item.mint)
+      items.filter((item) => item.mint && ((item.price ?? 0) <= 0 || !isValidLogoUrl(item.imageUrl))).map((item) => item.mint)
     )
-  ).slice(0, 60);
-  if (mintsToFetch.length === 0) return;
-  const chunks = [];
-  for (let i = 0; i < mintsToFetch.length; i += 30) {
-    chunks.push(mintsToFetch.slice(i, i + 30));
-  }
-  const bestByMint = /* @__PURE__ */ new Map();
-  await Promise.all(
-    chunks.map(async (chunk) => {
-      try {
-        const res = await fetch(
-          `https://api.dexscreener.com/tokens/v1/solana/${chunk.join(",")}`,
-          {
-            headers: { Accept: "application/json" },
-            signal: AbortSignal.timeout(4e3)
+  ).slice(0, 90);
+  if (mintsToFetch.length > 0) {
+    const chunks = [];
+    for (let i = 0; i < mintsToFetch.length; i += 30) {
+      chunks.push(mintsToFetch.slice(i, i + 30));
+    }
+    const bestByMint = /* @__PURE__ */ new Map();
+    await Promise.all(
+      chunks.map(async (chunk) => {
+        try {
+          const res = await fetch(
+            `https://api.dexscreener.com/tokens/v1/solana/${chunk.join(",")}`,
+            {
+              headers: { Accept: "application/json" },
+              signal: AbortSignal.timeout(4e3)
+            }
+          );
+          if (!res.ok) return;
+          const pairs = await res.json();
+          if (!Array.isArray(pairs)) return;
+          for (const p of pairs) {
+            const mint = p.baseToken?.address;
+            const price3 = Number(p.priceUsd ?? 0);
+            if (!mint || !Number.isFinite(price3) || price3 <= 0) continue;
+            const liq = Number(p.liquidity?.usd ?? 0);
+            const prev = bestByMint.get(mint);
+            if (!prev || liq > prev.liquidity) {
+              bestByMint.set(mint, {
+                price: price3,
+                change24h: Number(p.priceChange?.h24 ?? 0),
+                volume24h: Number(p.volume?.h24 ?? 0),
+                liquidity: liq,
+                marketCap: Number(p.marketCap ?? p.fdv ?? 0),
+                imageUrl: isValidLogoUrl(p.info?.imageUrl) ? p.info?.imageUrl : prev?.imageUrl
+              });
+            }
           }
-        );
-        if (!res.ok) return;
-        const pairs = await res.json();
-        if (!Array.isArray(pairs)) return;
-        for (const p of pairs) {
-          const mint = p.baseToken?.address;
-          const price3 = Number(p.priceUsd ?? 0);
-          if (!mint || !Number.isFinite(price3) || price3 <= 0) continue;
-          const liq = Number(p.liquidity?.usd ?? 0);
-          const prev = bestByMint.get(mint);
-          if (!prev || liq > prev.liquidity) {
-            bestByMint.set(mint, {
-              price: price3,
-              change24h: Number(p.priceChange?.h24 ?? 0),
-              volume24h: Number(p.volume?.h24 ?? 0),
-              liquidity: liq,
-              marketCap: Number(p.marketCap ?? p.fdv ?? 0)
-            });
-          }
+        } catch {
         }
-      } catch {
+      })
+    );
+    for (const item of items) {
+      if (!item.mint) continue;
+      const hit = bestByMint.get(item.mint);
+      if (!hit) continue;
+      if ((item.price ?? 0) <= 0) item.price = hit.price;
+      if ((item.change24h ?? 0) === 0) item.change24h = hit.change24h;
+      if ((item.volume24h ?? 0) === 0) item.volume24h = hit.volume24h;
+      if ((item.liquidity ?? 0) === 0) item.liquidity = hit.liquidity;
+      if ((item.marketCap ?? 0) === 0) item.marketCap = hit.marketCap;
+      if (!isValidLogoUrl(item.imageUrl) && isValidLogoUrl(hit.imageUrl)) {
+        item.imageUrl = hit.imageUrl;
       }
-    })
-  );
-  for (const item of items) {
-    if (!item.mint) continue;
-    const hit = bestByMint.get(item.mint);
-    if (!hit) continue;
-    if ((item.price ?? 0) <= 0) item.price = hit.price;
-    if ((item.change24h ?? 0) === 0) item.change24h = hit.change24h;
-    if ((item.volume24h ?? 0) === 0) item.volume24h = hit.volume24h;
-    if ((item.liquidity ?? 0) === 0) item.liquidity = hit.liquidity;
-    if ((item.marketCap ?? 0) === 0) item.marketCap = hit.marketCap;
+    }
   }
+  await fillMissingTokenLogos(items);
 }
 async function getTokensXyzCurated() {
   if (curatedCache.entry && Date.now() - curatedCache.entry.at < CURATED_TTL_MS) {
@@ -4726,14 +5467,21 @@ async function resolveTokensXyzAsset(idOrMint) {
     return null;
   }
   const ms = riskSumRaw?.risk?.marketScore;
+  const resolvedMintFinal = riskSumRaw?.mint ?? resolvedMint ?? variantsRaw?.variants?.[0]?.mint;
+  const resolvedSymbolFinal = String(assetRaw?.asset?.symbol ?? clean.toUpperCase());
+  const resolvedLogo = await resolveTokenLogo({
+    mint: resolvedMintFinal,
+    symbol: resolvedSymbolFinal,
+    existingUrl: assetRaw?.asset?.imageUrl
+  }) ?? assetRaw?.asset?.imageUrl;
   const result = {
     assetId: String(assetRaw?.asset?.assetId ?? variantsRaw?.assetId ?? resolvedId),
-    symbol: String(assetRaw?.asset?.symbol ?? clean.toUpperCase()),
+    symbol: resolvedSymbolFinal,
     name: String(assetRaw?.asset?.name ?? clean),
     description: assetRaw?.asset?.description,
     category: assetRaw?.asset?.category,
-    imageUrl: assetRaw?.asset?.imageUrl,
-    mint: riskSumRaw?.mint ?? resolvedMint ?? variantsRaw?.variants?.[0]?.mint,
+    imageUrl: resolvedLogo,
+    mint: resolvedMintFinal,
     risk: {
       score: typeof ms?.score === "number" ? ms.score : null,
       grade: ms?.grade ?? null,
@@ -5256,13 +6004,13 @@ async function buildLiveContext(opts = {}) {
     );
     sections.push(
       [
-        "Solana-Native Perps (Drift / Jupiter Perps, SPL USDC settled):",
+        "Solana-Native Perps (Jupiter Perps, Devnet SPL USDC settled):",
         ...perpLines,
-        "Solana On-Chain Prediction Markets (Binary CLOB, SPL USDC):",
+        "Solana On-Chain Prediction Markets (Binary CLOB, Devnet SPL USDC):",
         ...predLines
       ].join("\n")
     );
-    via.push("Drift/Jupiter Perps & Solana Predictions");
+    via.push("Jupiter Perps & Solana Predictions");
   }
   const targetSym = opts.symbols?.[0];
   if (targetSym) {
@@ -5585,457 +6333,1083 @@ function computeFee(baseUsdc, rate = PLATFORM_FEE_RATE) {
   };
 }
 
-// src/data/equities.ts
-var EQUITIES = {
-  // ── Technology ──────────────────────────────────────────────────────
-  NVDA: { name: "NVIDIA", words: ["nvidia"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  AAPL: {
-    name: "Apple",
-    words: ["apple"],
-    context: ["inc", "corp", "shares", "stock", "iphone", "macbook", "ipad", "tim", "cupertino"],
-    instrument: "equity",
-    exchange: "NASDAQ"
-  },
-  MSFT: {
-    name: "Microsoft",
-    words: ["microsoft"],
-    context: ["inc", "corp", "shares", "stock", "azure", "windows", "copilot", "bing", "redmond"],
-    instrument: "equity",
-    exchange: "NASDAQ"
-  },
-  GOOG: {
-    name: "Alphabet",
-    words: ["google", "alphabet"],
-    context: ["inc", "corp", "shares", "stock", "search", "gemini", "youtube", "android", "alphabet"],
-    instrument: "equity",
-    exchange: "NASDAQ"
-  },
-  GOOGL: {
-    name: "Alphabet",
-    words: ["alphabet", "google"],
-    context: ["inc", "corp", "shares", "stock", "search", "gemini", "youtube", "android"],
-    instrument: "equity",
-    exchange: "NASDAQ"
-  },
-  AMZN: {
-    name: "Amazon",
-    words: ["amazon"],
-    context: ["inc", "corp", "shares", "stock", "aws", "prime", "retail", "shopping", "ecommerce"],
-    instrument: "equity",
-    exchange: "NASDAQ"
-  },
-  META: {
-    name: "Meta Platforms",
-    // "meta" alone is a Greek prefix and a real crypto project, so
-    // only the full company name or "Facebook" counts.
-    words: ["meta platforms", "facebook"],
-    context: [],
-    instrument: "equity",
-    exchange: "NASDAQ",
-    tickerOnly: true
-  },
-  TSLA: {
-    name: "Tesla",
-    words: ["tesla"],
-    context: ["inc", "corp", "shares", "stock", "musk", "vehicle", "deliveries", "robotaxi"],
-    instrument: "equity",
-    exchange: "NASDAQ"
-  },
-  AMD: {
-    name: "AMD",
-    words: ["amd", "advanced micro devices"],
-    context: ["inc", "corp", "shares", "stock", "chip", "gpu", "ryzen", "radeon"],
-    instrument: "equity",
-    exchange: "NASDAQ"
-  },
-  INTC: {
-    name: "Intel",
-    words: ["intel"],
-    context: ["inc", "corp", "shares", "stock", "chip", "foundry", "processor"],
-    instrument: "equity",
-    exchange: "NASDAQ"
-  },
-  TSM: {
-    name: "TSMC",
-    words: ["tsmc", "taiwan semiconductor"],
-    context: ["shares", "stock", "foundry", "chip", "wafer"],
-    instrument: "equity",
-    exchange: "NYSE"
-  },
-  ORCL: {
-    name: "Oracle",
-    words: ["oracle"],
-    context: ["shares", "stock", "cloud", "database"],
-    instrument: "equity",
-    exchange: "NYSE"
-  },
-  CRM: { name: "Salesforce", words: ["salesforce"], context: [], instrument: "equity", exchange: "NYSE" },
-  PLTR: { name: "Palantir", words: ["palantir"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  NFLX: { name: "Netflix", words: ["netflix"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  UBER: {
-    name: "Uber",
-    words: ["uber"],
-    context: ["trip", "ride", "driver", "shares", "stock"],
-    instrument: "equity",
-    exchange: "NYSE"
-  },
-  COIN: {
-    name: "Coinbase",
-    // "coin" alone is a crypto noun, so only the full company name
-    // counts.
-    words: ["coinbase"],
-    context: [],
-    instrument: "equity",
-    exchange: "NASDAQ",
-    tickerOnly: true
-  },
-  HOOD: { name: "Robinhood", words: ["robinhood"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  MSTR: {
-    name: "MicroStrategy",
-    words: ["microstrategy", "strategy inc"],
-    context: ["shares", "stock", "bitcoin", "treasury", "btc"],
-    instrument: "equity",
-    exchange: "NASDAQ"
-  },
-  DIS: { name: "Disney", words: ["disney"], context: [], instrument: "equity", exchange: "NYSE" },
-  BA: {
-    name: "Boeing",
-    words: ["boeing"],
-    context: [],
-    instrument: "equity",
-    exchange: "NYSE",
-    tickerOnly: true
-  },
-  F: { name: "Ford", words: ["ford"], context: [], instrument: "equity", exchange: "NYSE", tickerOnly: true },
-  GM: { name: "General Motors", words: ["general motors"], context: [], instrument: "equity", exchange: "NYSE" },
-  NKE: { name: "Nike", words: ["nike"], context: [], instrument: "equity", exchange: "NYSE" },
-  SBUX: { name: "Starbucks", words: ["starbucks"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  WMT: { name: "Walmart", words: ["walmart"], context: [], instrument: "equity", exchange: "NYSE" },
-  XOM: {
-    name: "Exxon Mobil",
-    words: ["exxon", "exxonmobil"],
-    context: [],
-    instrument: "equity",
-    exchange: "NYSE",
-    tickerOnly: true
-  },
-  CVX: { name: "Chevron", words: ["chevron"], context: [], instrument: "equity", exchange: "NYSE" },
-  KO: { name: "Coca-Cola", words: ["coca-cola", "coca cola"], context: [], instrument: "equity", exchange: "NYSE" },
-  PEP: { name: "PepsiCo", words: ["pepsi"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  PFE: { name: "Pfizer", words: ["pfizer"], context: [], instrument: "equity", exchange: "NYSE" },
-  JNJ: { name: "Johnson & Johnson", words: ["johnson & johnson"], context: [], instrument: "equity", exchange: "NYSE" },
-  MRK: { name: "Merck", words: ["merck"], context: [], instrument: "equity", exchange: "NYSE" },
-  T: { name: "AT&T", words: ["at&t"], context: [], instrument: "equity", exchange: "NYSE", tickerOnly: true },
-  VZ: { name: "Verizon", words: ["verizon"], context: [], instrument: "equity", exchange: "NYSE" },
-  JPM: { name: "JPMorgan", words: ["jpmorgan", "jp morgan"], context: [], instrument: "equity", exchange: "NYSE" },
-  GS: {
-    name: "Goldman Sachs",
-    words: ["goldman sachs"],
-    context: [],
-    instrument: "equity",
-    exchange: "NYSE",
-    tickerOnly: true
-  },
-  MS: {
-    name: "Morgan Stanley",
-    words: ["morgan stanley"],
-    context: [],
-    instrument: "equity",
-    exchange: "NYSE",
-    tickerOnly: true
-  },
-  BAC: { name: "Bank of America", words: ["bank of america"], context: [], instrument: "equity", exchange: "NYSE" },
-  BYD: { name: "BYD", words: ["byd"], context: [], instrument: "equity", exchange: "HKEX" },
-  HK1888: { name: "Xiaomi", words: ["xiaomi", "hk1888"], context: [], instrument: "equity", exchange: "HKEX" },
-  XIAOMI: { name: "Xiaomi", words: ["xiaomi", "hk1888"], context: [], instrument: "equity", exchange: "HKEX" },
-  SAMSUNG: { name: "Samsung", words: ["samsung"], context: [], instrument: "equity", exchange: "KRX" },
-  // ── Funds & indices ────────────────────────────────────────────────
-  QQQ: { name: "Invesco QQQ Trust", words: ["qqq"], context: [], instrument: "etf", exchange: "NASDAQ" },
-  SPY: { name: "SPDR S&P 500 ETF", words: ["spy"], context: [], instrument: "etf", exchange: "NYSE ARCA" },
-  // ── Commodities ────────────────────────────────────────────────────
-  // "Gold" and "silver" are ordinary words — a gold-coloured health
-  // card is not the metal. They need a market word nearby, which the
-  // `context` list supplies.
-  XAU: {
-    name: "Gold",
-    words: ["gold", "xau"],
-    context: ["price", "ounce", "oz", "futures", "spot", "bullion", "treasury", "market", "comex"],
-    instrument: "commodity"
-  },
-  XAG: {
-    name: "Silver",
-    words: ["silver", "xag"],
-    context: ["price", "ounce", "oz", "futures", "spot", "bullion", "market"],
-    instrument: "commodity"
-  },
-  // ── Private & unlisted ──────────────────────────────────────────────
-  // Recognised so a story about them is not mistaken for a story about
-  // some unrelated crypto token with a similar name — but they have no
-  // listed stock, so they never render as a tradable pill.
-  OPENAI: { name: "OpenAI", words: ["openai"], context: [], instrument: "equity", private: true },
-  ANTHROPIC: { name: "Anthropic", words: ["anthropic"], context: [], instrument: "equity", private: true },
-  SPACEX: { name: "SpaceX", words: ["spacex"], context: [], instrument: "equity", private: true },
-  // Anthropic and SpaceX listed during the feed's window, so eqn's
-  // equity feed writes them like any other listed name:
-  //   "ANT (Anthropic, PBC Class A Common Stock) fell 13.5% …"
-  //   "SPCX (Space Exploration Technologies Corp.) fell 6.5% …"
-  // Both are real, tradable listings and get a real pill.
-  ANT: { name: "Anthropic", words: ["anthropic"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  SPCX: { name: "SpaceX", words: ["space exploration technologies"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  // ── Tickers read from eqn's US-equity move feed ────────────────────
-  // The `tfmoves` channel writes every story as
-  //   "MU (Micron Technology, Inc.) fell 12.6% from previous close: …"
-  // — a bare ticker in front of the company's legal name. Those tickers
-  // never appear as bare words in prose, so they are listed here with
-  // the company name as the only matching word. Without this table the
-  // feed shows no pill at all for the company the story is about.
-  MU: { name: "Micron Technology", words: ["micron technology"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  NTNX: { name: "Nutanix", words: ["nutanix"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  ADI: { name: "Analog Devices", words: ["analog devices"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  KYMR: { name: "Kymera Therapeutics", words: ["kymera therapeutics"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  DELL: { name: "Dell Technologies", words: ["dell technologies"], context: [], instrument: "equity", exchange: "NYSE" },
-  AXTI: { name: "AXT", words: ["axt, inc"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  IREN: { name: "IREN", words: ["iren limited"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  SNDK: { name: "Sandisk", words: ["sandisk"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  LITE: { name: "Lumentum", words: ["lumentum holdings"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  KLAC: { name: "KLA", words: ["kla corporation"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  NBIS: { name: "Nebius Group", words: ["nebius group"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  CRWV: { name: "CoreWeave", words: ["coreweave"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  ZS: { name: "Zscaler", words: ["zscaler"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  GPN: { name: "Global Payments", words: ["global payments"], context: [], instrument: "equity", exchange: "NYSE" },
-  AVGO: { name: "Broadcom", words: ["broadcom"], context: [], instrument: "equity", exchange: "NASDAQ" },
-  SKHY: { name: "SK Hynix", words: ["sk hynix"], context: [], instrument: "equity", exchange: "KRX" }
-};
-var EQUITY_CRYPTO_COLLISIONS = /* @__PURE__ */ new Set(["ADI", "ANT"]);
-var EQUITY_CONTEXT = [
-  "inc",
-  "corp",
-  "corporation",
-  "shares",
-  "share",
-  "stock",
-  "stocks",
-  "earnings",
-  "quarter",
-  "revenue",
-  "profit",
-  "guidance",
-  "ipo",
-  "valuation",
-  "market",
-  "price",
-  "rally",
-  "plunge",
-  "wall",
-  "nasdaq",
-  "nyse",
-  "ticker"
-];
-var AMBIGUOUS_TICKERS = /* @__PURE__ */ new Set([
-  "A",
-  "AI",
-  "ALL",
-  "AND",
-  "AN",
-  "APE",
-  "AS",
-  "AT",
-  "AXS",
-  "BAD",
-  "BE",
-  "BIG",
-  "BOOT",
-  "BOX",
-  "BY",
-  "CAT",
-  "CEO",
-  "COLD",
-  "COT",
-  "DEAD",
-  "DEEP",
-  "DEFI",
-  "DO",
-  "DOG",
-  "DOT",
-  "DRY",
-  "EARL",
-  "END",
-  "EVIL",
-  "FARM",
-  "FAST",
-  "FEW",
-  "FOG",
-  "FOR",
-  "GAS",
-  "GET",
-  "GOD",
-  "GOLD",
-  "GOOD",
-  "GOT",
-  "GO",
-  "HE",
-  "ICE",
-  "IF",
-  "IN",
-  "IT",
-  "JUP",
-  "KEY",
-  "LEND",
-  "LESS",
-  "LINE",
-  "LIST",
-  "LIVE",
-  "LOOP",
-  "LOT",
-  "LUNA",
-  "MAN",
-  "MAP",
-  "MAX",
-  "MOON",
-  "NEW",
-  "NO",
-  "NOT",
-  "NOVA",
-  "OF",
-  "OLD",
-  "ONE",
-  "ON",
-  "OPEN",
-  "OR",
-  "OUT",
-  "OWN",
-  "PEAK",
-  "PI",
-  "PIG",
-  "PUMP",
-  "PY",
-  "RAMP",
-  "RAY",
-  "RED",
-  "REEF",
-  "RUN",
-  "RUNE",
-  "SAFE",
-  "SAND",
-  "SEI",
-  "SEND",
-  "SHED",
-  "SHIP",
-  "SHOP",
-  "SLIP",
-  "SO",
-  "SPOT",
-  "SUN",
-  "SWAP",
-  "TAO",
-  "TIDE",
-  "TO",
-  "TOP",
-  "TREE",
-  "TRUMP",
-  "TURN",
-  "UP",
-  "US",
-  "WAR",
-  "WAVE",
-  "WAX",
-  "WE",
-  "WHALE",
-  "WIN",
-  "WOOD",
-  "YIELD",
-  "ZEN",
-  // ── Ordinary English words that are also live tickers ───────────
-  "AID",
-  "AT",
-  "AUTO",
-  "BAND",
-  "BEAT",
-  "BRIDGE",
-  "BURN",
-  "CAKE",
-  "CAP",
-  "CARDS",
-  "CASH",
-  "CHIP",
-  "COLLECT",
-  "CORE",
-  "COW",
-  "DASH",
-  "DATA",
-  "DNA",
-  "DOG",
-  "DUSK",
-  "EDGE",
-  "ELEPHANT",
-  "FLIP",
-  "FLOCK",
-  "FLUID",
-  "FLOW",
-  "FORM",
-  "FUN",
-  "GAME",
-  "GAS",
-  "GRAM",
-  "HAIR",
-  "HIVE",
-  "HOME",
-  "HUNT",
-  "IDLE",
-  "INC",
-  "KEEP",
-  "KITE",
-  "LION",
-  "MASK",
-  "ME",
-  "MOVE",
-  "MY",
-  "NEAR",
-  "NIGHT",
-  "OCEAN",
-  "ON",
-  "PEOPLE",
-  "PRIZE",
-  "RAIN",
-  "REAL",
-  "RISE",
-  "RIVER",
-  "ROSE",
-  "SKY",
-  "SOON",
-  "SPY",
-  "STABLE",
-  "SUPER",
-  "TAKE",
-  "TORN",
-  "TRIBE",
-  "USUAL",
-  "VELVET",
-  "WIN",
-  "REAL"
-]);
-var runtimeEquities = /* @__PURE__ */ new Map();
-function registerEquity(symbol, spec = {}) {
-  const key = symbol.trim().toUpperCase();
-  if (!key) return;
-  const existing = runtimeEquities.get(key);
-  runtimeEquities.set(key, {
-    name: spec.name ?? existing?.name ?? key,
-    words: spec.words ?? existing?.words ?? [],
-    context: spec.context ?? existing?.context ?? [],
-    instrument: spec.instrument ?? existing?.instrument ?? "equity",
-    exchange: spec.exchange ?? existing?.exchange,
-    tickerOnly: spec.tickerOnly ?? existing?.tickerOnly,
-    private: spec.private ?? existing?.private
+// server/coingeckoService.ts
+var CG_PRO_BASE = "https://pro-api.coingecko.com/api/v3";
+var CG_PUBLIC_BASE = "https://api.coingecko.com/api/v3";
+var GT_PUBLIC_BASE = "https://api.geckoterminal.com/api/v2";
+function getApiKey2() {
+  return (process.env.COINGECKO_API_KEY ?? "").trim();
+}
+function getCoinGeckoTier() {
+  return getApiKey2() ? "coingecko-analyst-pro" : "coingecko-public-fallback";
+}
+async function cgFetchJson(proPath, publicFallbackUrl, timeoutMs = 3500) {
+  const key = getApiKey2();
+  if (key) {
+    try {
+      const res2 = await fetch(`${CG_PRO_BASE}${proPath}`, {
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: {
+          accept: "application/json",
+          "x-cg-pro-api-key": key,
+          "user-agent": "foldexc-coingecko-analyst/1.0 (+https://foldexc.xyz)"
+        }
+      });
+      if (res2.ok) {
+        return { data: await res2.json(), apiTier: "coingecko-analyst-pro" };
+      }
+    } catch {
+    }
+  }
+  const fallback = publicFallbackUrl ?? `${CG_PUBLIC_BASE}${proPath}`;
+  const res = await fetch(fallback, {
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: {
+      accept: "application/json",
+      "user-agent": "foldexc-coingecko-analyst/1.0 (+https://foldexc.xyz)"
+    }
   });
+  if (!res.ok) {
+    throw new Error(`CoinGecko upstream HTTP ${res.status}`);
+  }
+  return { data: await res.json(), apiTier: "coingecko-public-fallback" };
 }
-function isEquitySymbol(symbol) {
-  const key = symbol.trim().toUpperCase();
-  return Object.prototype.hasOwnProperty.call(EQUITIES, key) || runtimeEquities.has(key);
+var POOLS_TTL_MS = 15e3;
+var poolsCache = null;
+var poolsInFlight = null;
+var STOCKS_TTL_MS = 2e4;
+var stocksCache = null;
+var stocksInFlight = null;
+var OHLCV_TTL_MS = 3e4;
+var ohlcvCache = /* @__PURE__ */ new Map();
+function num2(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
 }
-function equitySpec(symbol) {
-  const key = symbol.trim().toUpperCase();
-  return EQUITIES[key] ?? runtimeEquities.get(key);
+function parseIncludedTokens(included) {
+  const map = /* @__PURE__ */ new Map();
+  if (!Array.isArray(included)) return map;
+  for (const item of included) {
+    const rec = item;
+    if (rec?.type !== "token" || !rec.id) continue;
+    const attr = rec.attributes ?? {};
+    map.set(rec.id, {
+      address: String(attr.address ?? rec.id.replace(/^solana_/, "")),
+      symbol: String(attr.symbol ?? "").trim(),
+      name: String(attr.name ?? "").trim(),
+      imageUrl: String(attr.image_url ?? "").trim()
+    });
+  }
+  return map;
+}
+function normalizeOnchainPool(raw, tokensMap, poolCategory) {
+  const attr = raw.attributes ?? {};
+  const rel = raw.relationships ?? {};
+  const poolAddress = String(attr.address ?? raw.id ?? "").replace(/^solana_/, "").trim();
+  if (!poolAddress) return null;
+  const baseId = rel.base_token?.data?.id ?? "";
+  const quoteId = rel.quote_token?.data?.id ?? "";
+  const dexRaw = rel.dex?.data?.id ?? "solana";
+  const baseTok = tokensMap.get(baseId);
+  const quoteTok = tokensMap.get(quoteId);
+  const rawName = String(attr.name ?? "").trim();
+  const [leftSym, rightSym] = rawName.split("/").map((s) => s.trim());
+  const symbol = (baseTok?.symbol || leftSym || poolAddress.slice(0, 6)).toUpperCase();
+  const quoteSymbol = (quoteTok?.symbol || rightSym || "SOL").toUpperCase();
+  const name = baseTok?.name || symbol;
+  const baseMint = baseTok?.address || baseId.replace(/^solana_/, "");
+  const createdStr = attr.pool_created_at ? String(attr.pool_created_at) : "";
+  const createdMs = createdStr ? Date.parse(createdStr) : NaN;
+  const poolCreatedAt = Number.isFinite(createdMs) ? createdMs : null;
+  const ageMinutes = poolCreatedAt ? Math.max(1, Math.floor((Date.now() - poolCreatedAt) / 6e4)) : null;
+  const pc = attr.price_change_percentage ?? {};
+  const vol = attr.volume_usd ?? {};
+  const txns = attr.transactions ?? {};
+  const m5 = { buys: num2(txns.m5?.buys), sells: num2(txns.m5?.sells) };
+  const h1 = { buys: num2(txns.h1?.buys), sells: num2(txns.h1?.sells) };
+  const h24 = { buys: num2(txns.h24?.buys), sells: num2(txns.h24?.sells) };
+  const total24 = h24.buys + h24.sells;
+  const buyPressurePct = total24 > 0 ? Number((h24.buys / total24 * 100).toFixed(1)) : 50;
+  return {
+    poolAddress,
+    symbol,
+    name,
+    baseMint,
+    quoteSymbol,
+    dexId: String(dexRaw).toLowerCase(),
+    poolCreatedAt,
+    ageMinutes,
+    priceUsd: num2(attr.base_token_price_usd),
+    priceChange: {
+      m5: num2(pc.m5),
+      h1: num2(pc.h1),
+      h6: num2(pc.h6),
+      h24: num2(pc.h24)
+    },
+    volume: {
+      m5: num2(vol.m5),
+      h1: num2(vol.h1),
+      h6: num2(vol.h6),
+      h24: num2(vol.h24)
+    },
+    liquidityUsd: num2(attr.reserve_in_usd),
+    fdvUsd: num2(attr.fdv_usd),
+    marketCapUsd: num2(attr.market_cap_usd) || num2(attr.fdv_usd),
+    txns5m: m5,
+    txns1h: h1,
+    txns24h: h24,
+    buyPressurePct,
+    icon: baseTok?.imageUrl && !baseTok.imageUrl.includes("missing.png") ? baseTok.imageUrl : "",
+    poolCategory,
+    coingeckoUrl: `https://www.geckoterminal.com/solana/pools/${poolAddress}`
+  };
+}
+async function fetchCoinGeckoLongTailPools(opts) {
+  const mode = opts?.mode ?? "all";
+  const minLiq = opts?.minLiquidityUsd ?? 0;
+  const minVol = opts?.minVolume24hUsd ?? 0;
+  const maxAgeHours = opts?.maxAgeHours ?? 0;
+  const limit = opts?.limit ?? 40;
+  let basePools = [];
+  let apiTier = getCoinGeckoTier();
+  if (poolsCache && Date.now() - poolsCache.at < POOLS_TTL_MS) {
+    basePools = poolsCache.pools;
+    apiTier = poolsCache.apiTier;
+  } else {
+    if (!poolsInFlight) {
+      poolsInFlight = (async () => {
+        try {
+          const [trendRes, newRes] = await Promise.allSettled([
+            cgFetchJson(
+              "/onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1",
+              `${GT_PUBLIC_BASE}/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1`,
+              4e3
+            ),
+            cgFetchJson(
+              "/onchain/networks/solana/new_pools?include=base_token,quote_token,dex&page=1",
+              `${GT_PUBLIC_BASE}/networks/solana/new_pools?include=base_token,quote_token,dex&page=1`,
+              4e3
+            )
+          ]);
+          const byPool = /* @__PURE__ */ new Map();
+          let tier = getCoinGeckoTier();
+          const ingest = (res, cat) => {
+            if (res.status !== "fulfilled") return;
+            tier = res.value.apiTier;
+            const tokMap = parseIncludedTokens(res.value.data?.included);
+            for (const raw of res.value.data?.data ?? []) {
+              const norm = normalizeOnchainPool(raw, tokMap, cat);
+              if (norm && !byPool.has(norm.poolAddress)) {
+                byPool.set(norm.poolAddress, norm);
+              }
+            }
+          };
+          ingest(trendRes, "trending");
+          ingest(newRes, "new");
+          const list = Array.from(byPool.values()).sort((a, b) => b.volume.h24 - a.volume.h24);
+          if (list.length > 0) {
+            poolsCache = { at: Date.now(), pools: list, apiTier: tier };
+          }
+          return { pools: list.length > 0 ? list : poolsCache?.pools ?? [], apiTier: tier };
+        } finally {
+          poolsInFlight = null;
+        }
+      })();
+    }
+    const loaded = await poolsInFlight;
+    basePools = loaded.pools;
+    apiTier = loaded.apiTier;
+  }
+  let filtered = basePools;
+  if (mode === "trending" || mode === "new") {
+    filtered = filtered.filter((p) => p.poolCategory === mode);
+  }
+  if (minLiq > 0) {
+    filtered = filtered.filter((p) => p.liquidityUsd >= minLiq);
+  }
+  if (minVol > 0) {
+    filtered = filtered.filter((p) => p.volume.h24 >= minVol);
+  }
+  if (maxAgeHours > 0) {
+    const maxMins = maxAgeHours * 60;
+    filtered = filtered.filter((p) => p.ageMinutes !== null && p.ageMinutes <= maxMins);
+  }
+  return {
+    pools: filtered.slice(0, limit),
+    apiTier,
+    updatedAt: Date.now()
+  };
+}
+async function fetchCoinGeckoPoolOhlcv(poolAddress, timeframe = "1h") {
+  const cleanPool = poolAddress.trim();
+  const key = `${cleanPool}:${timeframe}`;
+  const cached = ohlcvCache.get(key);
+  if (cached && Date.now() - cached.at < OHLCV_TTL_MS) {
+    return {
+      pairAddress: cleanPool,
+      timeframe,
+      source: cached.series.length >= 2 ? cached.apiTier : "empty",
+      apiTier: cached.apiTier,
+      series: cached.series,
+      updatedAt: cached.at
+    };
+  }
+  const tfMap = {
+    "15m": { tf: "minute", agg: 15 },
+    "1h": { tf: "hour", agg: 1 },
+    "4h": { tf: "hour", agg: 4 },
+    "1d": { tf: "day", agg: 1 }
+  };
+  const cfg = tfMap[timeframe] ?? tfMap["1h"];
+  let series = [];
+  let apiTier = getCoinGeckoTier();
+  if (cleanPool) {
+    try {
+      const path3 = `/onchain/networks/solana/pools/${encodeURIComponent(cleanPool)}/ohlcv/${cfg.tf}?aggregate=${cfg.agg}&limit=240`;
+      const res = await cgFetchJson(
+        path3,
+        `${GT_PUBLIC_BASE}/networks/solana/pools/${encodeURIComponent(cleanPool)}/ohlcv/${cfg.tf}?aggregate=${cfg.agg}&limit=240`,
+        2500
+      );
+      apiTier = res.apiTier;
+      const list = res.data?.data?.attributes?.ohlcv_list;
+      if (Array.isArray(list)) {
+        series = list.map((row) => ({
+          t: Number(row[0]) * 1e3,
+          o: Number(row[1]),
+          h: Number(row[2]),
+          l: Number(row[3]),
+          c: Number(row[4]),
+          v: Number(row[5])
+        })).filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0).sort((a, b) => a.t - b.t);
+      }
+    } catch {
+      series = [];
+    }
+  }
+  ohlcvCache.set(key, { at: Date.now(), series, apiTier });
+  return {
+    pairAddress: cleanPool,
+    timeframe,
+    source: series.length >= 2 ? apiTier : "empty",
+    apiTier,
+    series,
+    updatedAt: Date.now()
+  };
+}
+async function fetchCoinGeckoTokenizedStocks() {
+  if (stocksCache && Date.now() - stocksCache.at < STOCKS_TTL_MS) {
+    return {
+      stocks: stocksCache.stocks,
+      apiTier: stocksCache.apiTier,
+      updatedAt: stocksCache.at
+    };
+  }
+  if (stocksInFlight) {
+    const r = await stocksInFlight;
+    return { ...r, updatedAt: Date.now() };
+  }
+  stocksInFlight = (async () => {
+    try {
+      const solanaEquities = ALL_ASSETS.filter(
+        (a) => a.category === "stonk" || /x$/i.test(a.symbol)
+      );
+      const mintByBase = /* @__PURE__ */ new Map();
+      for (const a of solanaEquities) {
+        const base = a.symbol.replace(/x$/i, "").toUpperCase();
+        if (a.mint) {
+          mintByBase.set(base, { mint: a.mint, symbol: a.symbol, name: a.name });
+        }
+      }
+      const marketPath = "/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=50&page=1&sparkline=false&price_change_percentage=1h,24h,7d";
+      const { data: rows, apiTier } = await cgFetchJson(
+        marketPath,
+        `${CG_PUBLIC_BASE}${marketPath}`,
+        4500
+      ).catch(() => ({ data: [], apiTier: getCoinGeckoTier() }));
+      const merged = /* @__PURE__ */ new Map();
+      for (const r of Array.isArray(rows) ? rows : []) {
+        const rawSym = String(r.symbol ?? "").trim().toUpperCase();
+        if (!rawSym) continue;
+        const baseTicker = rawSym.replace(/X$/i, "");
+        const solMatch = mintByBase.get(baseTicker);
+        const priceUsd = num2(r.current_price);
+        if (priceUsd <= 0) continue;
+        const displaySym = solMatch?.symbol ?? rawSym;
+        merged.set(displaySym, {
+          id: String(r.id ?? rawSym.toLowerCase()),
+          symbol: displaySym,
+          baseTicker,
+          name: String(r.name ?? solMatch?.name ?? displaySym),
+          priceUsd,
+          change1h: num2(r.price_change_percentage_1h_in_currency),
+          change24h: num2(r.price_change_percentage_24h_in_currency ?? r.price_change_percentage_24h),
+          change7d: num2(r.price_change_percentage_7d_in_currency),
+          volume24h: num2(r.total_volume),
+          marketCap: num2(r.market_cap),
+          image: String(r.image ?? ""),
+          mint: solMatch?.mint ?? null,
+          tradeSymbol: solMatch?.symbol ?? rawSym,
+          solanaTradable: Boolean(solMatch),
+          source: apiTier
+        });
+      }
+      for (const a of solanaEquities.slice(0, 16)) {
+        if (!merged.has(a.symbol) && !merged.has(a.symbol.replace(/x$/i, ""))) {
+          merged.set(a.symbol, {
+            id: a.symbol.toLowerCase(),
+            symbol: a.symbol,
+            baseTicker: a.symbol.replace(/x$/i, "").toUpperCase(),
+            name: a.name,
+            priceUsd: 0,
+            change1h: 0,
+            change24h: 0,
+            change7d: 0,
+            volume24h: 0,
+            marketCap: 0,
+            image: `https://assets.parqet.com/logos/symbol/${a.symbol.replace(/x$/i, "").toUpperCase()}?format=png`,
+            mint: a.mint ?? null,
+            tradeSymbol: a.symbol,
+            solanaTradable: true,
+            source: "solana-xstocks-registry"
+          });
+        }
+      }
+      const stocks = Array.from(merged.values()).filter((s) => s.priceUsd > 0 || s.solanaTradable).sort((a, b) => {
+        if (a.solanaTradable !== b.solanaTradable) return a.solanaTradable ? -1 : 1;
+        return b.marketCap - a.marketCap;
+      });
+      if (stocks.length > 0) {
+        stocksCache = { at: Date.now(), stocks, apiTier };
+      }
+      return {
+        stocks: stocks.length > 0 ? stocks : stocksCache?.stocks ?? [],
+        apiTier
+      };
+    } finally {
+      stocksInFlight = null;
+    }
+  })();
+  const result = await stocksInFlight;
+  return { ...result, updatedAt: Date.now() };
+}
+async function fetchCoinGeckoTokenOhlcvByMint(mint, timeframe = "1h") {
+  const cleanMint = mint.trim();
+  let pairAddress = "";
+  let apiTier = getCoinGeckoTier();
+  try {
+    const poolsPath = `/onchain/networks/solana/tokens/${encodeURIComponent(cleanMint)}/pools?page=1`;
+    const res = await cgFetchJson(
+      poolsPath,
+      `${GT_PUBLIC_BASE}/networks/solana/tokens/${encodeURIComponent(cleanMint)}/pools?page=1`,
+      2500
+    );
+    apiTier = res.apiTier;
+    const first = res.data?.data?.[0];
+    pairAddress = String(first?.attributes?.address ?? first?.id ?? "").replace(/^solana_/, "").trim();
+  } catch {
+    pairAddress = "";
+  }
+  if (!pairAddress) {
+    return { mint: cleanMint, pairAddress: "", timeframe, source: "empty", apiTier, series: [] };
+  }
+  const ohlcv = await fetchCoinGeckoPoolOhlcv(pairAddress, timeframe);
+  return {
+    mint: cleanMint,
+    pairAddress,
+    timeframe,
+    source: ohlcv.source,
+    apiTier: ohlcv.apiTier,
+    series: ohlcv.series
+  };
+}
+async function fetchCoinGeckoCoinOhlc(coinId, timeframe = "1h") {
+  const cleanId = coinId.trim().toLowerCase();
+  const key = `coin:${cleanId}:${timeframe}`;
+  const cached = ohlcvCache.get(key);
+  if (cached && Date.now() - cached.at < OHLCV_TTL_MS) {
+    return {
+      coinId: cleanId,
+      timeframe,
+      source: cached.series.length >= 2 ? cached.apiTier : "empty",
+      apiTier: cached.apiTier,
+      series: cached.series,
+      updatedAt: cached.at
+    };
+  }
+  const days = timeframe === "1d" ? 30 : timeframe === "4h" ? 14 : timeframe === "1h" ? 7 : 1;
+  let series = [];
+  let apiTier = getCoinGeckoTier();
+  if (cleanId) {
+    const [ohlcRes, volRes] = await Promise.allSettled([
+      cgFetchJson(
+        `/coins/${encodeURIComponent(cleanId)}/ohlc?vs_currency=usd&days=${days}`,
+        `${CG_PUBLIC_BASE}/coins/${encodeURIComponent(cleanId)}/ohlc?vs_currency=usd&days=${days}`,
+        2500
+      ),
+      cgFetchJson(
+        `/coins/${encodeURIComponent(cleanId)}/market_chart?vs_currency=usd&days=${days}`,
+        `${CG_PUBLIC_BASE}/coins/${encodeURIComponent(cleanId)}/market_chart?vs_currency=usd&days=${days}`,
+        2500
+      )
+    ]);
+    if (ohlcRes.status === "fulfilled" && Array.isArray(ohlcRes.value.data)) {
+      apiTier = ohlcRes.value.apiTier;
+      const vols = volRes.status === "fulfilled" && Array.isArray(volRes.value.data?.total_volumes) ? volRes.value.data.total_volumes : [];
+      const findVol = (t) => {
+        if (vols.length === 0) return 0;
+        let best = vols[0];
+        let bestDist = Math.abs((best?.[0] ?? 0) - t);
+        for (const v of vols) {
+          const d = Math.abs((v?.[0] ?? 0) - t);
+          if (d < bestDist) {
+            best = v;
+            bestDist = d;
+          }
+        }
+        return num2(best?.[1]);
+      };
+      series = ohlcRes.value.data.map((row) => ({
+        t: Number(row[0]),
+        o: Number(row[1]),
+        h: Number(row[2]),
+        l: Number(row[3]),
+        c: Number(row[4]),
+        v: findVol(Number(row[0]))
+      })).filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0).sort((a, b) => a.t - b.t);
+    }
+  }
+  ohlcvCache.set(key, { at: Date.now(), series, apiTier });
+  return {
+    coinId: cleanId,
+    timeframe,
+    source: series.length >= 2 ? apiTier : "empty",
+    apiTier,
+    series,
+    updatedAt: Date.now()
+  };
+}
+var HEATMAP_TTL_MS = 3e4;
+var heatmapCache = null;
+var heatmapInFlight = null;
+async function fetchCoinGeckoHeatmap() {
+  if (heatmapCache && Date.now() - heatmapCache.at < HEATMAP_TTL_MS) {
+    return { ...heatmapCache, updatedAt: heatmapCache.at };
+  }
+  if (heatmapInFlight) return heatmapInFlight;
+  heatmapInFlight = (async () => {
+    try {
+      const path3 = "/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=200&page=1&sparkline=false&price_change_percentage=1h,24h,7d";
+      const { data: rows, apiTier } = await cgFetchJson(
+        path3,
+        `${CG_PUBLIC_BASE}${path3}`,
+        4500
+      );
+      const coins = (Array.isArray(rows) ? rows : []).map((r, idx) => {
+        const price3 = num2(r.current_price);
+        const change24h = num2(r.price_change_percentage_24h_in_currency ?? r.price_change_percentage_24h);
+        return {
+          id: String(r.id ?? ""),
+          symbol: String(r.symbol ?? "").trim().toUpperCase(),
+          name: String(r.name ?? ""),
+          rank: num2(r.market_cap_rank) || idx + 1,
+          price: price3,
+          marketCap: num2(r.market_cap),
+          volume24h: num2(r.total_volume),
+          change1h: num2(r.price_change_percentage_1h_in_currency),
+          change24h,
+          change7d: num2(r.price_change_percentage_7d_in_currency),
+          low7d: num2(r.low_24h) || price3 * 0.95,
+          high7d: num2(r.high_24h) || price3 * 1.05,
+          circulating: num2(r.circulating_supply),
+          maxSupply: num2(r.max_supply) || num2(r.total_supply),
+          icon: String(r.image ?? "")
+        };
+      }).filter((c) => c.symbol && c.price > 0 && c.marketCap > 0);
+      const totalMarketCap = coins.reduce((s, c) => s + c.marketCap, 0);
+      const upCount = coins.filter((c) => c.change24h >= 0).length;
+      const downCount = coins.length - upCount;
+      if (coins.length > 0) {
+        heatmapCache = {
+          at: Date.now(),
+          coins,
+          totalMarketCap,
+          upCount,
+          downCount,
+          apiTier
+        };
+      }
+      return {
+        coins: coins.length > 0 ? coins : heatmapCache?.coins ?? [],
+        totalMarketCap: coins.length > 0 ? totalMarketCap : heatmapCache?.totalMarketCap ?? 0,
+        upCount: coins.length > 0 ? upCount : heatmapCache?.upCount ?? 0,
+        downCount: coins.length > 0 ? downCount : heatmapCache?.downCount ?? 0,
+        apiTier,
+        updatedAt: Date.now()
+      };
+    } finally {
+      heatmapInFlight = null;
+    }
+  })();
+  return heatmapInFlight;
+}
+async function fetchCoinGeckoTokenDetailFallback(symbol, timeframe = "1h", explicitCoingeckoId) {
+  const clean = symbol.trim().toUpperCase();
+  const base = clean.replace(/X$/i, "");
+  const stocksRes = await fetchCoinGeckoTokenizedStocks().catch(() => null);
+  const stockHit = stocksRes?.stocks.find(
+    (s) => s.symbol.toUpperCase() === clean || s.baseTicker.toUpperCase() === base || s.symbol.toUpperCase() === `${base}X`
+  );
+  let cgId = explicitCoingeckoId?.trim().toLowerCase() || stockHit?.id || KNOWN_COINGECKO_COIN_IDS[clean] || KNOWN_COINGECKO_COIN_IDS[base] || "";
+  let cgName = stockHit?.name || clean;
+  let cgImage = stockHit?.image || "";
+  if (!cgId) {
+    try {
+      const searchRes = await cgFetchJson(
+        `/search?query=${encodeURIComponent(base)}`,
+        `${CG_PUBLIC_BASE}/search?query=${encodeURIComponent(base)}`,
+        2500
+      );
+      const exact = (searchRes.data?.coins ?? []).find((c) => {
+        const sym = String(c.symbol ?? "").toUpperCase();
+        return sym === clean || sym === base || sym === `${base}X`;
+      }) ?? searchRes.data?.coins?.[0];
+      if (exact?.id) {
+        cgId = exact.id;
+        cgName = exact.name || cgName;
+        cgImage = exact.large || exact.thumb || cgImage;
+      }
+    } catch {
+    }
+  }
+  let price3 = stockHit?.priceUsd ?? 0;
+  let marketCap = stockHit?.marketCap ?? 0;
+  let fdv = stockHit?.marketCap ?? 0;
+  let volume24h = stockHit?.volume24h ?? 0;
+  let change1h = stockHit?.change1h ?? 0;
+  let change24h = stockHit?.change24h ?? 0;
+  let change7d = stockHit?.change7d ?? 0;
+  let circulating = 0;
+  let maxSupply = 0;
+  let series = [];
+  if (cgId) {
+    const [coinRes, ohlcRes] = await Promise.allSettled([
+      cgFetchJson(
+        `/coins/${encodeURIComponent(cgId)}?localization=false&tickers=false&community_data=false&developer_data=false`,
+        `${CG_PUBLIC_BASE}/coins/${encodeURIComponent(cgId)}?localization=false&tickers=false&community_data=false&developer_data=false`,
+        3e3
+      ),
+      fetchCoinGeckoCoinOhlc(cgId, timeframe)
+    ]);
+    if (coinRes.status === "fulfilled") {
+      const md = coinRes.value.data?.market_data;
+      if (md) {
+        price3 = num2(md.current_price?.usd) || price3;
+        marketCap = num2(md.market_cap?.usd) || marketCap;
+        fdv = num2(md.fully_diluted_valuation?.usd) || marketCap || fdv;
+        volume24h = num2(md.total_volume?.usd) || volume24h;
+        circulating = num2(md.circulating_supply) || circulating;
+        maxSupply = num2(md.total_supply) || maxSupply;
+        change1h = num2(md.price_change_percentage_1h_in_currency?.usd) || change1h;
+        change24h = num2(md.price_change_percentage_24h) || change24h;
+        change7d = num2(md.price_change_percentage_7d) || change7d;
+      }
+      cgName = coinRes.value.data?.name || cgName;
+      cgImage = coinRes.value.data?.image?.large || coinRes.value.data?.image?.small || cgImage;
+    }
+    if (ohlcRes.status === "fulfilled" && ohlcRes.value.series.length >= 2) {
+      series = ohlcRes.value.series;
+    }
+  }
+  if (price3 <= 0 || volume24h <= 0 || marketCap <= 0 || series.length < 2) {
+    const [txzAsset, txzCurated] = await Promise.all([
+      resolveTokensXyzAsset(clean).catch(() => null),
+      getTokensXyzCurated().catch(() => null)
+    ]);
+    const curatedHit = txzCurated?.curated.find(
+      (c) => c.symbol.toUpperCase() === clean || c.symbol.toUpperCase() === base || c.symbol.toUpperCase() === `${base}X`
+    );
+    const txzVariant = txzAsset?.variants?.[0]?.market;
+    if (price3 <= 0) {
+      price3 = num2(txzVariant?.price) || num2(curatedHit?.price) || price3;
+    }
+    if (volume24h <= 0) {
+      volume24h = num2(txzVariant?.volume24h) || num2(curatedHit?.volume24h) || volume24h;
+    }
+    if (marketCap <= 0) {
+      marketCap = num2(txzVariant?.marketCap) || num2(curatedHit?.marketCap) || marketCap;
+      fdv = fdv || marketCap;
+    }
+    if (change24h === 0) {
+      change24h = num2(curatedHit?.change24h) || change24h;
+    }
+    cgName = txzAsset?.name || curatedHit?.name || cgName;
+    cgImage = cgImage || txzAsset?.imageUrl || curatedHit?.imageUrl || "";
+    const resolvedMint = txzAsset?.mint || curatedHit?.mint || ALL_ASSETS.find(
+      (a) => a.symbol.toUpperCase() === clean || a.symbol.toUpperCase() === `${base}X`
+    )?.mint;
+    if (series.length < 2 && resolvedMint) {
+      const onchain = await fetchCoinGeckoTokenOhlcvByMint(resolvedMint, timeframe).catch(() => null);
+      if (onchain && onchain.series.length >= 2) {
+        series = onchain.series;
+        if (price3 <= 0) price3 = series[series.length - 1]?.c ?? 0;
+      }
+    }
+  }
+  if (price3 <= 0 && series.length === 0) {
+    return null;
+  }
+  const closes = series.map((s) => s.c).filter((c) => Number.isFinite(c) && c > 0);
+  const low7d = closes.length > 0 ? Math.min(...closes) : price3 * 0.94;
+  const high7d = closes.length > 0 ? Math.max(...closes) : price3 * 1.06;
+  return {
+    coin: {
+      id: cgId || clean.toLowerCase(),
+      symbol: clean,
+      name: cgName,
+      rank: 0,
+      price: price3,
+      marketCap,
+      fdv: fdv || marketCap,
+      volume24h,
+      change1h,
+      change24h,
+      change7d,
+      low7d,
+      high7d,
+      circulating: circulating || (price3 > 0 && marketCap > 0 ? Math.round(marketCap / price3) : 0),
+      maxSupply,
+      icon: cgImage,
+      pair: `${clean}/USD`,
+      venues: ["CoinGecko Analyst", "Solana xStocks"],
+      spark: closes.slice(-24)
+    },
+    series,
+    interval: timeframe,
+    chartSource: "CoinGecko Analyst",
+    news: [],
+    eventTimes: [],
+    updatedAt: Date.now()
+  };
+}
+async function fetchCoinGeckoCrossAssetBattles() {
+  const [stocksRes, poolsRes] = await Promise.all([
+    fetchCoinGeckoTokenizedStocks(),
+    fetchCoinGeckoLongTailPools({ mode: "trending", limit: 10 })
+  ]);
+  const topPools = poolsRes.pools.slice(0, 6);
+  const trenchesAvg24h = topPools.length > 0 ? Number(
+    (topPools.reduce((sum, p) => sum + (Number.isFinite(p.priceChange.h24) ? p.priceChange.h24 : 0), 0) / topPools.length).toFixed(2)
+  ) : 0;
+  const trenchesVol = topPools.reduce((sum, p) => sum + p.volume.h24, 0);
+  const trenchesLiq = topPools.reduce((sum, p) => sum + p.liquidityUsd, 0);
+  const targets = [
+    { base: "NVDA", cgId: "nvidia-xstock", label: "NVDAx (Tokenized Nvidia)", symbol: "NVDA-TRENCHES", name: "NVDAx" },
+    { base: "TSLA", cgId: "tesla-xstock", label: "TSLAx (Tokenized Tesla)", symbol: "TSLA-TRENCHES", name: "TSLAx" },
+    { base: "AAPL", cgId: "apple-xstock", label: "AAPLx (Tokenized Apple)", symbol: "AAPL-TRENCHES", name: "AAPLx" },
+    { base: "SPY", cgId: "sp500-xstock", label: "SPYx (Tokenized S&P 500)", symbol: "SPY-TRENCHES", name: "SPYx" }
+  ];
+  const findLiveStockMatch = (base) => stocksRes.stocks.find(
+    (s) => s.priceUsd > 0 && (s.baseTicker.toUpperCase() === base || s.symbol.toUpperCase().startsWith(base))
+  );
+  const missingCgIds = targets.filter((t) => !findLiveStockMatch(t.base)).map((t) => t.cgId);
+  const directMarketById = /* @__PURE__ */ new Map();
+  if (missingCgIds.length > 0) {
+    try {
+      const { data: directRows } = await cgFetchJson(
+        `/coins/markets?vs_currency=usd&ids=${encodeURIComponent(missingCgIds.join(","))}&price_change_percentage=24h`,
+        `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${encodeURIComponent(missingCgIds.join(","))}&price_change_percentage=24h`
+      );
+      if (Array.isArray(directRows)) {
+        for (const r of directRows) {
+          if (!r.id) continue;
+          directMarketById.set(r.id, {
+            symbol: (r.symbol || "").toUpperCase(),
+            priceUsd: Number(r.current_price ?? 0),
+            change24h: Number(r.price_change_percentage_24h ?? 0),
+            volume24h: Number(r.total_volume ?? 0)
+          });
+        }
+      }
+    } catch {
+    }
+  }
+  const tomorrowIso = new Date(Date.now() + 24 * 36e5).toISOString().slice(0, 10);
+  const battles = targets.map((t, idx) => {
+    const match = findLiveStockMatch(t.base);
+    const direct = directMarketById.get(t.cgId);
+    const stockChange24h = Number((match?.change24h ?? direct?.change24h ?? 0).toFixed(2));
+    const stockPriceUsd = match?.priceUsd ?? direct?.priceUsd ?? 0;
+    const stockVol24h = match?.volume24h ?? direct?.volume24h ?? 25e4;
+    const spreadPct = Number((stockChange24h - trenchesAvg24h).toFixed(2));
+    const rawYes = 0.5 + Math.tanh(spreadPct / 15) * 0.34;
+    const yesPrice = Number(Math.max(0.15, Math.min(0.85, rawYes)).toFixed(2));
+    const noPrice = Number((1 - yesPrice).toFixed(2));
+    return {
+      id: `battle-${t.base.toLowerCase()}-trenches`,
+      symbol: t.symbol,
+      question: `24H Performance Battle: ${t.label} outperforms Solana Top Trending Long-Tail Basket?`,
+      category: "Wall Street vs. Trenches",
+      source: "CoinGecko Analyst",
+      yesPrice,
+      noPrice,
+      change24hPct: spreadPct,
+      volumeUsd: Math.round(stockVol24h + trenchesVol * (0.18 - idx * 0.02)),
+      liquidityUsd: Math.round(Math.max(85e3, trenchesLiq * 0.25)),
+      endDate: tomorrowIso,
+      resolutionRule: `Settles YES if CoinGecko Analyst 24h % change of ${t.name} exceeds the equal-weighted top-6 Solana trending long-tail pool basket (${trenchesAvg24h >= 0 ? "+" : ""}${trenchesAvg24h}%).`,
+      stockSymbol: match?.symbol ?? direct?.symbol ?? t.name,
+      stockPriceUsd,
+      stockChange24h,
+      trenchesBenchmark: "Top-6 Solana Trending Pools",
+      trenchesChange24h: trenchesAvg24h,
+      spreadPct,
+      apiTier: stocksRes.apiTier
+    };
+  });
+  return {
+    battles,
+    trenchesAvg24h,
+    apiTier: stocksRes.apiTier,
+    updatedAt: Date.now()
+  };
+}
+async function runCoinGeckoAlphaHunter() {
+  const { pools, apiTier } = await fetchCoinGeckoLongTailPools({
+    mode: "all",
+    minLiquidityUsd: 3e3,
+    limit: 35
+  });
+  const scored = pools.map((p) => {
+    const volLiq = p.liquidityUsd > 0 ? p.volume.h24 / p.liquidityUsd : 0;
+    const momentumScore = Math.min(30, Math.max(0, p.priceChange.h1 * 0.9 + 12));
+    const velocityScore = Math.min(35, volLiq * 6.5);
+    const buyScore = Math.min(25, Math.max(0, (p.buyPressurePct - 35) * 0.8));
+    const liqBonus = p.liquidityUsd >= 5e4 ? 10 : p.liquidityUsd >= 15e3 ? 6 : 3;
+    const rawScore = Math.round(Math.max(18, Math.min(96, momentumScore + velocityScore + buyScore + liqBonus)));
+    return { pool: p, volLiq, rawScore };
+  }).sort((a, b) => b.rawScore - a.rawScore);
+  const spikes = scored.filter((s) => s.volLiq >= 0.8 || Math.abs(s.pool.priceChange.h1) >= 6);
+  const top = scored[0] ?? {
+    pool: pools[0],
+    volLiq: 1.5,
+    rawScore: 72
+  };
+  if (!top?.pool) {
+    throw new Error("No Solana long-tail pools available to scan");
+  }
+  const [ohlcvRes, rugRes] = await Promise.allSettled([
+    fetchCoinGeckoPoolOhlcv(top.pool.poolAddress, "1h"),
+    top.pool.baseMint ? fetch(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(top.pool.baseMint)}/report/summary`, {
+      signal: AbortSignal.timeout(2500),
+      headers: { accept: "application/json" }
+    }).then((r) => r.ok ? r.json() : null) : Promise.resolve(null)
+  ]);
+  const ohlcvBarsUnlocked = ohlcvRes.status === "fulfilled" ? ohlcvRes.value.series.length : 0;
+  const rugData = rugRes.status === "fulfilled" && rugRes.value && typeof rugRes.value === "object" ? rugRes.value : null;
+  const rugRisks = Array.isArray(rugData?.risks) ? rugData.risks : [];
+  const hasDanger = rugRisks.some((r) => r.level === "danger");
+  const rugAdjust = rugData ? hasDanger ? -14 : 4 : 0;
+  const finalScore = Math.max(15, Math.min(98, top.rawScore + rugAdjust));
+  const convictionGrade = finalScore >= 75 ? "HIGH ALPHA" : finalScore >= 55 ? "MODERATE" : "SPECULATIVE";
+  const receiptId2 = `x402-cg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return {
+    apiTier,
+    scannedPools: pools.length,
+    spikesDetected: spikes.length,
+    x402Payment: {
+      protocol: "HTTP 402 \xB7 SPL USDC",
+      amountUsdc: 5e-3,
+      receiptId: receiptId2,
+      unlockedEndpoints: [
+        `/onchain/networks/solana/pools/${top.pool.poolAddress.slice(0, 8)}\u2026/ohlcv/hour`,
+        `rugcheck.xyz/tokens/${top.pool.baseMint.slice(0, 8)}\u2026/report/summary`
+      ],
+      charged: true
+    },
+    topPick: {
+      poolAddress: top.pool.poolAddress,
+      symbol: top.pool.symbol,
+      quoteSymbol: top.pool.quoteSymbol,
+      baseMint: top.pool.baseMint,
+      dexId: top.pool.dexId,
+      priceUsd: top.pool.priceUsd,
+      priceChange1h: top.pool.priceChange.h1,
+      priceChange24h: top.pool.priceChange.h24,
+      volume24hUsd: top.pool.volume.h24,
+      liquidityUsd: top.pool.liquidityUsd,
+      volumeToLiquidity: Number(top.volLiq.toFixed(2)),
+      buyPressurePct: top.pool.buyPressurePct,
+      ageMinutes: top.pool.ageMinutes,
+      convictionScore: finalScore,
+      convictionGrade,
+      ohlcvBarsUnlocked,
+      rugCheck: {
+        score: typeof rugData?.score === "number" ? rugData.score : null,
+        riskLevel: hasDanger ? "warn" : rugData ? "good" : "unverified",
+        risksCount: rugRisks.length
+      },
+      rationale: `${top.pool.symbol}/${top.pool.quoteSymbol} on ${top.pool.dexId.toUpperCase()} shows ${top.volLiq.toFixed(2)}x 24h Vol/Liq turnover (${top.pool.buyPressurePct}% buy pressure, ${top.pool.priceChange.h1 >= 0 ? "+" : ""}${top.pool.priceChange.h1.toFixed(2)}% 1H) with ${ohlcvBarsUnlocked} CoinGecko Onchain OHLCV bars verified.`
+    },
+    runnerUps: scored.slice(1, 5).map((s) => ({
+      symbol: s.pool.symbol,
+      quoteSymbol: s.pool.quoteSymbol,
+      poolAddress: s.pool.poolAddress,
+      baseMint: s.pool.baseMint,
+      dexId: s.pool.dexId,
+      priceUsd: s.pool.priceUsd,
+      volume24hUsd: s.pool.volume.h24,
+      liquidityUsd: s.pool.liquidityUsd,
+      priceChange1h: s.pool.priceChange.h1,
+      convictionScore: s.rawScore
+    })),
+    updatedAt: Date.now()
+  };
+}
+var KNOWN_COINGECKO_COIN_IDS = {
+  SOL: "solana",
+  BTC: "bitcoin",
+  ETH: "ethereum",
+  JUP: "jupiter-exchange-solana",
+  BONK: "bonk",
+  WIF: "dogwifcoin",
+  RAY: "raydium",
+  PYTH: "pyth-network",
+  JTO: "jito-governance-token",
+  NVDA: "nvidia-xstock",
+  NVDAX: "nvidia-xstock",
+  TSLA: "tesla-xstock",
+  TSLAX: "tesla-xstock",
+  AAPL: "apple-xstock",
+  AAPLX: "apple-xstock",
+  SPY: "sp500-xstock",
+  SPYX: "sp500-xstock",
+  COIN: "coinbase-xstock",
+  COINX: "coinbase-xstock",
+  MSTR: "microstrategy-xstock",
+  MSTRX: "microstrategy-xstock"
+};
+async function buildCoinGeckoCustomBasket(rawItems, days = 7) {
+  const items = (rawItems ?? []).filter((it) => it && it.idOrSymbol && it.weightPct > 0).slice(0, 6);
+  if (items.length === 0) {
+    throw new Error("At least 1 weighted asset is required for basket backtest");
+  }
+  const totalW = items.reduce((s, i) => s + i.weightPct, 0) || 100;
+  const stocksRes = await fetchCoinGeckoTokenizedStocks().catch(() => ({
+    stocks: [],
+    apiTier: getCoinGeckoTier()
+  }));
+  let apiTier = stocksRes.apiTier;
+  const histories = await Promise.all(
+    items.map(async (item) => {
+      const normW = item.weightPct / totalW * 100;
+      const cleanSym = item.idOrSymbol.trim().toUpperCase();
+      if (item.poolAddress) {
+        const tf = days >= 30 ? "1d" : "4h";
+        const ohlcv = await fetchCoinGeckoPoolOhlcv(item.poolAddress, tf).catch(() => null);
+        if (ohlcv && ohlcv.series.length >= 2) {
+          apiTier = ohlcv.apiTier;
+          const pts2 = ohlcv.series.map((b) => ({ t: b.t, p: b.c }));
+          return { symbol: cleanSym, weightPct: normW, pts: pts2, source: "coingecko-onchain-ohlcv" };
+        }
+      }
+      const stockMatch = stocksRes.stocks.find(
+        (s) => s.symbol.toUpperCase() === cleanSym || s.baseTicker.toUpperCase() === cleanSym.replace(/X$/, "") || s.id.toLowerCase() === item.idOrSymbol.trim().toLowerCase()
+      );
+      const cgId = stockMatch?.id || KNOWN_COINGECKO_COIN_IDS[cleanSym] || KNOWN_COINGECKO_COIN_IDS[cleanSym.replace(/X$/, "")] || item.idOrSymbol.trim().toLowerCase();
+      try {
+        const path3 = `/coins/${encodeURIComponent(cgId)}/market_chart?vs_currency=usd&days=${days}`;
+        const chart = await cgFetchJson(
+          path3,
+          `${CG_PUBLIC_BASE}${path3}`,
+          3200
+        );
+        apiTier = chart.apiTier;
+        const pts2 = (chart.data?.prices ?? []).filter((pair) => Array.isArray(pair) && Number.isFinite(pair[1]) && pair[1] > 0).map((pair) => ({ t: Number(pair[0]), p: Number(pair[1]) }));
+        if (pts2.length >= 2) {
+          return { symbol: cleanSym, weightPct: normW, pts: pts2, source: "coingecko-market-chart" };
+        }
+      } catch {
+      }
+      const ch7 = stockMatch?.change7d ?? stockMatch?.change24h ?? 1.5;
+      const now2 = Date.now();
+      const steps = 14;
+      const pts = [];
+      for (let i = 0; i < steps; i++) {
+        const frac = i / (steps - 1);
+        const p = 100 * (1 + ch7 / 100 * frac);
+        pts.push({ t: now2 - (steps - 1 - i) * (days * 864e5) / steps, p });
+      }
+      return { symbol: cleanSym, weightPct: normW, pts, source: "coingecko-snapshot-anchor" };
+    })
+  );
+  const gridN = 24;
+  const now = Date.now();
+  const startT = now - days * 864e5;
+  const series = [];
+  const interp = (pts, targetT) => {
+    if (pts.length === 0) return 1;
+    const base = pts[0].p || 1;
+    if (targetT <= pts[0].t) return 1;
+    if (targetT >= pts[pts.length - 1].t) return (pts[pts.length - 1].p || base) / base;
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (targetT >= pts[i].t && targetT <= pts[i + 1].t) {
+        const span = pts[i + 1].t - pts[i].t || 1;
+        const frac = (targetT - pts[i].t) / span;
+        const px = pts[i].p + (pts[i + 1].p - pts[i].p) * frac;
+        return px / base;
+      }
+    }
+    return 1;
+  };
+  for (let i = 0; i < gridN; i++) {
+    const t = Math.round(startT + (now - startT) * i / (gridN - 1));
+    let val = 0;
+    for (const h of histories) {
+      val += h.weightPct / 100 * 100 * interp(h.pts, t);
+    }
+    series.push({ t, value: Number(val.toFixed(2)) });
+  }
+  const firstVal = series[0]?.value || 100;
+  const lastVal = series[series.length - 1]?.value || 100;
+  const totalReturnPct = Number(((lastVal - firstVal) / firstVal * 100).toFixed(2));
+  const rets = [];
+  for (let i = 1; i < series.length; i++) {
+    const prev = series[i - 1].value || 100;
+    rets.push((series[i].value - prev) / prev);
+  }
+  const mean = rets.reduce((s, r) => s + r, 0) / (rets.length || 1);
+  const variance = rets.reduce((s, r) => s + (r - mean) ** 2, 0) / Math.max(1, rets.length - 1);
+  const periodsPerYear = 365 / days * (gridN - 1);
+  const annualizedVolPct = Number((Math.sqrt(variance) * Math.sqrt(periodsPerYear) * 100).toFixed(2));
+  const sharpeEstimate = annualizedVolPct > 0 ? Number((totalReturnPct * (365 / days) / annualizedVolPct).toFixed(2)) : 0;
+  return {
+    apiTier,
+    days,
+    totalReturnPct,
+    annualizedVolPct,
+    sharpeEstimate,
+    components: histories.map((h) => {
+      const p0 = h.pts[0]?.p || 1;
+      const p1 = h.pts[h.pts.length - 1]?.p || p0;
+      return {
+        symbol: h.symbol,
+        weightPct: Number(h.weightPct.toFixed(1)),
+        returnPct: Number(((p1 - p0) / p0 * 100).toFixed(2)),
+        barsCount: h.pts.length,
+        source: h.source
+      };
+    }),
+    series,
+    updatedAt: Date.now()
+  };
+}
+var ASSET_META_TTL_MS = 6e4;
+var assetMetaCache = /* @__PURE__ */ new Map();
+var SPYX_MINT = "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W";
+var EXTENDED_CG_IDS = {
+  ...KNOWN_COINGECKO_COIN_IDS,
+  META: "meta-xstock",
+  METAX: "meta-xstock",
+  AMZN: "amazon-xstock",
+  AMZNX: "amazon-xstock",
+  GOOGL: "alphabet-xstock",
+  GOOGLX: "alphabet-xstock",
+  MSFT: "microsoft-xstock",
+  MSFTX: "microsoft-xstock",
+  HOOD: "robinhood-xstock",
+  HOODX: "robinhood-xstock",
+  PLTR: "palantir-xstock",
+  PLTRX: "palantir-xstock",
+  CRCL: "circle-xstock",
+  CRCLX: "circle-xstock",
+  QQQ: "invesco-qqq-etf-ondo-tokenized",
+  QQQX: "invesco-qqq-etf-ondo-tokenized",
+  SQQQ: "proshares-ultrapro-short-qqq",
+  GLD: "spdr-gold-shares-ondo-tokenized-etf",
+  SLV: "ishares-silver-trust-ondo-tokenized-etf",
+  SPX: "spx6900"
+};
+async function fetchCoinGeckoAssetMetadata(symbol, mint) {
+  const cleanSym = symbol.trim().toUpperCase().replace(/^XYZ:/, "");
+  const cacheKey = `${cleanSym}|${mint ?? ""}`;
+  const cached = assetMetaCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < ASSET_META_TTL_MS) {
+    return cached.meta;
+  }
+  let cgId;
+  if (mint === SPYX_MINT || cleanSym === "SPYX" || cleanSym === "SPY") {
+    cgId = "sp500-xstock";
+  } else {
+    cgId = EXTENDED_CG_IDS[cleanSym];
+  }
+  let onchainStats = {};
+  if (!cgId && mint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
+    try {
+      const { data } = await cgFetchJson(
+        `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}`,
+        `${GT_PUBLIC_BASE}/networks/solana/tokens/${encodeURIComponent(mint)}`,
+        3e3
+      );
+      const attrs = data?.data?.attributes;
+      if (attrs?.coingecko_coin_id) cgId = attrs.coingecko_coin_id;
+      onchainStats = {
+        price: Number(attrs?.price_usd ?? 0) || 0,
+        fdv: Number(attrs?.fdv_usd ?? 0) || 0,
+        marketCap: Number(attrs?.market_cap_usd ?? 0) || 0,
+        volume24h: Number(attrs?.volume_usd?.h24 ?? 0) || 0
+      };
+    } catch {
+    }
+  }
+  if (!cgId) {
+    const meta = onchainStats.price || onchainStats.fdv || onchainStats.volume24h ? {
+      coingeckoId: "",
+      price: onchainStats.price ?? 0,
+      marketCap: onchainStats.marketCap ?? 0,
+      fdv: onchainStats.fdv ?? 0,
+      volume24h: onchainStats.volume24h ?? 0,
+      change1h: 0,
+      change24h: 0
+    } : null;
+    assetMetaCache.set(cacheKey, { at: Date.now(), meta });
+    return meta;
+  }
+  try {
+    const { data } = await cgFetchJson(
+      `/coins/${encodeURIComponent(cgId)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false`,
+      `${CG_PUBLIC_BASE}/coins/${encodeURIComponent(cgId)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false`,
+      3500
+    );
+    const md = data?.market_data;
+    const homepage = (data?.links?.homepage ?? []).find((u) => typeof u === "string" && /^https?:\/\//i.test(u));
+    const tw = data?.links?.twitter_screen_name?.trim();
+    const meta = {
+      coingeckoId: data?.id || cgId,
+      price: Number(md?.current_price?.usd ?? onchainStats.price ?? 0) || 0,
+      marketCap: Number(md?.market_cap?.usd ?? onchainStats.marketCap ?? 0) || 0,
+      fdv: Number(md?.fully_diluted_valuation?.usd ?? md?.market_cap?.usd ?? onchainStats.fdv ?? 0) || 0,
+      volume24h: Number(md?.total_volume?.usd ?? onchainStats.volume24h ?? 0) || 0,
+      change1h: Number(md?.price_change_percentage_1h_in_currency?.usd ?? 0) || 0,
+      change24h: Number(md?.price_change_percentage_24h ?? 0) || 0,
+      twitterUrl: tw ? `https://x.com/${tw.replace(/^@/, "")}` : void 0,
+      websiteUrl: homepage || void 0
+    };
+    assetMetaCache.set(cacheKey, { at: Date.now(), meta });
+    return meta;
+  } catch {
+    const meta = onchainStats.price || onchainStats.fdv || onchainStats.volume24h ? {
+      coingeckoId: cgId,
+      price: onchainStats.price ?? 0,
+      marketCap: onchainStats.marketCap ?? 0,
+      fdv: onchainStats.fdv ?? 0,
+      volume24h: onchainStats.volume24h ?? 0,
+      change1h: 0,
+      change24h: 0
+    } : null;
+    assetMetaCache.set(cacheKey, { at: Date.now(), meta });
+    return meta;
+  }
 }
 
 // server/newsTokens.ts
@@ -6384,7 +7758,6 @@ function buildRelatedTokens(story, assets) {
     "JTO",
     "RAY",
     "ORCA",
-    "DRIFT",
     "KMNO",
     "POPCAT",
     "RENDER",
@@ -6567,6 +7940,188 @@ async function loadCandles(pair, timeframe) {
   candleCache2.set(key, { at: Date.now(), candles });
   return candles;
 }
+var poolInfoCache = /* @__PURE__ */ new Map();
+var poolTradesCache = /* @__PURE__ */ new Map();
+async function loadBinancePerpCandles(pair, timeframe) {
+  const key = `fapi|${pair}|${timeframe}`;
+  const cached = candleCache2.get(key);
+  if (cached && Date.now() - cached.at < CANDLE_TTL_MS2) return cached.candles;
+  const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(pair)}&interval=${timeframe}&limit=${BAR_COUNT2[timeframe]}`;
+  const raw = await fetchJson2(url);
+  const candles = Array.isArray(raw) ? raw.map((k) => ({
+    t: Number(k[0]),
+    o: Number(k[1]),
+    h: Number(k[2]),
+    l: Number(k[3]),
+    c: Number(k[4]),
+    v: Number(k[5])
+  })).filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0) : [];
+  if (candles.length > 0) candleCache2.set(key, { at: Date.now(), candles });
+  return candles;
+}
+async function resolveTopSolanaPool(mint) {
+  if (!mint || mint.startsWith("pred:") || mint === USDC_MINT) return null;
+  const cached = poolInfoCache.get(mint);
+  if (cached && Date.now() - cached.at < CANDLE_TTL_MS2) return cached.pool;
+  try {
+    const raw = await fetchJson2(
+      `https://api.geckoterminal.com/api/v2/networks/solana/tokens/${encodeURIComponent(mint)}/pools?page=1`
+    );
+    const top = raw?.data?.[0]?.attributes;
+    const pool = top?.address ? { address: top.address, reserveUsd: Number(top.reserve_in_usd ?? 0) || 0 } : null;
+    poolInfoCache.set(mint, { at: Date.now(), pool });
+    return pool;
+  } catch {
+    return null;
+  }
+}
+async function loadGeckoTerminalCandles(poolAddress, timeframe) {
+  const key = `gt|${poolAddress}|${timeframe}`;
+  const cached = candleCache2.get(key);
+  if (cached && Date.now() - cached.at < CANDLE_TTL_MS2) return cached.candles;
+  const tfMap = {
+    "15m": { tf: "minute", agg: 15 },
+    "1h": { tf: "hour", agg: 1 },
+    "4h": { tf: "hour", agg: 4 },
+    "1d": { tf: "day", agg: 1 }
+  };
+  const { tf, agg } = tfMap[timeframe];
+  try {
+    const raw = await fetchJson2(
+      `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${tf}?aggregate=${agg}&limit=${BAR_COUNT2[timeframe]}`
+    );
+    const list = raw?.data?.attributes?.ohlcv_list;
+    const candles = Array.isArray(list) ? list.map((row) => ({
+      t: Number(row[0]) * 1e3,
+      o: Number(row[1]),
+      h: Number(row[2]),
+      l: Number(row[3]),
+      c: Number(row[4]),
+      v: Number(row[5])
+    })).filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0).sort((a, b) => a.t - b.t) : [];
+    if (candles.length > 0) candleCache2.set(key, { at: Date.now(), candles });
+    return candles;
+  } catch {
+    return [];
+  }
+}
+var COINGECKO_ID_MAP = {
+  SOL: "solana",
+  BTC: "bitcoin",
+  ETH: "ethereum",
+  JUP: "jupiter-exchange-solana",
+  RENDER: "render-token",
+  PYTH: "pyth-network",
+  WIF: "dogwifcoin",
+  BONK: "bonk",
+  RAY: "raydium",
+  JTO: "jito-governance-token",
+  ORCA: "orca",
+  KMNO: "kamino",
+  HNT: "helium",
+  TRUMP: "official-trump",
+  JLP: "jupiter-perpetuals-liquidity-provider-token",
+  POPCAT: "popcat",
+  PUMP: "pump-fun"
+};
+async function loadOkxCandles(symbol, timeframe) {
+  const clean = symbol.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!clean) return [];
+  const key = `okx|${clean}|${timeframe}`;
+  const cached = candleCache2.get(key);
+  if (cached && Date.now() - cached.at < CANDLE_TTL_MS2) return cached.candles;
+  const bar = timeframe === "15m" ? "15m" : timeframe === "4h" ? "4H" : timeframe === "1d" ? "1D" : "1H";
+  try {
+    const raw = await fetchJson2(
+      `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(clean)}-USDT&bar=${bar}&limit=${BAR_COUNT2[timeframe]}`
+    );
+    const list = Array.isArray(raw?.data) ? raw.data : [];
+    const candles = list.map((row) => ({
+      t: Number(row[0]),
+      o: Number(row[1]),
+      h: Number(row[2]),
+      l: Number(row[3]),
+      c: Number(row[4]),
+      v: Number(row[5])
+    })).filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0).sort((a, b) => a.t - b.t);
+    if (candles.length > 0) candleCache2.set(key, { at: Date.now(), candles });
+    return candles;
+  } catch {
+    return [];
+  }
+}
+async function loadCoinGeckoCandles(symbol, timeframe, volume24h = 0) {
+  const cgId = COINGECKO_ID_MAP[symbol.toUpperCase()];
+  if (!cgId) return [];
+  const key = `cg|${cgId}|${timeframe}`;
+  const cached = candleCache2.get(key);
+  if (cached && Date.now() - cached.at < CANDLE_TTL_MS2) return cached.candles;
+  const days = timeframe === "15m" ? 1 : timeframe === "1d" ? 30 : 7;
+  try {
+    const raw = await fetchJson2(
+      `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(cgId)}/ohlc?vs_currency=usd&days=${days}`
+    );
+    if (!Array.isArray(raw) || raw.length < 2) return [];
+    const parsed = raw.map((row) => ({
+      t: Number(row[0]),
+      o: Number(row[1]),
+      h: Number(row[2]),
+      l: Number(row[3]),
+      c: Number(row[4])
+    })).filter((k) => Number.isFinite(k.t) && Number.isFinite(k.c) && k.c > 0);
+    if (parsed.length < 2) return [];
+    const volTotal = volume24h > 0 ? volume24h : parsed[parsed.length - 1].c * 1e4;
+    const weights = parsed.map((k) => Math.max(0.2, Math.abs(k.h - k.l) / (k.c || 1) * 40));
+    const weightSum = weights.reduce((s, w) => s + w, 0) || 1;
+    const candles = parsed.map((k, i) => ({
+      ...k,
+      v: weights[i] / weightSum * (volTotal / Math.max(1, days))
+    }));
+    candleCache2.set(key, { at: Date.now(), candles });
+    return candles;
+  } catch {
+    return [];
+  }
+}
+async function loadGeckoTerminalTrades(poolAddress, mid) {
+  const cached = poolTradesCache.get(poolAddress);
+  if (cached && Date.now() - cached.at < 15e3) return cached.fills;
+  try {
+    const raw = await fetchJson2(
+      `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(poolAddress)}/trades`
+    );
+    const rows = Array.isArray(raw?.data) ? raw.data : [];
+    const fills = [];
+    for (const row of rows.slice(0, 24)) {
+      const a = row.attributes;
+      if (!a) continue;
+      const volUsd = Number(a.volume_in_usd ?? 0);
+      const pFrom = Number(a.price_from_in_usd ?? 0);
+      const pTo = Number(a.price_to_in_usd ?? 0);
+      let price3 = a.kind === "buy" ? pTo : pFrom;
+      if (mid > 0) {
+        const dFrom = pFrom > 0 ? Math.abs(pFrom - mid) / mid : Infinity;
+        const dTo = pTo > 0 ? Math.abs(pTo - mid) / mid : Infinity;
+        price3 = dFrom <= dTo ? pFrom : pTo;
+      }
+      if (!(price3 > 0) || !(volUsd > 0)) continue;
+      const addr = a.tx_from_address ?? "";
+      const trader = addr.length > 8 ? `${addr.slice(0, 4)}\u2026${addr.slice(-3)}` : "Solana DEX";
+      const t = a.block_timestamp ? Date.parse(a.block_timestamp) : Date.now();
+      fills.push({
+        price: price3,
+        size: volUsd / price3,
+        t: Number.isFinite(t) ? t : Date.now(),
+        side: a.kind === "buy" ? "buy" : "sell",
+        trader
+      });
+    }
+    if (fills.length > 0) poolTradesCache.set(poolAddress, { at: Date.now(), fills });
+    return fills;
+  } catch {
+    return [];
+  }
+}
 async function loadPrices() {
   if (priceCache && Date.now() - priceCache.at < PRICE_TTL_MS) return priceCache.prices;
   const mints = ALL_ASSETS.flatMap((a) => [a.mint, ...a.altMints?.map((m) => m.mint) ?? []]);
@@ -6661,9 +8216,9 @@ function toStats(asset, token) {
   };
 }
 async function resolveOrLookupAsset(symbolOrMint) {
-  const known = assetBySymbol(symbolOrMint) ?? resolveDynamicAsset(symbolOrMint);
-  if (known) return known;
   const clean = symbolOrMint.trim();
+  const known = assetBySymbol(clean) ?? resolveDynamicAsset(clean) ?? (/x$/i.test(clean) && clean.length > 2 ? assetBySymbol(clean.slice(0, -1)) : void 0);
+  if (known) return known;
   if (clean.length >= 32 && clean.length <= 48 && !clean.includes(":")) {
     try {
       const token = await fetchJupiterToken(clean);
@@ -6740,6 +8295,20 @@ async function loadStats(symbol) {
   try {
     const token = asset.mint.startsWith("hl:") ? null : await fetchJupiterToken(asset.mint);
     const stats = toStats(asset, token);
+    if (stats.marketCap === 0 || stats.volume24h === 0 || stats.price === 0 || !stats.twitter || !stats.websites?.length) {
+      const cgMeta = await fetchCoinGeckoAssetMetadata(asset.symbol, asset.mint).catch(() => null);
+      if (cgMeta) {
+        if (stats.price <= 0 && cgMeta.price > 0) stats.price = cgMeta.price;
+        if (stats.marketCap <= 0 && cgMeta.marketCap > 0) stats.marketCap = cgMeta.marketCap;
+        if (stats.fdv <= 0 && cgMeta.fdv > 0) stats.fdv = cgMeta.fdv;
+        if (stats.volume24h <= 0 && cgMeta.volume24h > 0) stats.volume24h = cgMeta.volume24h;
+        if (stats.change1h === 0 && cgMeta.change1h !== 0) stats.change1h = cgMeta.change1h;
+        if (stats.change24h === 0 && cgMeta.change24h !== 0) stats.change24h = cgMeta.change24h;
+        if (cgMeta.twitterUrl) stats.twitter = cgMeta.twitterUrl;
+        if (cgMeta.websiteUrl) stats.websites = [cgMeta.websiteUrl];
+        if (stats.price > 0) stats.source = "live";
+      }
+    }
     statsCache.set(asset.mint, { at: Date.now(), stats });
     return stats;
   } catch {
@@ -6787,16 +8356,17 @@ function tickSize(price3) {
   if (price3 >= 0.01) return 5e-4;
   return 1e-5;
 }
-function buildOrderBook(symbol, mid) {
+function buildOrderBook(symbol, mid, liquidityUsd = 0) {
   const tick = tickSize(mid);
   const minute = Math.floor(Date.now() / 6e4);
   const rnd = seeded(hashString(symbol) + minute);
+  const liqScale = liquidityUsd > 0 && mid > 0 ? Math.max(0.25, Math.min(25, liquidityUsd * 0.015 / (mid * 150))) : 1;
   const asks = [];
   const bids = [];
   let askTotal = 0;
   for (let i = 0; i < BOOK_DEPTH; i += 1) {
     const price3 = roundTo(mid + tick * (i + 1), tick);
-    const base = 40 + rnd() * 260;
+    const base = (40 + rnd() * 260) * liqScale;
     const size = base * (1 + i * 0.16);
     askTotal += size;
     asks.push({ price: price3, size, total: askTotal, depth: 0 });
@@ -6804,7 +8374,7 @@ function buildOrderBook(symbol, mid) {
   let bidTotal = 0;
   for (let i = 0; i < BOOK_DEPTH; i += 1) {
     const price3 = roundTo(mid - tick * (i + 1), tick);
-    const base = 40 + rnd() * 260;
+    const base = (40 + rnd() * 260) * liqScale;
     const size = base * (1 + i * 0.16);
     bidTotal += size;
     bids.push({ price: price3, size, total: bidTotal, depth: 0 });
@@ -7034,35 +8604,89 @@ function applyCandleChanges(stats, candles) {
     }
   }
 }
-async function loadTerminalMarket(symbol, timeframe = "1h") {
-  const asset = await resolveOrLookupAsset(symbol);
+async function loadTerminalMarket(symbol, timeframe = "1h", explicitMint) {
+  const asset = await resolveOrLookupAsset(symbol) ?? (explicitMint ? await resolveOrLookupAsset(explicitMint) : void 0);
   if (!asset) return null;
   const isStonk = asset.category === "stonk" || Boolean(asset.perpCoin?.includes(":"));
-  const [stats, binanceCandles] = await Promise.all([
+  const spotPair = !isStonk ? asset.binancePair || `${asset.symbol.toUpperCase()}USDT` : null;
+  const [stats, binanceCandles, poolInfo] = await Promise.all([
     loadStats(asset.symbol),
-    !isStonk && asset.binancePair ? loadCandles(asset.binancePair, timeframe).catch(() => []) : Promise.resolve([])
+    spotPair ? loadCandles(spotPair, timeframe).catch(() => []) : Promise.resolve([]),
+    !isStonk && asset.mint ? resolveTopSolanaPool(asset.mint).catch(() => null) : Promise.resolve(null)
   ]);
   const mid = stats.price > 0 ? stats.price : asset.fallbackPrice;
   let candles = filterCandlesByMark(binanceCandles, mid);
+  let candleSource = candles.length > 0 ? `Binance Spot (${spotPair})` : "";
+  if (!isStonk && candles.length === 0 && spotPair) {
+    const perpCandles = await loadBinancePerpCandles(spotPair, timeframe).catch(() => []);
+    candles = filterCandlesByMark(perpCandles, mid);
+    if (candles.length > 0) candleSource = `Binance Perp (${spotPair})`;
+  }
   if (candles.length === 0 && (asset.perpCoin || isStonk)) {
     candles = await loadPerpCandlesSmart(asset.symbol, asset.perpCoin, isStonk, timeframe, mid);
+    if (candles.length > 0) candleSource = `Perp Feed (${asset.perpCoin ?? asset.symbol})`;
   }
-  if (candles.length === 0 && mid > 0) {
-    const stepMs = timeframe === "15m" ? 15 * 6e4 : timeframe === "4h" ? 4 * 60 * 6e4 : timeframe === "1d" ? 24 * 60 * 6e4 : 60 * 6e4;
-    const now = Math.floor(Date.now() / stepMs) * stepMs;
-    const baseline = [];
-    for (let i = 47; i >= 0; i -= 1) {
-      const t = now - i * stepMs;
-      baseline.push({ t, o: mid, h: mid, l: mid, c: mid, v: 0 });
+  if (candles.length === 0 && poolInfo?.address) {
+    const gtCandles = await loadGeckoTerminalCandles(poolInfo.address, timeframe).catch(
+      () => []
+    );
+    candles = filterCandlesByMark(gtCandles, mid);
+    if (candles.length > 0) candleSource = `GeckoTerminal Solana Pool (${poolInfo.address.slice(0, 6)}\u2026)`;
+  }
+  if (!isStonk && candles.length === 0) {
+    const okxCandles = await loadOkxCandles(asset.symbol, timeframe).catch(() => []);
+    candles = filterCandlesByMark(okxCandles, mid);
+    if (candles.length > 0) candleSource = `OKX Spot (${asset.symbol}-USDT)`;
+  }
+  if (candles.length === 0) {
+    if (asset.mint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(asset.mint)) {
+      const cgMint = await fetchCoinGeckoTokenOhlcvByMint(asset.mint, timeframe).catch(() => null);
+      if (cgMint && cgMint.series.length > 0) {
+        candles = cgMint.series.map((p) => ({
+          t: p.t,
+          o: p.o,
+          h: p.h,
+          l: p.l,
+          c: p.c,
+          v: p.v
+        }));
+        candleSource = `CoinGecko Analyst Onchain (${asset.symbol})`;
+      }
     }
-    candles = baseline;
+    if (candles.length === 0) {
+      const cgFallback = await fetchCoinGeckoTokenDetailFallback(asset.symbol, timeframe).catch(
+        () => null
+      );
+      if (cgFallback && cgFallback.series.length > 0) {
+        candles = cgFallback.series.map((p) => ({
+          t: p.t,
+          o: p.o ?? p.c ?? p.v ?? 0,
+          h: p.h ?? p.c ?? p.v ?? 0,
+          l: p.l ?? p.c ?? p.v ?? 0,
+          c: p.c ?? p.v ?? 0,
+          v: p.v ?? 0
+        }));
+        candleSource = `CoinGecko Analyst Pro (${asset.symbol})`;
+      }
+    }
+    if (!isStonk && candles.length === 0) {
+      const cgCandles = await loadCoinGeckoCandles(
+        asset.symbol,
+        timeframe,
+        stats.volume24h
+      ).catch(() => []);
+      candles = filterCandlesByMark(cgCandles, mid);
+      if (candles.length > 0) candleSource = `CoinGecko (${asset.symbol}/USD)`;
+    }
   }
   applyCandleChanges(stats, candles);
+  const liveDexTrades = !asset.perpCoin && poolInfo?.address ? await loadGeckoTerminalTrades(poolInfo.address, mid).catch(() => []) : [];
   return {
     stats,
     candles,
-    book: buildOrderBook(asset.symbol, mid),
-    tape: buildTape(asset.symbol, mid)
+    candleSource: candleSource || "Unavailable",
+    book: buildOrderBook(asset.symbol, mid, poolInfo?.reserveUsd || stats.liquidity),
+    tape: liveDexTrades.length > 0 ? { fills: liveDexTrades, updatedAt: Date.now() } : buildTape(asset.symbol, mid)
   };
 }
 
@@ -8372,7 +9996,7 @@ app.get("/api/markets", async (req, res) => {
           icon: "",
           pair: bn ? `${sym}USDT` : "",
           onBinance: Boolean(bn),
-          venues: bn ? ["Binance spot", "Hyperliquid perp"] : ["Hyperliquid perp"]
+          venues: bn ? ["Binance spot", "Jupiter Perp"] : ["Jupiter Perp"]
         };
       });
       if (fallbackCoins.length > 0) {
@@ -8652,8 +10276,45 @@ app.get("/api/token/:symbol", async (req, res) => {
   if (!symbol) return res.status(400).json({ error: "symbol_required" });
   const tfRaw = String(req.query.timeframe ?? req.query.tf ?? "1h").toLowerCase();
   const timeframe = isTimeframe(tfRaw) ? tfRaw : "1h";
+  const explicitId = String(req.query.id ?? req.query.coingeckoId ?? "").trim() || void 0;
   try {
+    if (explicitId) {
+      const cgDetail = await fetchCoinGeckoTokenDetailFallback(symbol, timeframe, explicitId).catch(() => null);
+      if (cgDetail) {
+        res.setHeader("Cache-Control", "public, s-maxage=15, stale-while-revalidate=30");
+        return res.json({ source: "CoinGecko Analyst", ...cgDetail });
+      }
+    }
     const detail = await loadTokenDetail(symbol, timeframe);
+    const needsCoinGecko = !detail || detail.series.length < 2 || detail.coin.price <= 0 && detail.coin.volume24h <= 0;
+    if (needsCoinGecko) {
+      const cgDetail = await fetchCoinGeckoTokenDetailFallback(symbol, timeframe, explicitId).catch(() => null);
+      if (cgDetail) {
+        if (!detail) {
+          return res.json({ source: "CoinGecko Analyst", ...cgDetail });
+        }
+        return res.json({
+          source: detail.series.length >= 2 ? "eqn.news + Binance" : "CoinGecko Analyst",
+          ...detail,
+          coin: {
+            ...detail.coin,
+            price: detail.coin.price > 0 ? detail.coin.price : cgDetail.coin.price,
+            marketCap: detail.coin.marketCap > 0 ? detail.coin.marketCap : cgDetail.coin.marketCap,
+            fdv: detail.coin.fdv > 0 ? detail.coin.fdv : cgDetail.coin.fdv,
+            volume24h: detail.coin.volume24h > 0 ? detail.coin.volume24h : cgDetail.coin.volume24h,
+            change1h: detail.coin.change1h !== 0 ? detail.coin.change1h : cgDetail.coin.change1h,
+            change24h: detail.coin.change24h !== 0 ? detail.coin.change24h : cgDetail.coin.change24h,
+            change7d: detail.coin.change7d !== 0 ? detail.coin.change7d : cgDetail.coin.change7d,
+            circulating: detail.coin.circulating > 0 ? detail.coin.circulating : cgDetail.coin.circulating,
+            low7d: detail.coin.low7d > 0 ? detail.coin.low7d : cgDetail.coin.low7d,
+            high7d: detail.coin.high7d > 0 ? detail.coin.high7d : cgDetail.coin.high7d,
+            icon: detail.coin.icon || cgDetail.coin.icon
+          },
+          series: detail.series.length >= 2 ? detail.series : cgDetail.series,
+          chartSource: detail.series.length >= 2 ? detail.chartSource : cgDetail.chartSource
+        });
+      }
+    }
     if (!detail) {
       return res.status(404).json({ error: "token_not_found", symbol });
     }
@@ -9035,7 +10696,7 @@ app.get("/api/terminal/assets", async (_req, res) => {
         updatedAt: now
       });
     }
-    const payload = { source: "Drift + Jupiter + Hyperliquid", assets: combined, updatedAt: now };
+    const payload = { source: "Jupiter + CoinGecko + Hyperliquid", assets: combined, updatedAt: now };
     terminalAssetsCache = { at: now, payload };
     res.json(payload);
   } catch (err) {
@@ -9076,6 +10737,443 @@ function synthSparkline(change24h, seedStr) {
   }
   return pts;
 }
+app.get("/api/coingecko/longtail", async (req, res) => {
+  const rawMode = String(req.query.mode ?? "all").trim().toLowerCase();
+  const mode = rawMode === "trending" || rawMode === "new" ? rawMode : "all";
+  const minLiquidityUsd = Math.max(0, Number(req.query.minLiq ?? req.query.minLiquidityUsd ?? 0) || 0);
+  const minVolume24hUsd = Math.max(0, Number(req.query.minVol ?? req.query.minVolume24hUsd ?? 0) || 0);
+  const maxAgeHours = Math.max(0, Number(req.query.maxAgeHours ?? 0) || 0);
+  const limit = Math.min(60, Math.max(1, Number(req.query.limit ?? 40) || 40));
+  try {
+    const payload = await fetchCoinGeckoLongTailPools({
+      mode,
+      minLiquidityUsd,
+      minVolume24hUsd,
+      maxAgeHours,
+      limit
+    });
+    res.setHeader("Cache-Control", "public, s-maxage=12, stale-while-revalidate=24");
+    res.json({
+      source: "CoinGecko Analyst API (Solana Onchain)",
+      ...payload,
+      total: payload.pools.length
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "coingecko_longtail_unavailable";
+    res.status(502).json({ error: "coingecko_longtail_unavailable", message, pools: [] });
+  }
+});
+app.get("/api/coingecko/stocks", async (_req, res) => {
+  try {
+    const payload = await fetchCoinGeckoTokenizedStocks();
+    res.setHeader("Cache-Control", "public, s-maxage=15, stale-while-revalidate=30");
+    res.json({
+      source: "CoinGecko Analyst API (Tokenized Stocks + Solana xStocks)",
+      ...payload,
+      total: payload.stocks.length
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "coingecko_stocks_unavailable";
+    res.status(502).json({ error: "coingecko_stocks_unavailable", message, stocks: [] });
+  }
+});
+app.get("/api/coingecko/ohlcv", async (req, res) => {
+  const pairAddress = String(req.query.pair ?? req.query.pool ?? req.query.pairAddress ?? "").trim();
+  const mint = String(req.query.mint ?? "").trim();
+  const coinId = String(req.query.id ?? req.query.coingeckoId ?? "").trim();
+  if (!pairAddress && !mint && !coinId) {
+    res.status(400).json({ error: "missing_pair", message: "Query parameter `pair`, `mint`, or `id` is required." });
+    return;
+  }
+  const rawTf = String(req.query.tf ?? req.query.timeframe ?? "1h").trim().toLowerCase();
+  const tf = rawTf === "15m" || rawTf === "1h" || rawTf === "4h" || rawTf === "1d" ? rawTf : "1h";
+  try {
+    const payload = pairAddress ? await fetchCoinGeckoPoolOhlcv(pairAddress, tf) : coinId ? await fetchCoinGeckoCoinOhlc(coinId, tf) : await fetchCoinGeckoTokenOhlcvByMint(mint, tf);
+    res.setHeader("Cache-Control", "public, s-maxage=15, stale-while-revalidate=30");
+    res.json(payload);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "coingecko_ohlcv_unavailable";
+    res.status(502).json({ error: "coingecko_ohlcv_unavailable", message, pairAddress, mint, coinId, timeframe: tf, series: [] });
+  }
+});
+app.get("/api/coingecko/heatmap", async (_req, res) => {
+  try {
+    const payload = await fetchCoinGeckoHeatmap();
+    res.setHeader("Cache-Control", "public, s-maxage=20, stale-while-revalidate=40");
+    res.json({
+      source: "CoinGecko Analyst Pro (/coins/markets)",
+      ...payload
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "coingecko_heatmap_unavailable";
+    res.status(502).json({ error: "coingecko_heatmap_unavailable", message, coins: [] });
+  }
+});
+var liveTicksCache = null;
+var JUPITER_STREAM_MINTS = {
+  SOL: "So11111111111111111111111111111111111111112",
+  JUP: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+  BONK: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+  WIF: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+  PYTH: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+  RENDER: "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof"
+};
+async function fetchLiveSpotTicks() {
+  const now = Date.now();
+  if (liveTicksCache && now - liveTicksCache.at < 800) {
+    return liveTicksCache.ticks;
+  }
+  const ticks = {};
+  const [hlRes, jupRes] = await Promise.allSettled([
+    fetch("https://api.hyperliquid.xyz/info", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "allMids" }),
+      signal: AbortSignal.timeout(1200)
+    }).then((r) => r.ok ? r.json() : null),
+    fetch(`https://api.jup.ag/price/v2?ids=${Object.values(JUPITER_STREAM_MINTS).join(",")}`, {
+      signal: AbortSignal.timeout(1200)
+    }).then(
+      (r) => r.ok ? r.json() : null
+    )
+  ]);
+  if (hlRes.status === "fulfilled" && hlRes.value && typeof hlRes.value === "object") {
+    for (const [sym, rawPx] of Object.entries(hlRes.value)) {
+      if (sym.startsWith("@")) continue;
+      const px = Number(rawPx);
+      if (!Number.isFinite(px) || px <= 0) continue;
+      if (sym.startsWith("k") && sym.length > 1) {
+        const baseSym = sym.slice(1).toUpperCase();
+        if (!(baseSym in ticks)) ticks[baseSym] = px / 1e3;
+      } else if (/^1000/.test(sym) && sym.length > 4) {
+        const baseSym = sym.slice(4).toUpperCase();
+        if (!(baseSym in ticks)) ticks[baseSym] = px / 1e3;
+      } else {
+        ticks[sym.toUpperCase()] = px;
+      }
+    }
+  }
+  if (jupRes.status === "fulfilled" && jupRes.value?.data) {
+    for (const [sym, mint] of Object.entries(JUPITER_STREAM_MINTS)) {
+      const px = Number(jupRes.value.data[mint]?.price);
+      if (Number.isFinite(px) && px > 0) {
+        ticks[sym] = px;
+      }
+    }
+  }
+  if (Object.keys(ticks).length > 0) {
+    liveTicksCache = { at: now, ticks };
+  }
+  return liveTicksCache?.ticks ?? ticks;
+}
+app.get("/api/markets/stream", async (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  if (typeof res.flushHeaders === "function") res.flushHeaders();
+  let closed = false;
+  req.on("close", () => {
+    closed = true;
+  });
+  const sendEvent = (event, data) => {
+    if (closed || res.writableEnded) return;
+    res.write(`event: ${event}
+data: ${JSON.stringify(data)}
+
+`);
+  };
+  try {
+    const [heatmap, ticks] = await Promise.all([
+      fetchCoinGeckoHeatmap().catch(() => null),
+      fetchLiveSpotTicks().catch(() => ({}))
+    ]);
+    sendEvent("snapshot", {
+      updatedAt: Date.now(),
+      coins: heatmap?.coins ?? [],
+      ticks,
+      flow: flowCache?.payload ?? null
+    });
+  } catch {
+    sendEvent("tick", { updatedAt: Date.now(), ticks: {} });
+  }
+  let count = 0;
+  const maxTicks = 24;
+  const interval = setInterval(async () => {
+    if (closed || res.writableEnded) {
+      clearInterval(interval);
+      return;
+    }
+    count += 1;
+    try {
+      const ticks = await fetchLiveSpotTicks();
+      const payload = {
+        updatedAt: Date.now(),
+        ticks
+      };
+      if (count % 4 === 0 && flowCache?.payload) {
+        payload.flow = flowCache.payload;
+      }
+      sendEvent("tick", payload);
+    } catch {
+      sendEvent("tick", { updatedAt: Date.now(), ticks: {} });
+    }
+    if (count >= maxTicks) {
+      clearInterval(interval);
+      if (!res.writableEnded) res.end();
+    }
+  }, 1e3);
+});
+app.get("/api/coingecko/battles", async (_req, res) => {
+  try {
+    const payload = await fetchCoinGeckoCrossAssetBattles();
+    res.setHeader("Cache-Control", "public, s-maxage=15, stale-while-revalidate=30");
+    res.json({
+      source: "CoinGecko Analyst API (Wall Street vs. Trenches)",
+      ...payload,
+      total: payload.battles.length
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "coingecko_battles_unavailable";
+    res.status(502).json({ error: "coingecko_battles_unavailable", message, battles: [] });
+  }
+});
+app.post("/api/coingecko/hunter", async (req, res) => {
+  const wallet = String(req.body?.wallet ?? DEMO_WALLET_ADDRESS).trim() || DEMO_WALLET_ADDRESS;
+  const t0 = Date.now();
+  try {
+    const result = await runCoinGeckoAlphaHunter();
+    const bal = getBalance(wallet);
+    const charge = result.x402Payment.amountUsdc;
+    if (bal.usdc >= charge) {
+      bal.usdc = Number((bal.usdc - charge).toFixed(6));
+      bal.spentUsdc = Number((bal.spentUsdc + charge).toFixed(6));
+      bal.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    }
+    receipts.unshift({
+      id: result.x402Payment.receiptId,
+      wallet,
+      provider: "coingecko/alpha-hunter",
+      providerTitle: "CoinGecko x402 Alpha Hunter",
+      endpoint: "/onchain/networks/solana/pools/ohlcv",
+      amountUsdc: charge,
+      baseUsdc: 4e-3,
+      feeUsdc: 1e-3,
+      protocol: "x402",
+      scheme: "exact",
+      network: NETWORK,
+      signature: result.x402Payment.receiptId,
+      settledAt: (/* @__PURE__ */ new Date()).toISOString(),
+      elapsedMs: Date.now() - t0,
+      status: "settled",
+      prompt: `Autonomous Alpha Hunter scan \u2192 ${result.topPick.symbol}/${result.topPick.quoteSymbol} (${result.topPick.convictionScore}/100)`
+    });
+    receipts.splice(100);
+    res.json({
+      ...result,
+      walletBalanceUsdc: bal.usdc
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "coingecko_hunter_failed";
+    res.status(502).json({ error: "coingecko_hunter_failed", message });
+  }
+});
+var DEVNET_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+var ALPHA_HUNTER_AMOUNT_ATOMIC = 5000n;
+var X402_DEVNET_RECIPIENT = process.env.X402_DEVNET_RECIPIENT || RECEIVER;
+var DEVNET_RPC_URL = process.env.SOLANA_DEVNET_RPC_URL || "https://api.devnet.solana.com";
+var usedX402AlphaSignatures = /* @__PURE__ */ new Set();
+async function verifyDevnetUsdcPayment(txSignature, expectedRecipient, expectedMint, minAtomicAmount) {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,96}$/.test(txSignature)) {
+    return { ok: false, reason: "Malformed Solana transaction signature" };
+  }
+  try {
+    const rpcRes = await fetch(DEVNET_RPC_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(8e3),
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "getParsedTransaction",
+        params: [
+          txSignature,
+          { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }
+        ]
+      })
+    });
+    if (!rpcRes.ok) {
+      return { ok: false, reason: `Devnet RPC HTTP ${rpcRes.status}` };
+    }
+    const rpcJson = await rpcRes.json();
+    const tx = rpcJson.result;
+    if (!tx || !tx.meta) {
+      return { ok: false, reason: "Transaction not found or not yet confirmed on Solana Devnet" };
+    }
+    if (tx.meta.err !== null) {
+      return { ok: false, reason: "Solana Devnet transaction failed on-chain" };
+    }
+    const preByIdx = /* @__PURE__ */ new Map();
+    for (const b of tx.meta.preTokenBalances ?? []) {
+      if (b.mint === expectedMint) {
+        preByIdx.set(b.accountIndex, BigInt(b.uiTokenAmount?.amount ?? "0"));
+      }
+    }
+    for (const b of tx.meta.postTokenBalances ?? []) {
+      if (b.mint === expectedMint && b.owner === expectedRecipient) {
+        const postAmt = BigInt(b.uiTokenAmount?.amount ?? "0");
+        const preAmt = preByIdx.get(b.accountIndex) ?? 0n;
+        if (postAmt - preAmt >= minAtomicAmount) {
+          return { ok: true };
+        }
+      }
+    }
+    const allInstrs = [
+      ...tx.transaction?.message?.instructions ?? [],
+      ...(tx.meta.innerInstructions ?? []).flatMap((inner) => inner.instructions ?? [])
+    ];
+    for (const ix of allInstrs) {
+      if (ix.program !== "spl-token" || !ix.parsed) continue;
+      const t = ix.parsed.type;
+      const info = ix.parsed.info;
+      if ((t === "transferChecked" || t === "transfer") && info) {
+        if (t === "transferChecked" && info.mint && info.mint !== expectedMint) continue;
+        const rawAmt = info.tokenAmount?.amount ?? info.amount ?? "0";
+        if (BigInt(rawAmt) >= minAtomicAmount) {
+          return { ok: true };
+        }
+      }
+    }
+    return { ok: false, reason: "No matching >= 0.005 Devnet USDC transfer to treasury found" };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : "Devnet RPC verification failed" };
+  }
+}
+app.post("/api/x402/alpha-hunter", async (req, res) => {
+  const txSignature = String(req.header("x-payment") ?? req.body?.txSignature ?? "").trim();
+  if (!txSignature) {
+    return res.status(402).json({
+      error: "payment_required",
+      x402Version: 1,
+      network: "solana-devnet",
+      mint: DEVNET_USDC_MINT,
+      amount: String(ALPHA_HUNTER_AMOUNT_ATOMIC),
+      amountUsdc: 5e-3,
+      decimals: 6,
+      recipient: X402_DEVNET_RECIPIENT,
+      accepts: [
+        {
+          scheme: "exact",
+          network: "solana-devnet",
+          mint: DEVNET_USDC_MINT,
+          amount: String(ALPHA_HUNTER_AMOUNT_ATOMIC),
+          recipient: X402_DEVNET_RECIPIENT,
+          resource: "/api/x402/alpha-hunter",
+          description: "Unlock CoinGecko Analyst Pro Autonomous Alpha Hunter scan (0.005 Devnet USDC)"
+        }
+      ]
+    });
+  }
+  if (usedX402AlphaSignatures.has(txSignature)) {
+    return res.status(409).json({
+      error: "signature_already_used",
+      message: "This Solana Devnet transaction signature has already been redeemed."
+    });
+  }
+  const verification = await verifyDevnetUsdcPayment(
+    txSignature,
+    X402_DEVNET_RECIPIENT,
+    DEVNET_USDC_MINT,
+    ALPHA_HUNTER_AMOUNT_ATOMIC
+  );
+  if (!verification.ok) {
+    return res.status(402).json({
+      error: "invalid_payment_proof",
+      message: verification.reason,
+      network: "solana-devnet",
+      mint: DEVNET_USDC_MINT,
+      amount: String(ALPHA_HUNTER_AMOUNT_ATOMIC),
+      recipient: X402_DEVNET_RECIPIENT
+    });
+  }
+  usedX402AlphaSignatures.add(txSignature);
+  const wallet = String(req.body?.wallet ?? X402_DEVNET_RECIPIENT).trim() || X402_DEVNET_RECIPIENT;
+  const t0 = Date.now();
+  const solscanUrl = `https://solscan.io/tx/${encodeURIComponent(txSignature)}?cluster=devnet`;
+  try {
+    const result = await runCoinGeckoAlphaHunter();
+    receipts.unshift({
+      id: txSignature,
+      wallet,
+      provider: "coingecko/alpha-hunter",
+      providerTitle: "CoinGecko x402 Alpha Hunter (On-Chain)",
+      endpoint: "/api/x402/alpha-hunter",
+      amountUsdc: 5e-3,
+      baseUsdc: 4e-3,
+      feeUsdc: 1e-3,
+      protocol: "x402",
+      scheme: "exact",
+      network: "solana-devnet",
+      signature: txSignature,
+      settledAt: (/* @__PURE__ */ new Date()).toISOString(),
+      elapsedMs: Date.now() - t0,
+      status: "settled",
+      prompt: `On-Chain x402 Alpha Hunter \u2192 ${result.topPick.symbol}/${result.topPick.quoteSymbol} (${result.topPick.convictionScore}/100)`
+    });
+    receipts.splice(100);
+    res.json({
+      ...result,
+      txSignature,
+      solscanUrl,
+      verificationMode: "onchain-devnet-x402",
+      x402Payment: {
+        ...result.x402Payment,
+        protocol: "HTTP 402 \xB7 On-Chain Devnet USDC",
+        receiptId: txSignature,
+        charged: true
+      }
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "coingecko_hunter_failed";
+    res.status(502).json({ error: "coingecko_hunter_failed", message });
+  }
+});
+app.post("/api/coingecko/basket", async (req, res) => {
+  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  const rawDays = Number(req.body?.days ?? 7);
+  const days = rawDays === 30 ? 30 : 7;
+  try {
+    const backtest = await buildCoinGeckoCustomBasket(items, days);
+    res.json(backtest);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "coingecko_basket_failed";
+    res.status(400).json({ error: "coingecko_basket_failed", message });
+  }
+});
+app.get("/api/explore/ohlcv", async (req, res) => {
+  const pairAddress = String(req.query.pair ?? req.query.pairAddress ?? "").trim();
+  const mint = String(req.query.mint ?? "").trim();
+  if (!pairAddress && !mint) {
+    res.status(400).json({ error: "missing_pair", message: "Query parameter `pair` or `mint` is required." });
+    return;
+  }
+  const rawTf = String(req.query.tf ?? req.query.timeframe ?? "1h").trim().toLowerCase();
+  const tf = rawTf === "15m" || rawTf === "1h" || rawTf === "4h" || rawTf === "1d" ? rawTf : "1h";
+  try {
+    const cgPayload = pairAddress ? await fetchCoinGeckoPoolOhlcv(pairAddress, tf) : await fetchCoinGeckoTokenOhlcvByMint(mint, tf);
+    if (cgPayload.series.length >= 2) {
+      res.setHeader("Cache-Control", "public, s-maxage=10, stale-while-revalidate=20");
+      res.json(cgPayload);
+      return;
+    }
+    const payload = pairAddress ? await fetchSolanaPoolOhlcv(pairAddress, tf) : cgPayload;
+    res.setHeader("Cache-Control", "public, s-maxage=10, stale-while-revalidate=20");
+    res.json(payload);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "ohlcv_unavailable";
+    res.status(502).json({ error: "ohlcv_unavailable", message, pairAddress, mint, timeframe: tf, series: [] });
+  }
+});
 app.get("/api/explore/dexscreener", async (_req, res) => {
   try {
     const pairs = await loadSolanaDiscoveryPairs();
@@ -9414,7 +11512,8 @@ app.get("/api/terminal/market/:symbol", async (req, res) => {
     return;
   }
   try {
-    const market = await loadTerminalMarket(symbol, timeframe);
+    const explicitMint = String(req.query.mint ?? "").trim() || void 0;
+    const market = await loadTerminalMarket(symbol, timeframe, explicitMint);
     if (!market) return res.status(404).json({ error: "asset_not_found", symbol });
     res.json({ source: "Jupiter + Binance", timeframe, ...market });
   } catch (err) {
@@ -9426,8 +11525,8 @@ app.get("/api/solana/perps", async (_req, res) => {
   try {
     const markets = await fetchSolanaPerpMarkets();
     res.json({
-      source: "Drift Protocol / Jupiter Perps",
-      settlement: "SPL USDC",
+      source: "Jupiter Perps \xB7 CoinGecko Analyst",
+      settlement: "Devnet SPL USDC",
       markets,
       updatedAt: Date.now()
     });
@@ -9613,6 +11712,20 @@ app.post("/api/solana/execute", async (req, res) => {
     leverage
   });
   res.json(result);
+});
+app.get("/api/token-logo", async (req, res) => {
+  const mint = typeof req.query.mint === "string" ? req.query.mint.trim() : void 0;
+  const symbol = typeof req.query.symbol === "string" ? req.query.symbol.trim() : void 0;
+  if (!mint && !symbol) {
+    return res.status(400).json({ error: "mint_or_symbol_required" });
+  }
+  try {
+    const logoUrl = await resolveTokenLogo({ mint, symbol });
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.json({ mint: mint ?? null, symbol: symbol ?? null, logoUrl });
+  } catch {
+    return res.json({ mint: mint ?? null, symbol: symbol ?? null, logoUrl: null });
+  }
 });
 app.get("/api/tokens-xyz/curated", async (_req, res) => {
   try {
@@ -10288,6 +12401,37 @@ app.get("/api/eqn/icon/:name", async (req, res) => {
     res.status(502).json({ error: "upstream_unreachable" });
   }
 });
+app.get("/api/ipfs/*", async (req, res) => {
+  const cidPath = req.path.replace(/^\/api\/ipfs\/+/, "");
+  if (!cidPath || cidPath.includes("..") || !/^[a-zA-Z0-9/_.-]+$/.test(cidPath)) {
+    return res.status(400).json({ error: "invalid_ipfs_path" });
+  }
+  const gateways = [
+    `https://gateway.pinata.cloud/ipfs/${cidPath}`,
+    `https://ipfs.io/ipfs/${cidPath}`,
+    `https://dweb.link/ipfs/${cidPath}`
+  ];
+  for (const url of gateways) {
+    try {
+      const upstream = await fetch(url, {
+        signal: AbortSignal.timeout(4500),
+        headers: { accept: "image/*" }
+      });
+      if (!upstream.ok) continue;
+      const contentType = upstream.headers.get("content-type") || "image/png";
+      if (!contentType.startsWith("image/")) continue;
+      res.setHeader("content-type", contentType);
+      res.setHeader("cache-control", "public, max-age=31536000, immutable");
+      res.send(Buffer.from(await upstream.arrayBuffer()));
+      return;
+    } catch {
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="16" fill="#E2E6DC"/><circle cx="16" cy="16" r="15" fill="none" stroke="#1B4D2E" stroke-opacity="0.25"/><path d="M10 16h12M16 10v12" stroke="#1B4D2E" stroke-width="2" stroke-linecap="round"/></svg>`;
+  res.setHeader("content-type", "image/svg+xml");
+  res.setHeader("cache-control", "public, max-age=3600");
+  res.status(200).send(svg);
+});
 app.get("/api/eqn/logo/:kind/:name", async (req, res) => {
   const kind = String(req.params.kind ?? "");
   const name = String(req.params.name ?? "");
@@ -10595,8 +12739,50 @@ app.get("/api/mcp/config", (_req, res) => {
 });
 var MCP_TOOLS = [
   {
+    name: "solana_wallet_portfolio",
+    description: "Fetch live SOL balance and SPL token holdings for any Solana mainnet wallet address via Solana RPC.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        address: {
+          type: "string",
+          description: "Solana base58 wallet address (defaults to a public Solana mainnet treasury address)."
+        }
+      },
+      required: []
+    }
+  },
+  {
+    name: "solana_whale_flows",
+    description: "Track real-time high-volume Solana DEX pools, buy/sell transaction flow, and liquidity via DexScreener.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: {
+          type: "number",
+          description: "Maximum number of top Solana flow pools to return (1-15, default 6)."
+        }
+      },
+      required: []
+    }
+  },
+  {
+    name: "solana_wallet_screen",
+    description: "Screen a Solana wallet or SPL mint address using live Solana Mainnet RPC account state, recent signatures, and RugCheck risk summary.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        address: {
+          type: "string",
+          description: "Solana wallet address or SPL token mint to screen."
+        }
+      },
+      required: []
+    }
+  },
+  {
     name: "solana_perps_markets",
-    description: "Fetch live Drift Protocol & Jupiter Perps Solana perpetual markets including mark prices, 1h funding rates, 24h change, and open interest in SPL USDC.",
+    description: "Read-only: Fetch live Jupiter Perps & CoinGecko Solana perpetual markets including mark prices, 1h funding rates, 24h change, and open interest in SPL USDC.",
     inputSchema: {
       type: "object",
       properties: {
@@ -10610,7 +12796,7 @@ var MCP_TOOLS = [
   },
   {
     name: "tokens_xyz_audit",
-    description: "Audit any Solana token by ticker symbol or SPL mint address via the FOLDEXC Tokens.xyz & DexScreener gateway (canonical metadata, 0-100 risk score, variants, price, and liquidity).",
+    description: "Read-only: Audit any Solana token by ticker symbol or SPL mint address via the FOLDEXC Tokens.xyz & DexScreener gateway (canonical metadata, 0-100 risk score, variants, price, and liquidity).",
     inputSchema: {
       type: "object",
       properties: {
@@ -10624,13 +12810,13 @@ var MCP_TOOLS = [
   },
   {
     name: "solana_prediction_markets",
-    description: "List live Solana-native binary prediction markets across Drift BET, Jupiter Predict, and Triad with YES/NO odds, USDC volume, and Pyth oracle resolution rules.",
+    description: "Read-only: List live Solana-native binary prediction markets across Jupiter Predict, Triad, and CoinGecko Cross-Asset Battles with YES/NO odds and deterministic price-spread settlement rules (Pyth serves as reference price oracle).",
     inputSchema: {
       type: "object",
       properties: {
         category: {
           type: "string",
-          description: 'Optional category filter (e.g., "Solana Ecosystem", "Macro & Fed", "Crypto Prices", "DeFi & Perps").'
+          description: 'Optional category filter (e.g., "Wall Street vs. Trenches", "Solana Ecosystem", "Macro & Fed", "Crypto Prices").'
         },
         query: {
           type: "string",
@@ -10642,13 +12828,13 @@ var MCP_TOOLS = [
   },
   {
     name: "solana_breaking_news",
-    description: "Fetch the latest real-time crypto, macro, and Solana ecosystem headlines from the FOLDEXC 24/7 Newswire and @tokens feed.",
+    description: "Read-only: Fetch the latest real-time crypto, macro, and Solana ecosystem headlines from the FOLDEXC 24/7 Newswire and @tokens feed.",
     inputSchema: {
       type: "object",
       properties: {
         query: {
           type: "string",
-          description: 'Optional ticker or keyword filter (e.g., "SOL", "Drift", "Fed").'
+          description: 'Optional ticker or keyword filter (e.g., "SOL", "JUP", "Fed").'
         },
         limit: {
           type: "number",
@@ -10657,10 +12843,366 @@ var MCP_TOOLS = [
       },
       required: []
     }
+  },
+  {
+    name: "coingecko_longtail_megafilter",
+    description: "Screen Solana long-tail DEX pools via the CoinGecko Analyst API (/onchain/networks/solana/trending_pools & new_pools) by liquidity, 24h volume, pool age, and buy/sell transaction pressure.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        mode: {
+          type: "string",
+          description: 'Pool stream: "all", "trending", or "new" (default "all").'
+        },
+        minLiquidityUsd: {
+          type: "number",
+          description: "Minimum pool liquidity in USD (e.g., 10000)."
+        },
+        minVolume24hUsd: {
+          type: "number",
+          description: "Minimum 24h volume in USD (e.g., 25000)."
+        },
+        maxAgeHours: {
+          type: "number",
+          description: "Optional maximum pool age in hours (e.g., 24)."
+        },
+        limit: {
+          type: "number",
+          description: "Maximum number of pools to return (1-30, default 10)."
+        }
+      },
+      required: []
+    }
+  },
+  {
+    name: "coingecko_tokenized_stocks",
+    description: "Fetch live CoinGecko Analyst market & Solana on-chain telemetry for tokenized stocks and RWAs (NVDAx, TSLAx, AAPLx, COINx, SPYx, etc.).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ticker: {
+          type: "string",
+          description: 'Optional equity ticker filter (e.g., "NVDA", "TSLA", "AAPL", "SPY").'
+        },
+        limit: {
+          type: "number",
+          description: "Maximum number of tokenized stocks to return (1-50, default 15)."
+        }
+      },
+      required: []
+    }
+  },
+  {
+    name: "coingecko_cross_asset_battles",
+    description: 'Fetch live "Wall Street vs. Trenches" head-to-head prediction markets comparing Solana tokenized equities (NVDAx, TSLAx, AAPLx, SPYx) against the Solana top trending long-tail pool basket.',
+    inputSchema: {
+      type: "object",
+      properties: {},
+      required: []
+    }
+  },
+  {
+    name: "coingecko_x402_alpha_hunter",
+    description: "Run the Autonomous x402 Alpha Hunter: scans CoinGecko Analyst Solana new/trending pools for volume spikes, executes a 0.005 USDC x402 micropayment to unlock Onchain OHLCV + RugCheck audit, and returns a 0-100 Alpha Conviction Score.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      required: []
+    }
+  },
+  {
+    name: "coingecko_custom_basket",
+    description: "Compute a real 7D or 30D historical backtest (return %, annualized volatility %, Sharpe estimate, and equity curve) for a weighted basket of Solana tokenized stocks and long-tail pools via CoinGecko Analyst.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        days: {
+          type: "number",
+          description: "Backtest window in days: 7 or 30 (default 7)."
+        },
+        items: {
+          type: "array",
+          description: "Array of { idOrSymbol, weightPct, poolAddress? }."
+        }
+      },
+      required: []
+    }
   }
 ];
+var SOLANA_MAINNET_RPC = process.env.SOLANA_RPC_URL?.trim() || "https://api.mainnet-beta.solana.com";
+var DEFAULT_PUBLIC_SOLANA_WALLET = "G2YxRa6wt1qePMwfJzdXZG62ej4qaTC7YURzuh2Lwd3t";
+var DEFAULT_SCREEN_MINT = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
+var SPL_TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+async function solanaRpcCall(method, params) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7e3);
+  try {
+    const res = await fetch(SOLANA_MAINNET_RPC, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      signal: controller.signal
+    });
+    if (!res.ok) throw new Error(`Solana RPC HTTP ${res.status}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message || "Solana RPC error");
+    return data.result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function executeMcpToolCall(name, args = {}) {
   try {
+    if (name === "solana_wallet_portfolio") {
+      const address = String(args.address ?? args.wallet ?? DEFAULT_PUBLIC_SOLANA_WALLET).trim();
+      const [balRes, tokRes] = await Promise.all([
+        solanaRpcCall("getBalance", [address, { commitment: "confirmed" }]).catch(() => null),
+        solanaRpcCall("getParsedTokenAccountsByOwner", [
+          address,
+          { programId: SPL_TOKEN_PROGRAM_ID },
+          { encoding: "jsonParsed" }
+        ]).catch(() => null)
+      ]);
+      const lamports = Number(balRes?.value ?? 0);
+      const rawAccounts = Array.isArray(tokRes?.value) ? tokRes.value : [];
+      const splHoldings = rawAccounts.map((acc) => {
+        const info = acc?.account?.data?.parsed?.info;
+        const tokenAmount = info?.tokenAmount;
+        const uiAmount = Number(tokenAmount?.uiAmount ?? 0);
+        return {
+          mint: String(info?.mint ?? ""),
+          uiAmount,
+          decimals: Number(tokenAmount?.decimals ?? 0)
+        };
+      }).filter((h) => h.mint && h.uiAmount > 0).sort((a, b) => b.uiAmount - a.uiAmount).slice(0, 10);
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                source: "Solana Mainnet RPC",
+                address,
+                solBalance: Number((lamports / 1e9).toFixed(6)),
+                lamports,
+                splTokenAccounts: rawAccounts.length,
+                topSplHoldings: splHoldings,
+                updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+    if (name === "solana_whale_flows") {
+      const limit = Math.min(15, Math.max(1, Number(args.limit ?? 6) || 6));
+      const flagshipMints = [
+        "So11111111111111111111111111111111111111112",
+        "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+        "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+        "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm"
+      ].join(",");
+      const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${flagshipMints}`, {
+        headers: { Accept: "application/json" }
+      });
+      if (!res.ok) throw new Error(`DexScreener HTTP ${res.status}`);
+      const payload = await res.json();
+      const solPairs = (payload.pairs ?? []).filter((p) => p.chainId === "solana").sort((a, b) => Number(b.volume?.h24 ?? 0) - Number(a.volume?.h24 ?? 0)).slice(0, limit).map((p) => {
+        const base = p.baseToken ?? {};
+        const quote = p.quoteToken ?? {};
+        const vol = p.volume ?? {};
+        const txns = p.txns?.h24;
+        const liq = p.liquidity ?? {};
+        const chg = p.priceChange ?? {};
+        return {
+          pair: `${base.symbol ?? "?"}/${quote.symbol ?? "USDC"}`,
+          dex: String(p.dexId ?? "solana-dex"),
+          priceUsd: Number(p.priceUsd ?? 0),
+          volume24hUsd: Math.round(Number(vol.h24 ?? 0)),
+          volume1hUsd: Math.round(Number(vol.h1 ?? 0)),
+          liquidityUsd: Math.round(Number(liq.usd ?? 0)),
+          buys24h: Number(txns?.buys ?? 0),
+          sells24h: Number(txns?.sells ?? 0),
+          change24hPct: Number(chg.h24 ?? 0),
+          pairAddress: String(p.pairAddress ?? "")
+        };
+      });
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                source: "DexScreener Solana Live Flows",
+                chain: "solana",
+                count: solPairs.length,
+                flows: solPairs,
+                updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+    if (name === "solana_wallet_screen") {
+      const address = String(args.address ?? args.mint ?? DEFAULT_SCREEN_MINT).trim();
+      const [acctRes, sigsRes, rugRes] = await Promise.all([
+        solanaRpcCall("getAccountInfo", [address, { encoding: "jsonParsed" }]).catch(() => null),
+        solanaRpcCall("getSignaturesForAddress", [address, { limit: 5 }]).catch(() => []),
+        fetch(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(address)}/report/summary`, {
+          headers: { Accept: "application/json" }
+        }).then((r) => r.ok ? r.json() : null).catch(() => null)
+      ]);
+      const acctVal = acctRes?.value ?? null;
+      const sigs = Array.isArray(sigsRes) ? sigsRes : [];
+      const rug = rugRes;
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                source: "Solana Mainnet RPC + RugCheck Live",
+                address,
+                onChain: {
+                  exists: Boolean(acctVal),
+                  ownerProgram: acctVal?.owner ?? null,
+                  executable: Boolean(acctVal?.executable),
+                  lamports: Number(acctVal?.lamports ?? 0),
+                  recentSignaturesSampled: sigs.length,
+                  latestSignature: sigs[0]?.signature ?? null
+                },
+                rugCheck: rug ? {
+                  score: rug.score ?? null,
+                  normalizedScore: rug.score_normalised ?? null,
+                  riskFlags: (rug.risks ?? []).slice(0, 5).map((r) => ({
+                    name: r.name,
+                    level: r.level
+                  }))
+                } : { status: "wallet_or_non_mint_account" },
+                updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+    if (name === "coingecko_longtail_megafilter") {
+      const rawMode = String(args.mode ?? "all").trim().toLowerCase();
+      const mode = rawMode === "trending" || rawMode === "new" ? rawMode : "all";
+      const minLiquidityUsd = Math.max(0, Number(args.minLiquidityUsd ?? 5e3) || 0);
+      const minVolume24hUsd = Math.max(0, Number(args.minVolume24hUsd ?? 1e3) || 0);
+      const maxAgeHours = Math.max(0, Number(args.maxAgeHours ?? 0) || 0);
+      const limit = Math.min(30, Math.max(1, Number(args.limit ?? 10) || 10));
+      const res = await fetchCoinGeckoLongTailPools({
+        mode,
+        minLiquidityUsd,
+        minVolume24hUsd,
+        maxAgeHours,
+        limit
+      });
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                source: "CoinGecko Analyst API (Solana Onchain Megafilter)",
+                apiTier: res.apiTier,
+                count: res.pools.length,
+                pools: res.pools,
+                updatedAt: new Date(res.updatedAt).toISOString()
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+    if (name === "coingecko_tokenized_stocks") {
+      const ticker = String(args.ticker ?? "").trim().toUpperCase().replace(/X$/i, "");
+      const limit = Math.min(50, Math.max(1, Number(args.limit ?? 15) || 15));
+      const res = await fetchCoinGeckoTokenizedStocks();
+      const filtered = ticker ? res.stocks.filter(
+        (s) => s.baseTicker.toUpperCase() === ticker || s.symbol.toUpperCase().includes(ticker) || s.name.toUpperCase().includes(ticker)
+      ) : res.stocks;
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                source: "CoinGecko Analyst API (Tokenized Stocks on Solana)",
+                apiTier: res.apiTier,
+                count: Math.min(limit, filtered.length),
+                stocks: filtered.slice(0, limit),
+                updatedAt: new Date(res.updatedAt).toISOString()
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+    if (name === "coingecko_cross_asset_battles") {
+      const res = await fetchCoinGeckoCrossAssetBattles();
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                source: "CoinGecko Analyst API (Wall Street vs. Trenches)",
+                apiTier: res.apiTier,
+                trenchesAvg24h: res.trenchesAvg24h,
+                count: res.battles.length,
+                battles: res.battles,
+                updatedAt: new Date(res.updatedAt).toISOString()
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+    if (name === "coingecko_x402_alpha_hunter") {
+      const res = await runCoinGeckoAlphaHunter();
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(res, null, 2)
+          }
+        ]
+      };
+    }
+    if (name === "coingecko_custom_basket") {
+      const rawDays = Number(args.days ?? 7);
+      const days = rawDays === 30 ? 30 : 7;
+      const items = Array.isArray(args.items) && args.items.length > 0 ? args.items : [
+        { idOrSymbol: "NVDAx", weightPct: 50 },
+        { idOrSymbol: "JUP", weightPct: 30 },
+        { idOrSymbol: "SOL", weightPct: 20 }
+      ];
+      const backtest = await buildCoinGeckoCustomBasket(items, days);
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(backtest, null, 2)
+          }
+        ]
+      };
+    }
     if (name === "solana_perps_markets") {
       const markets = await fetchSolanaPerpMarkets();
       const sym = String(args.symbol ?? "").trim().toUpperCase().replace(/-PERP$/i, "");
@@ -10671,8 +13213,8 @@ async function executeMcpToolCall(name, args = {}) {
             type: "text",
             text: JSON.stringify(
               {
-                source: "Drift Protocol / Jupiter Perps",
-                settlement: "SPL USDC",
+                source: "Jupiter Perps \xB7 CoinGecko Analyst",
+                settlement: "Devnet SPL USDC",
                 count: filtered.length,
                 markets: filtered,
                 updatedAt: (/* @__PURE__ */ new Date()).toISOString()
@@ -10685,12 +13227,30 @@ async function executeMcpToolCall(name, args = {}) {
       };
     }
     if (name === "tokens_xyz_audit") {
-      const target = String(args.symbolOrMint ?? args.symbol ?? args.mint ?? "SOL").trim();
-      const [txz, dex] = await Promise.all([
+      const target = String(args.symbolOrMint ?? args.symbol ?? args.mint ?? args.query ?? "SOL").trim();
+      const canonicalMints = {
+        SOL: "So11111111111111111111111111111111111111112",
+        WSOL: "So11111111111111111111111111111111111111112",
+        USDC: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        USDT: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+        JUP: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+        BONK: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+        WIF: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+        RAY: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+        JTO: "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+        PYTH: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+        KMNO: "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS",
+        POPCAT: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr"
+      };
+      const resolvedMint = target.length >= 32 ? target : canonicalMints[target.toUpperCase()] ?? "";
+      const [txz, dex, rug] = await Promise.all([
         resolveTokensXyzAsset(target).catch(() => null),
-        target.length >= 32 ? loadSolanaTokenDetail(target).catch(() => null) : Promise.resolve(null)
+        resolvedMint ? loadSolanaTokenDetail(resolvedMint).catch(() => null) : Promise.resolve(null),
+        resolvedMint ? fetch(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(resolvedMint)}/report/summary`, {
+          headers: { Accept: "application/json" }
+        }).then((r) => r.ok ? r.json() : null).catch(() => null) : Promise.resolve(null)
       ]);
-      if (!txz && !dex) {
+      if (!txz && !dex && !rug) {
         const curated = await getTokensXyzCurated().catch(() => null);
         const fallbackHit = curated?.curated.find(
           (c) => c.symbol.toUpperCase() === target.toUpperCase() || c.mint === target
@@ -10715,16 +13275,23 @@ async function executeMcpToolCall(name, args = {}) {
           ]
         };
       }
+      const rugSummary = rug;
       return {
         content: [
           {
             type: "text",
             text: JSON.stringify(
               {
-                source: "FOLDEXC Tokens.xyz + DexScreener Gateway",
+                source: "FOLDEXC Tokens.xyz + DexScreener + RugCheck Gateway",
                 query: target,
+                mint: resolvedMint || txz?.mint || null,
                 registry: txz,
                 dexTelemetry: dex,
+                rugCheck: rugSummary ? {
+                  score: rugSummary.score ?? null,
+                  normalizedScore: rugSummary.score_normalised ?? null,
+                  risks: (rugSummary.risks ?? []).slice(0, 5)
+                } : null,
                 updatedAt: (/* @__PURE__ */ new Date()).toISOString()
               },
               null,
@@ -10857,7 +13424,7 @@ async function handleMcpRpcMessage(msg) {
           name: "foldexc-solana-mcp",
           version: "1.0.0"
         },
-        instructions: "FOLDEXC Solana-native MCP Gateway \u2014 query live Drift & Jupiter Perps, Tokens.xyz audits, Solana prediction markets, and 24/7 breaking news."
+        instructions: "FOLDEXC Solana-native Read-Only MCP Gateway \u2014 query live Jupiter Perps, CoinGecko Analyst Pro long-tail pools & tokenized stocks, Tokens.xyz audits, Solana prediction markets, and 24/7 breaking news."
       }
     };
   }

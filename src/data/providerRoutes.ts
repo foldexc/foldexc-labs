@@ -69,14 +69,14 @@ const DEBUGGER_ROUTE: ProviderRoute = {
  */
 export const PROVIDER_ROUTES: Record<string, ProviderRoute> = {
   /* ── FOLDEXC Live Desks (direct server/liveContext.ts grounding, no debugger.pay.sh) ── */
-  'foldexc/drift-perps': {
-    slug: 'foldexc/drift-perps',
+  'foldexc/solana-perps': {
+    slug: 'foldexc/solana-perps',
     origin: '',
     path: '/api/claude/ask',
     method: 'POST',
     reference: false,
     mode: 'live',
-    label: 'Drift Protocol Derivatives Intelligence',
+    label: 'Jupiter Perps & Derivatives Intelligence',
   },
   'foldexc/jupiter-spot': {
     slug: 'foldexc/jupiter-spot',

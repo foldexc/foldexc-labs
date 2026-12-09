@@ -10,7 +10,7 @@
  * bundled snapshot drifts from the live catalog.
  */
 
-// The FOLDEXC-operated desks (the Drift Protocol perps desk, the Jupiter
+// The FOLDEXC-operated desks (the Solana Perps desk, the Jupiter
 // spot desk and the FOLDEXC wire) live in their own module, but they are
 // part of the same pool the router picks from.
 import { FOLDEXC_PROVIDERS } from './foldexcProviders';
