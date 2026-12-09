@@ -86,7 +86,7 @@ const DOC_PAGES: DocPage[] = [
         table: {
           headers: ['Route', 'Surface', 'Primary Capability'],
           rows: [
-            ['/chat', 'AI Chat', 'Natural-language research routed across 81 x402 endpoints'],
+            ['/chat', 'AI Chat', 'Natural-language research routed across 12 read-only MCP tools'],
             ['/news', 'Newswire', 'Real-time multi-channel macro & crypto catalyst stream'],
             ['/markets', 'Markets', 'Global crypto, equity, and tokenized asset heatmaps'],
             ['/explore', 'Explore', 'Live Solana DEX screener with RugCheck safety scoring'],
@@ -194,7 +194,7 @@ curl -X POST https://foldexc.xyz/api/mcp \\
         id: 'intelligent-routing',
         heading: 'Automatic Endpoint Discovery',
         paragraphs: [
-          'When you submit a prompt in AI Chat, FOLDEXC inspects the intent—token price, SEC filings, DEX liquidity, funding rates, or breaking news—and selects the matching providers from the 81-endpoint x402 catalog.',
+          'When you submit a prompt in AI Chat, FOLDEXC inspects the intent—token price, SEC filings, DEX liquidity, funding rates, or breaking news—and selects the matching providers from the live MCP & x402 catalog.',
         ],
         code: {
           label: 'POST /api/claude/ask',

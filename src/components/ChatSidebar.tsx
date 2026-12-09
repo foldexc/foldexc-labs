@@ -210,7 +210,7 @@ export function ChatSidebar({
               onOpenDirectory();
               if (isMobileDrawer) setMobileOpen(false);
             }}
-            title="x402 Directory (81 endpoints)"
+            title="x402 Directory (12 live MCP tools)"
             className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-normal text-[#4B4943] transition-colors hover:bg-[#EAE4D7]/80 hover:text-[#181816] dark:text-[#A6A49C] dark:hover:bg-[#22211E] dark:hover:text-[#ECEAE2] ${
               isRail ? 'justify-center px-0' : ''
             }`}

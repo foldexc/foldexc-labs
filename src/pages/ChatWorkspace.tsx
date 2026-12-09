@@ -206,6 +206,7 @@ export default function ChatWorkspace() {
         { signature: txSignature, blockhash, lastValidBlockHeight },
         'confirmed',
       );
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
 
       setHunterStatus('Verifying X-PAYMENT proof & unlocking CoinGecko Alpha…');
       const unlockRes = await fetch('/api/x402/alpha-hunter', {
@@ -226,7 +227,12 @@ export default function ChatWorkspace() {
       setHunterResult(unlocked);
       void refreshBalance();
     } catch (err) {
-      setHunterError(err instanceof Error ? err.message : 'On-chain x402 payment failed');
+      const msg = err instanceof Error ? err.message : 'On-chain x402 payment failed';
+      setHunterError(
+        /devnet/i.test(msg)
+          ? msg
+          : `${msg} — Ensure your wallet is switched to Solana Devnet.`,
+      );
     } finally {
       setHunterBusy(false);
       setHunterStatus(null);
@@ -355,7 +361,7 @@ export default function ChatWorkspace() {
                   onClick={() => setOpenMatrixTick((t) => t + 1)}
                   className="cursor-pointer underline decoration-[#BDB6A5] underline-offset-4 transition-colors hover:text-[#181816] hover:decoration-[#181816] dark:decoration-[#4A4842] dark:hover:text-[#F2EFE9] dark:hover:decoration-[#F2EFE9]"
                 >
-                  81 x402 providers
+                  12 read-only MCP tools
                 </button>
                 <span aria-hidden="true">·</span>
                 <button
@@ -368,7 +374,7 @@ export default function ChatWorkspace() {
                   }}
                   className="cursor-pointer underline decoration-[#BDB6A5] underline-offset-4 transition-colors hover:text-[#181816] hover:decoration-[#181816] dark:decoration-[#4A4842] dark:hover:text-[#F2EFE9] dark:hover:decoration-[#F2EFE9]"
                 >
-                  Auto-routed per message
+                  CoinGecko Analyst Pro
                 </button>
                 <span aria-hidden="true">·</span>
                 <button

@@ -210,7 +210,7 @@ export function FooterInfoModal({ initialTab, onClose }: FooterInfoModalProps) {
             <>
               <div className="rounded-xl border border-[#DDD7C9] bg-[#F3EFE6] p-4 dark:border-[#2A2926] dark:bg-[#161513]">
                 <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#1B4D2E] dark:text-[#4ADE80]">
-                  AI Chat — 81-Endpoint x402 Routing
+                  AI Chat — Live MCP &amp; x402 Routing
                 </h3>
                 <p className="mt-1.5">
                   Ask natural-language market, macro, or token questions in <strong>AI Chat</strong>.

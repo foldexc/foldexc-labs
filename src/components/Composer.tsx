@@ -53,7 +53,7 @@ export interface ComposerProps {
   children?: ReactNode;
   /** Hide the hint line under the composer. */
   hideHint?: boolean;
-  /** Incrementing signal from sidebar to open the 81-endpoint Routing Matrix popover. */
+  /** Incrementing signal from sidebar to open the live MCP Routing Matrix popover. */
   openMatrixTick?: number;
   /** Incrementing signal from sidebar to open the Saved Prompts / Quick Presets popover. */
   openPresetsTick?: number;

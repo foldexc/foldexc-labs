@@ -66,7 +66,7 @@ const LEGAL_CONTENT: Record<
         shortTitle: 'x402 & MCP Gateway',
         title: '4. x402 Micropayments & MCP Server Gateway (foldexc.xyz/api/mcp)',
         body: [
-          'Requests routed through the FOLDEXC Gateway—including HTTP 402 Payment Required SPL USDC micropayments, JSON-RPC 2.0 tool calls across our 81-endpoint MCP catalog, and integrations using the foldexc/foldexc-labs SDK—are processed statelessly.',
+          'Requests routed through the FOLDEXC Gateway—including HTTP 402 Payment Required SPL USDC micropayments, JSON-RPC 2.0 tool calls across our 12 read-only MCP tools, and integrations using the foldexc/foldexc-labs repo—are processed statelessly.',
           'We do not sell user query logs, build behavioral advertising profiles, or correlate AI Chat prompts with off-chain personal identities.',
         ],
       },

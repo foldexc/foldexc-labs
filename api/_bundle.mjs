@@ -10990,27 +10990,41 @@ async function verifyDevnetX402Payment(txSignature, expectedRecipient, expectedM
     return { ok: false, reason: "Malformed Solana transaction signature" };
   }
   try {
-    const rpcRes = await fetch(DEVNET_RPC_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(8e3),
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "getParsedTransaction",
-        params: [
-          txSignature,
-          { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }
-        ]
-      })
-    });
-    if (!rpcRes.ok) {
-      return { ok: false, reason: `Devnet RPC HTTP ${rpcRes.status}` };
+    let tx = null;
+    let lastHttpStatus = 0;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const rpcRes = await fetch(DEVNET_RPC_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(8e3),
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "getParsedTransaction",
+          params: [
+            txSignature,
+            { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }
+          ]
+        })
+      });
+      if (!rpcRes.ok) {
+        lastHttpStatus = rpcRes.status;
+      } else {
+        const rpcJson = await rpcRes.json();
+        if (rpcJson.result && rpcJson.result.meta) {
+          tx = rpcJson.result;
+          break;
+        }
+      }
+      if (attempt < 7) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
     }
-    const rpcJson = await rpcRes.json();
-    const tx = rpcJson.result;
     if (!tx || !tx.meta) {
-      return { ok: false, reason: "Transaction not found or not yet confirmed on Solana Devnet" };
+      return {
+        ok: false,
+        reason: lastHttpStatus > 0 ? `Devnet RPC HTTP ${lastHttpStatus}` : "Transaction not found or not yet confirmed on Solana Devnet (ensure your wallet is on Solana Devnet)"
+      };
     }
     if (tx.meta.err !== null) {
       return { ok: false, reason: "Solana Devnet transaction failed on-chain" };
