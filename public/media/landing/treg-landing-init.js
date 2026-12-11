@@ -144,17 +144,34 @@ function startRotation(){
 function heroVisible(){ return scrollY < innerHeight*.8 }
 function stopRotation(){ userTouched=true; clearInterval(roleTimer); }
 
-/* the key wall: three sliding rows of provider chips */
+/* the key wall: three centered responsive rows of provider chips with inline SVGs */
 (function(){
-      const ROWS={
-    a:[['jup.ag','Jupiter'],['coingecko.com','CoinGecko'],['helius.dev','Helius'],['birdeye.so','Birdeye'],['jito.network','Jito'],['pyth.network','Pyth'],['raydium.io','Raydium'],['orca.so','Orca']],
-    b:[['meteora.ag','Meteora'],['pump.fun','Pump.fun'],['pumpswap.fun','PumpSwap'],['dexscreener.com','DexScreener'],['rugcheck.xyz','RugCheck'],['tokens.xyz','Tokens API'],['solscan.io','Solscan'],['phantom.app','Phantom']],
-    c:[['solflare.com','Solflare'],['privy.io','Privy Solana'],['jup.ag','Jupiter Perps'],['coingecko.com','Tokenized Stocks'],['helius.dev','Helius DAS'],['jito.network','Jito Bundles'],['pyth.network','Pyth Hermes'],['birdeye.so','Birdeye PnL']],
+  const SVG_ICONS={
+    Jupiter:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#0F766E"/><path d="M5 10.5c3.5-3.2 10.5-3.2 14 0" stroke="#5EEAD4" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M6.5 14c3 2.2 8 2.2 11 0" stroke="#99F6E4" stroke-width="1.8" stroke-linecap="round" fill="none"/><circle cx="12" cy="12" r="2.2" fill="#ECFDF5"/></svg>',
+    CoinGecko:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#8DC63F"/><circle cx="12" cy="12" r="6.5" fill="#161513" fill-opacity="0.14"/><circle cx="14.2" cy="10.2" r="2.2" fill="#FFFFFF"/><circle cx="14.5" cy="10.2" r="1" fill="#161513"/><path d="M7.5 14.8c2 1.8 5.5 1.8 8 .2" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
+    Helius:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#EA580C"/><circle cx="12" cy="12" r="3.5" fill="#FFFFFF"/><path d="M12 4.5v2.5M12 17v2.5M4.5 12H7M17 12h2.5M6.7 6.7l1.8 1.8M15.5 15.5l1.8 1.8M17.3 6.7l-1.8 1.8M8.5 15.5l-1.8 1.8" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    Birdeye:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#161513"/><path d="M4.5 12c2.2-3.5 5-5 7.5-5s5.3 1.5 7.5 5c-2.2 3.5-5 5-7.5 5s-5.3-1.5-7.5-5z" stroke="#FFFFFF" stroke-width="1.7" fill="none"/><circle cx="12" cy="12" r="2.3" fill="#F59E0B"/></svg>',
+    Jito:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#0F172A"/><path d="M12 4.5L18.5 12 12 19.5 5.5 12 12 4.5z" stroke="#34D399" stroke-width="1.8" fill="none"/><circle cx="12" cy="12" r="2.2" fill="#34D399"/></svg>',
+    'Pyth Network':'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#6B46C1"/><path d="M8.5 17.5V6.8h4.4a3.2 3.2 0 0 1 0 6.4H8.5" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
+    Meteora:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#D97706"/><path d="M6 16.5L16.5 6M10.5 17.5L18 10M6.5 11.5L11.5 6.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></svg>',
+    Phantom:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#AB9FF2"/><path d="M12 5.2c-3.9 0-6.8 3.1-6.8 7.1 0 2.7 1.3 4.8 2.6 5.8.5.4 1.2.1 1.3-.5.2-.9.6-1.3 1-1.3.5 0 .7.8 1 1.5.2.5.9.6 1.3.2.5-.5.8-1.4 1.3-1.4.6 0 .9 1 1.5 1.4.4.3 1 .1 1.2-.4 1-1.6 1.9-3.3 1.9-5.3 0-4-2.8-7.1-6.3-7.1z" fill="#FFFFFF"/><circle cx="10" cy="11.2" r="1.15" fill="#161513"/><circle cx="14.2" cy="11.2" r="1.15" fill="#161513"/></svg>',
+    Raydium:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#2563EB"/><polygon points="12,4.5 18.5,8.25 18.5,15.75 12,19.5 5.5,15.75 5.5,8.25" stroke="#38BDF8" stroke-width="1.6" fill="none"/><path d="M9.5 15.5V8.8h3.2a2.1 2.1 0 0 1 0 4.2H9.5m2.7 0l2.3 2.5" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
+    DexScreener:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#18181B"/><path d="M7 15.5l3.2-3.5 2.4 2.2L17 9" stroke="#4ADE80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="17" cy="9" r="1.5" fill="#FFFFFF"/></svg>',
+    RugCheck:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#15803D"/><path d="M12 5l6 2.5v4.6c0 3.4-2.5 6.2-6 7.2-3.5-1-6-3.8-6-7.2V7.5L12 5z" stroke="#FFFFFF" stroke-width="1.6" fill="none"/><path d="M9.2 12.1l1.9 1.9 3.7-3.8" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
+    Solflare:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#FC7226"/><path d="M14.5 6.5c-2.5.4-4.5 2.2-4.2 4.3.2 1.6 2.2 2 2.4 3.4.2 1.4-1.2 2.6-3.2 3.1 2.7-.2 5-1.9 4.8-4.2-.2-1.7-2.2-2.1-2.3-3.5-.1-1.3 1-2.4 2.5-3.1z" fill="#FFFFFF"/></svg>',
+    'Privy Solana':'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#4F46E5"/><circle cx="12" cy="9.8" r="2.6" fill="#FFFFFF"/><path d="M8.5 17.5c0-2 1.6-3.3 3.5-3.3s3.5 1.3 3.5 3.3" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg>',
+    'Jupiter Perps':'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#115E59"/><path d="M6.5 15.5l4.2-4.2 2.6 2.5 4.2-5" stroke="#5EEAD4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M14.5 8.8h3v3" stroke="#5EEAD4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
+    'Tokenized Stocks':'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#1B4D3E"/><rect x="6.5" y="12" width="2.4" height="5.5" rx="0.8" fill="#A7F3D0"/><rect x="10.8" y="8.5" width="2.4" height="9" rx="0.8" fill="#FFFFFF"/><rect x="15.1" y="6.5" width="2.4" height="11" rx="0.8" fill="#6EE7B7"/></svg>'
+  };
+  const ROWS={
+    a:['Jupiter','CoinGecko','Helius','Birdeye','Jito','Pyth Network'],
+    b:['Meteora','Phantom','Raydium','DexScreener','RugCheck'],
+    c:['Solflare','Privy Solana','Jupiter Perps','Tokenized Stocks'],
   };
   document.querySelectorAll('.kw-track').forEach(t=>{
-    const chips=ROWS[t.dataset.track].map(([d,n])=>
-      `<span class="kw-chip"><img src="${ICON}${d}&sz=128" alt="" loading="lazy"/>${n}</span>`).join('');
-    t.innerHTML=chips+chips;   // doubled: the loop scrolls exactly half its width
+    const list=ROWS[t.dataset.track]||[];
+    t.classList.remove('rev');
+    t.innerHTML=list.map(n=>`<span class="kw-chip">${SVG_ICONS[n]||''}${n}</span>`).join('');
   });
 })();
 

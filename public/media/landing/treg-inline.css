@@ -254,17 +254,13 @@ p.sub b{color:var(--ink);font-weight:600}
   background:var(--inverse);color:var(--inverse-ink);font-size:14px}
 .kw-key code{font-family:var(--mono);font-size:16px;color:var(--ink);font-weight:500}
 .kw-key .kdots{color:var(--ink);letter-spacing:2px;font-size:12px;transform:translateY(1px)}
-.kw-rows{display:flex;flex-direction:column;gap:10px;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);
-  mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-.kw-row{overflow:hidden}
-.kw-track{display:flex;gap:10px;width:max-content;animation:kwslide 36s linear infinite}
-.kw-track.rev{animation-direction:reverse}
-@keyframes kwslide{to{transform:translateX(-50%)}}
-.kw-chip{display:flex;align-items:center;gap:8px;background:var(--surface);border-radius:12px;
-  padding:9px 16px 9px 10px;box-shadow:var(--shadow-sm);flex:none;
+.kw-rows{display:flex;flex-direction:column;gap:12px;align-items:center;width:100%}
+.kw-row{width:100%;overflow:visible}
+.kw-track{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:100%}
+.kw-chip{display:inline-flex;align-items:center;gap:8px;background:var(--surface);border-radius:12px;
+  padding:8px 14px 8px 10px;box-shadow:var(--shadow-sm);flex:none;
   font-weight:550;font-size:13px;color:var(--ink);white-space:nowrap}
-.kw-chip img{width:20px;height:20px;border-radius:5px;object-fit:contain}
+.kw-chip svg,.kw-chip img{width:20px;height:20px;border-radius:5px;flex:none;display:block}
 
 /* 03 - capability comparison (scripted: ask → match → options pop → scan → the AGENT picks) */
 .cap{padding:8px 20px 12px}
